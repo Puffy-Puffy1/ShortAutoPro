@@ -140,29 +140,22 @@ def salient(scene: dict[str, Any], topic: str) -> list[str]:
         clean(scene.get("segment")),
         topic,
     ]
-    proper: list[str] = []
-    normal: list[str] = []
+    # Preserve source order: scene evidence must rank ahead of broad topic labels.
+    merged: list[str] = []
     seen: set[str] = set()
     for source in sources:
-        # Normalize accents and punctuation before matching multiword concepts.
         source_words = re.findall("[a-z0-9]+", norm(source))
         translated = " " + " ".join(source_words) + " "
         for phrase, replacement in sorted(
             PHRASE_TRANSLATE.items(), key=lambda item: len(item[0]), reverse=True
         ):
             translated = translated.replace(f" {phrase} ", f" {replacement} ")
-        translated = translated.strip()
-        for raw in words(translated):
+        for raw in words(translated.strip()):
             n = norm(raw)
             if len(n) < 4 or n in STOP or n.isdigit() or n in seen:
                 continue
             seen.add(n)
-            out = TRANSLATE.get(n, raw)
-            if raw[:1].isupper() and raw.lower() != raw:
-                proper.append(out)
-            else:
-                normal.append(out)
-    merged = proper + normal
+            merged.append(TRANSLATE.get(n, raw))
     return merged[:8]
 
 def is_generic(query: str) -> bool:
