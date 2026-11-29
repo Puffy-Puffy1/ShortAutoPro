@@ -18,6 +18,8 @@ on:
       - "scene_lossless_repair.py"
       - "scene_director.py"
       - "visual_director.py"
+      - "visual_query_guard.py"
+      - "tests_sim/test_visual_query_guard.py"
       - "scene_coverage.py"
       - "scene_must_policy.py"
       - "semantic_integrity_gate.py"
@@ -162,6 +164,9 @@ jobs:
 
       - name: Verify atomic documentary scene MUST policy
         run: python -m unittest tests_sim.test_scene_must_policy -v
+
+      - name: Verify semantic visual query fallback
+        run: python -m unittest tests_sim.test_visual_query_guard -v
 
       - name: Verify documentary visual preference
         run: python -m unittest tests_sim.test_visual_director_symbolic_assets -v
