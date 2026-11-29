@@ -90,17 +90,6 @@ TRANSLATE = {
     "pacifico":"Pacific","kennedy":"Kennedy",
 }
 
-    "igreja":"church","capela":"chapel","casa":"house","rua":"street","estrada":"road","cidade":"city",
-    "escola":"school","hospital":"hospital","floresta":"forest","mata":"forest","rio":"river","ponte":"bridge",
-    "policia":"police","policial":"police","crime":"crime","assassinato":"murder","morte":"death",
-    "desaparecimento":"disappearance","desapareceu":"missing","desaparecida":"missing","desaparecido":"missing",
-    "mulher":"woman","homem":"man","crianca":"child","familia":"family","noite":"night","documento":"document",
-    "documentos":"documents","carta":"letter","foto":"photograph","fotografia":"photograph","arquivo":"archive",
-    "misterio":"mystery","misterioso":"mysterious","testemunha":"witness","testemunhas":"witnesses",
-    "investigacao":"investigation","caso":"case","hotel":"hotel","quarto":"room","carro":"car","veiculo":"vehicle",
-    "cemiterio":"cemetery","fazenda":"farm","praia":"beach","mar":"sea","montanha":"mountain","caverna":"cave",
-}
-
 def clean(v: Any) -> str:
     return " ".join(str(v or "").replace("\n", " ").split())
 
