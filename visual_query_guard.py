@@ -156,13 +156,13 @@ def salient(scene: dict[str, Any], topic: str) -> list[str]:
     seen: set[str] = set()
     for source in sources:
         # Normalize accents and punctuation before matching multiword concepts.
-        translated = re.sub(r"[^a-z0-9\\s]", " ", norm(source))
-        translated = " ".join(translated.split())
+        source_words = re.findall("[a-z0-9]+", norm(source))
+        translated = " " + " ".join(source_words) + " "
         for phrase, replacement in sorted(
             PHRASE_TRANSLATE.items(), key=lambda item: len(item[0]), reverse=True
         ):
-            pattern = rf"\\b{re.escape(phrase)}\\b"
-            translated = re.sub(pattern, f" {replacement} ", translated)
+            translated = translated.replace(f" {phrase} ", f" {replacement} ")
+        translated = translated.strip()
         for raw in words(translated):
             n = norm(raw)
             if len(n) < 4 or n in STOP or n.isdigit() or n in seen:
