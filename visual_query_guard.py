@@ -40,7 +40,56 @@ STOP = {
     "the","and","with","from","that","this","was","were","into","over","under","about","after","before",
 }
 
+# Phrase-first translation preserves historically meaningful entities and events.
+# These mappings are search hints derived only from words already in the narration;
+# they never create hard MUST requirements or alter the spoken script.
+PHRASE_TRANSLATE = {
+    "lancar armas nucleares": "launch nuclear weapons",
+    "armas nucleares": "nuclear weapons",
+    "distancias intercontinentais": "intercontinental ballistic missiles",
+    "uniao sovietica": "Soviet Union",
+    "estados unidos": "United States",
+    "corrida espacial": "Space Race",
+    "sputnik 1": "Sputnik 1",
+    "foguete saturno v": "Saturn V rocket",
+    "saturno v": "Saturn V rocket",
+    "lancou a apollo 11": "Apollo 11 launch",
+    "apollo 11": "Apollo 11",
+    "modulo lunar eagle": "Apollo lunar module Eagle",
+    "alunissaram o modulo lunar eagle": "Apollo lunar module Eagle landing",
+    "neil armstrong": "Neil Armstrong",
+    "buzz aldrin": "Buzz Aldrin",
+    "john f kennedy": "John F Kennedy",
+    "oceano pacifico": "Pacific Ocean",
+    "amerissaram no oceano pacifico": "Pacific Ocean splashdown",
+    "retornaram e amerissaram": "return splashdown",
+    "pisar na lua": "moonwalk",
+    "homem na lua": "human moon landing",
+    "temores mundiais": "global fears",
+    "objetivo nacional": "national goal",
+    "palavras famosas": "historic words",
+}
+
 TRANSLATE = {
+    "igreja":"church","capela":"chapel","casa":"house","rua":"street","estrada":"road","cidade":"city",
+    "escola":"school","hospital":"hospital","floresta":"forest","mata":"forest","rio":"river","ponte":"bridge",
+    "policia":"police","policial":"police","crime":"crime","assassinato":"murder","morte":"death",
+    "desaparecimento":"disappearance","desapareceu":"missing","desaparecida":"missing","desaparecido":"missing",
+    "mulher":"woman","homem":"man","crianca":"child","familia":"family","noite":"night","documento":"document",
+    "documentos":"documents","carta":"letter","foto":"photograph","fotografia":"photograph","arquivo":"archive",
+    "misterio":"mystery","misterioso":"mysterious","testemunha":"witness","testemunhas":"witnesses",
+    "investigacao":"investigation","caso":"case","hotel":"hotel","quarto":"room","carro":"car","veiculo":"vehicle",
+    "cemiterio":"cemetery","fazenda":"farm","praia":"beach","mar":"sea","montanha":"mountain","caverna":"cave",
+    "sovieticos":"Soviet","sovietica":"Soviet","lancaram":"launched","lancar":"launch","lancou":"launched",
+    "armas":"weapons","nucleares":"nuclear","intercontinentais":"intercontinental","distancias":"range",
+    "temores":"fears","mundiais":"global","provou":"demonstrated","superioridade":"supremacy","iniciou":"started",
+    "presidente":"president","objetivo":"goal","nacional":"national","decada":"decade","aterrissar":"land",
+    "retorna-lo":"return","seguranca":"safely","terra":"Earth","foguete":"rocket","julho":"July",
+    "alunissaram":"landed","modulo":"module","lunar":"lunar","lua":"Moon","primeiro":"first","humano":"human",
+    "pisar":"walk","palavras":"words","retornaram":"returned","amerissaram":"splashdown","oceano":"ocean",
+    "pacifico":"Pacific","kennedy":"Kennedy",
+}
+
     "igreja":"church","capela":"chapel","casa":"house","rua":"street","estrada":"road","cidade":"city",
     "escola":"school","hospital":"hospital","floresta":"forest","mata":"forest","rio":"river","ponte":"bridge",
     "policia":"police","policial":"police","crime":"crime","assassinato":"murder","morte":"death",
@@ -106,7 +155,15 @@ def salient(scene: dict[str, Any], topic: str) -> list[str]:
     normal: list[str] = []
     seen: set[str] = set()
     for source in sources:
-        for raw in words(source):
+        # Normalize accents and punctuation before matching multiword concepts.
+        translated = re.sub(r"[^a-z0-9\\s]", " ", norm(source))
+        translated = " ".join(translated.split())
+        for phrase, replacement in sorted(
+            PHRASE_TRANSLATE.items(), key=lambda item: len(item[0]), reverse=True
+        ):
+            pattern = rf"\\b{re.escape(phrase)}\\b"
+            translated = re.sub(pattern, f" {replacement} ", translated)
+        for raw in words(translated):
             n = norm(raw)
             if len(n) < 4 or n in STOP or n.isdigit() or n in seen:
                 continue
