@@ -11,6 +11,7 @@ class VisualQueryGuardTests(unittest.TestCase):
     def test_historical_phrases_become_specific_search_concepts(self):
         scene = {
             "scene": 3,
+            "main_subject": "documentary context",
             "segment": (
                 "lançar armas nucleares a distâncias intercontinentais "
                 "Isso desafiou a superioridade dos"
