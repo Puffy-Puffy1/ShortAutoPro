@@ -38,6 +38,7 @@ STOP = {
     "ha","isso","ja","mais","mas","na","nas","no","nos","o","os","ou","para","pela","pelas","pelo","pelos",
     "por","porque","que","se","sem","ser","seu","sua","suas","tambem","tem","teve","um","uma","umas","uns",
     "the","and","with","from","that","this","was","were","into","over","under","about","after","before",
+    "documentary","context","visual","scene","archival","archive","evidence","historical",
 }
 
 # Phrase-first translation preserves historically meaningful entities and events.
