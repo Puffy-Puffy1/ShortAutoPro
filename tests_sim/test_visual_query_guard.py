@@ -8,6 +8,41 @@ import visual_query_guard
 
 
 class VisualQueryGuardTests(unittest.TestCase):
+    def test_historical_phrases_become_specific_search_concepts(self):
+        scene = {
+            "scene": 3,
+            "segment": (
+                "lançar armas nucleares a distâncias intercontinentais "
+                "Isso desafiou a superioridade dos"
+            ),
+            "query": "documentary visual context scene",
+            "must_have": [],
+        }
+
+        query = visual_query_guard.build_query(scene, "Apollo 11").lower()
+
+        self.assertIn("nuclear", query)
+        self.assertIn("weapons", query)
+        self.assertIn("intercontinental", query)
+        self.assertIn("ballistic", query)
+        self.assertIn("missiles", query)
+        self.assertFalse(visual_query_guard.is_generic(query))
+
+    def test_apollo_launch_phrase_keeps_vehicle_and_mission_identity(self):
+        scene = {
+            "scene": 8,
+            "segment": "Um foguete Saturno V lançou a Apollo 11 em 16 de julho de 1969",
+            "query": "documentary visual context scene",
+            "must_have": [],
+        }
+
+        query = visual_query_guard.build_query(scene, "Apollo 11").lower()
+
+        self.assertIn("saturn", query)
+        self.assertIn("rocket", query)
+        self.assertIn("apollo", query)
+        self.assertIn("launch", query)
+
     def test_generic_repeated_queries_are_repaired_without_touching_narration(self):
         segments = [
             "A igreja antiga apareceu nos registros da investigacao",
