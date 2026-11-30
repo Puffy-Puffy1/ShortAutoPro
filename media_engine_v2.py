@@ -478,7 +478,7 @@ def _pixel_verification_musts(
 ) -> list[str]:
     """Return only anchors that can be proven from image pixels."""
     metadata_keys = {
-        re.sub(r"\\s+", " ", str(item or "")).strip().casefold()
+        re.sub(r"\s+", " ", str(item or "")).strip().casefold()
         for item in (metadata_only_must or [])
         if str(item or "").strip()
     }
@@ -486,7 +486,7 @@ def _pixel_verification_musts(
         str(item).strip()
         for item in must
         if str(item or "").strip()
-        and re.sub(r"\\s+", " ", str(item)).strip().casefold() not in metadata_keys
+        and re.sub(r"\s+", " ", str(item)).strip().casefold() not in metadata_keys
     ]
 
 
