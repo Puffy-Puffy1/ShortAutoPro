@@ -8,6 +8,56 @@ import media_engine_v2
 
 
 class MediaEngineContractTests(unittest.TestCase):
+    def test_metadata_only_identity_anchors_survive_scene_normalization(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            sid = "TEST_HISTORICAL_IDENTITY"
+            scripts = base / "roteiros"
+            scripts.mkdir(parents=True)
+            scene_map = scripts / f"scene_map_{sid}.json"
+            scene_map.write_text(json.dumps({"scenes": [{
+                "scene_id": "01",
+                "segment": "Apollo 11 launch",
+                "query": "Apollo 11 Saturn V rocket archival photograph",
+                "must_have": ["rocket"],
+                "metadata_only_must": ["Apollo 11", "Saturn V"],
+                "avoid": [],
+            }]}), encoding="utf-8")
+            with patch.object(media_engine_v2, "BASE", base):
+                scenes = media_engine_v2.load_scene_map(sid)
+
+        self.assertEqual(
+            scenes[0]["metadata_only_must"], ["apollo 11", "saturn v"]
+        )
+        self.assertIn("rocket", scenes[0]["must_have"])
+        self.assertIn("apollo 11", scenes[0]["must_have"])
+        self.assertIn("saturn v", scenes[0]["must_have"])
+
+    def test_metadata_only_identity_anchors_are_not_sent_as_pixel_claims(self):
+        self.assertEqual(
+            media_engine_v2._pixel_verification_musts(
+                ["rocket", "Apollo 11", "Saturn V", "1969"],
+                ["Apollo 11", "Saturn V", "1969"],
+            ),
+            ["rocket"],
+        )
+
+    def test_metadata_identity_context_changes_cached_asset_fingerprint(self):
+        base = {
+            "scene": 1,
+            "segment": "Historical rocket launch",
+            "query": "historical rocket launch photograph",
+            "visual_mode": "transport",
+            "must_have": ["rocket", "Apollo 11"],
+            "avoid": [],
+        }
+        without_identity = dict(base, metadata_only_must=[])
+        with_identity = dict(base, metadata_only_must=["Apollo 11"])
+        self.assertNotEqual(
+            media_engine_v2._scene_contract_fingerprint(without_identity),
+            media_engine_v2._scene_contract_fingerprint(with_identity),
+        )
+
     def test_load_scene_map_normalizes_book_requirements_for_manuscript_query(self):
         with tempfile.TemporaryDirectory() as td:
             base = Path(td)
