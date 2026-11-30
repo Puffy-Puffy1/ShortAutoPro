@@ -203,6 +203,10 @@ def verify_image_requirements(
         "anchor, visible=true means the forbidden element appears anywhere. Return each "
         "requested anchor exactly once. Evidence must describe an observable visual cue. "
         "Use confidence below 0.90 when uncertain. "
+        "Do not authenticate a named person, mission number, country, unit, or calendar "
+        "year from visual style alone. Those identity details are checked separately "
+        "against the returned asset's descriptive metadata. For pixels, verify only "
+        "the observable person/objects, action, setting, and composition. "
     )
     if intent:
         instructions += (
