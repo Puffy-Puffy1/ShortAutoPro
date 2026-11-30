@@ -111,6 +111,8 @@ class MediaVisualVerifierTests(unittest.TestCase):
         self.assertTrue(result["scene_match"]["matches"])
         prompt = generate.call_args.args[0]
         self.assertIn("high-level visual match", prompt)
+        self.assertIn("Do not authenticate a named person", prompt)
+        self.assertIn("checked separately", prompt)
         self.assertIn(intent, prompt)
 
     @patch("media_visual_verifier.generate_text")
