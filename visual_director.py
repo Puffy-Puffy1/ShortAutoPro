@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from gemini_runtime import generate_text
+from story_identity_policy import apply_story_identity_policy
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
 SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat()).strip()
@@ -295,15 +296,58 @@ def main() -> int:
             output_scenes.append(enriched)
             reports.append(report)
 
+        topic = ""
+        for topic_path in (
+            R / f"used_topic_{SHORT_ID}.txt",
+            R / f"topic_{SHORT_ID}.txt",
+        ):
+            try:
+                topic = clean(topic_path.read_text(encoding="utf-8"))
+            except OSError:
+                continue
+            if topic:
+                break
+
+        output_scenes, identity_policy_changes = apply_story_identity_policy(
+            output_scenes, topic
+        )
+        report_by_scene = {int(item["scene"]): item for item in reports}
+        for scene in output_scenes:
+            report = report_by_scene.get(int(scene["scene"]))
+            if report is not None:
+                report.update({
+                    "query": scene.get("query", ""),
+                    "must_have": scene.get("must_have", []),
+                    "metadata_only_must": scene.get("metadata_only_must", []),
+                    "avoid": scene.get("avoid", []),
+                })
+
         if len(output_scenes) != QTD_CENAS or any(int(s.get("scene", 0)) != i for i, s in enumerate(output_scenes, 1)):
             raise ValueError("contrato visual perdeu cenas ou sequência")
 
         avg = round(sum(float(x["contract_score"]) for x in reports) / len(reports), 1)
         final = dict(data)
         final["scenes"] = output_scenes
-        final["visual_director"] = {"version": "4.0", "structured_contract": True, "ai_used": bool(proposals), "score": avg}
+        final["visual_director"] = {
+            "version": "4.0",
+            "structured_contract": True,
+            "ai_used": bool(proposals),
+            "score": avg,
+            "story_identity_policy": {
+                "applied": bool(identity_policy_changes),
+                "changes": identity_policy_changes,
+            },
+        }
         atomic_json(MAPA, final)
-        atomic_json(REPORT, {"short_id": SHORT_ID, "version": "4.0", "ai_used": bool(proposals), "visual_director_score": avg, "backup": str(BACKUP), "scenes": reports})
+        atomic_json(REPORT, {
+            "short_id": SHORT_ID,
+            "version": "4.0",
+            "ai_used": bool(proposals),
+            "visual_director_score": avg,
+            "backup": str(BACKUP),
+            "story_identity_policy": identity_policy_changes,
+            "scenes": reports,
+        })
     except Exception as exc:
         print(f"ERRO VISUAL DIRECTOR 4.0: {exc}")
         return 1
