@@ -19,6 +19,8 @@ on:
       - "scene_director.py"
       - "visual_director.py"
       - "visual_query_guard.py"
+      - "story_identity_policy.py"
+      - "tests_sim/test_story_identity_policy.py"
       - "tests_sim/test_visual_query_guard.py"
       - "scene_coverage.py"
       - "scene_must_policy.py"
@@ -167,6 +169,9 @@ jobs:
 
       - name: Verify semantic visual query fallback
         run: python -m unittest tests_sim.test_visual_query_guard -v
+
+      - name: Verify historical identity continuity
+        run: python -m unittest tests_sim.test_story_identity_policy -v
 
       - name: Verify documentary visual preference
         run: python -m unittest tests_sim.test_visual_director_symbolic_assets -v
