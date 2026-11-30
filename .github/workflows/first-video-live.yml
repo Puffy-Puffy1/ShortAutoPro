@@ -173,6 +173,9 @@ jobs:
       - name: Verify historical identity continuity
         run: python -m unittest tests_sim.test_story_identity_policy -v
 
+      - name: Verify metadata and pixel identity gates
+        run: python -m unittest tests_sim.test_media_visual_verifier tests_sim.test_media_engine_v2_contract -v
+
       - name: Verify documentary visual preference
         run: python -m unittest tests_sim.test_visual_director_symbolic_assets -v
 
