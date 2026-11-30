@@ -136,6 +136,7 @@ def _scene_contract_fingerprint(scene: dict[str, Any]) -> str:
         "segment": re.sub(r"\s+", " ", segment).strip().casefold(),
         "visual_mode": re.sub(r"\s+", " ", visual_mode).strip().casefold(),
         "must_have": _contract_values(scene.get("must_have") or []),
+        "metadata_only_must": _contract_values(scene.get("metadata_only_must") or []),
         "preferred_visuals": _contract_values(scene.get("preferred_visuals") or []),
         "avoid": _contract_values(scene.get("avoid") or []),
     }
@@ -263,7 +264,17 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
             raw_musts,
             context=scene_context,
         )
-        scene["must_have"] = musts
+        raw_metadata_only = scene.get("metadata_only_must") or []
+        if isinstance(raw_metadata_only, str):
+            raw_metadata_only = [raw_metadata_only]
+        if not isinstance(raw_metadata_only, (list, tuple, set)):
+            raw_metadata_only = []
+        metadata_only = _contract_values(raw_metadata_only)
+        # Metadata-only identity anchors remain in the complete acquisition
+        # contract, but are excluded from pixel claims (the pixels cannot prove
+        # a named mission/person or printed date).
+        scene["metadata_only_must"] = metadata_only
+        scene["must_have"] = list(dict.fromkeys([*musts, *metadata_only]))
 
         # Details added by the visual director but absent from both query and
         # narration remain useful search preferences, not hard blocking MUSTs.
@@ -432,6 +443,7 @@ def _candidate_record(candidate: dict[str, Any], path: Path, probe: dict[str, An
         "evidence_class": str(candidate.get("evidence_class") or ""),
         "must_hits": int(candidate.get("must_hits", 0) or 0),
         "must_total": int(candidate.get("_sap_must_total", 0) or 0),
+        "metadata_only_must": list(candidate.get("_sap_metadata_only_must") or []),
         "scene_contract_fingerprint": str(candidate.get("_sap_scene_contract_fingerprint") or ""),
         "path": str(path),
         "checksum_sha256": sha256(path),
@@ -461,12 +473,30 @@ def _visual_scene_intent(scene_intent: str, must: list[str]) -> str:
     return intent
 
 
+def _pixel_verification_musts(
+    must: list[str], metadata_only_must: list[str] | None = None
+) -> list[str]:
+    """Return only anchors that can be proven from image pixels."""
+    metadata_keys = {
+        re.sub(r"\\s+", " ", str(item or "")).strip().casefold()
+        for item in (metadata_only_must or [])
+        if str(item or "").strip()
+    }
+    return [
+        str(item).strip()
+        for item in must
+        if str(item or "").strip()
+        and re.sub(r"\\s+", " ", str(item)).strip().casefold() not in metadata_keys
+    ]
+
+
 def _verify_scene_pixels(
     path: str | Path,
     must: list[str],
     avoid: list[str],
     scene_intent: str,
     candidate: dict[str, Any] | None = None,
+    metadata_only_must: list[str] | None = None,
 ) -> dict[str, Any]:
     """Verify image pixels or a bounded midpoint frame from a video asset."""
     from media_visual_verifier import verify_image_requirements
@@ -479,7 +509,7 @@ def _verify_scene_pixels(
         or kind in {"vídeo", "movie", "clip"}
         or asset_path.suffix.casefold() in {".mp4", ".mov", ".webm", ".mkv"}
     )
-    requirements = [str(value).strip() for value in must if str(value).strip()]
+    requirements = _pixel_verification_musts(must, metadata_only_must)
     scene_intent = _visual_scene_intent(scene_intent, requirements)
     if not is_video:
         return verify_image_requirements(
@@ -1159,6 +1189,9 @@ def acquire_scene(
         if preference.casefold() not in query.casefold():
             query = f"{query} {preference}".strip()
     must = [str(x).strip() for x in (scene.get("must_have") or []) if str(x).strip()]
+    metadata_only_must = [
+        str(x).strip() for x in (scene.get("metadata_only_must") or []) if str(x).strip()
+    ]
     avoid = [str(x).strip() for x in (scene.get("avoid") or []) if str(x).strip()]
     visual_mode = str(scene.get("visual_mode") or scene.get("modo_visual") or "").strip()
     segment = str(scene.get("segment") or "").strip()
@@ -1174,6 +1207,7 @@ def acquire_scene(
     )
     for candidate in candidates:
         candidate["_sap_must_total"] = len(must)
+        candidate["_sap_metadata_only_must"] = list(metadata_only_must)
         candidate["_sap_short_id"] = short_id
         candidate["_sap_scene_number"] = number
         candidate["_sap_scene_contract_fingerprint"] = contract_fingerprint
@@ -1517,6 +1551,7 @@ def acquire_scene(
                         avoid,
                         query,
                         candidate,
+                        metadata_only_must=metadata_only_must,
                     )
                 except Exception as exc:
                     visual_result = {
