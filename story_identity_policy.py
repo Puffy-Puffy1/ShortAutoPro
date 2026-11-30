@@ -99,6 +99,7 @@ def apply_story_identity_policy(
 
     for index, segment in enumerate(segments):
         number = index + 1
+        scene = output[index]
 
         if "guerra fria" in segment and ("plena" in segment or number == 1):
             update(
