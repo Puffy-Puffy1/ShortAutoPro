@@ -30,7 +30,8 @@ class StoryIdentityPolicyTests(unittest.TestCase):
         self.assertNotIn("Saturn V", by_number[1]["query"])
 
         self.assertIn("Apollo 11", by_number[2]["metadata_only_must"])
-        self.assertIn("spacecraft", by_number[2]["must_have"])
+        self.assertEqual(by_number[2]["must_have"], ["astronaut", "Apollo 11"])
+        self.assertIn("crew", by_number[2]["query"].lower())
         self.assertEqual(by_number[3]["metadata_only_must"], ["John F. Kennedy"])
         self.assertEqual(by_number[3]["must_have"], ["person", "John F. Kennedy"])
         self.assertIn("John F Kennedy", by_number[3]["query"])
@@ -54,6 +55,49 @@ class StoryIdentityPolicyTests(unittest.TestCase):
             self.assertNotIn("Apollo 11", scene["metadata_only_must"])
 
         self.assertIn("sputnik_world_reaction", {item["rule"] for item in changes})
+
+    def test_cold_war_context_can_span_adjacent_scene_segments(self):
+        source = [
+            {
+                "scene": 1,
+                "segment": "Antecedentes. Os Estados Unidos estavam no meio da Guerra Fria",
+                "query": "old",
+                "must_have": ["globe"],
+            },
+            {
+                "scene": 2,
+                "segment": "uma disputa geopolítica com a União Soviética",
+                "query": "old",
+                "must_have": ["table"],
+            },
+        ]
+
+        scenes, _ = apply_story_identity_policy(source, "Apollo 11")
+        by_number = {scene["scene"]: scene for scene in scenes}
+
+        self.assertEqual(by_number[1]["must_have"], ["map", "Cold War"])
+        self.assertEqual(by_number[1]["metadata_only_must"], ["Cold War"])
+        self.assertEqual(by_number[2]["must_have"], ["globe", "Cold War"])
+        self.assertEqual(by_number[2]["metadata_only_must"], ["Cold War"])
+        for scene in scenes:
+            self.assertNotIn("Apollo 11", scene["must_have"])
+
+    def test_sputnik_launch_segment_prefers_launch_vehicle_over_satellite_display(self):
+        source = [{
+            "scene": 1,
+            "segment": (
+                "Os soviéticos lançaram em 4 de outubro de 1957 o Sputnik 1 "
+                "o primeiro satélite artificial da história"
+            ),
+            "query": "old",
+            "must_have": ["satellite"],
+        }]
+
+        scenes, _ = apply_story_identity_policy(source, "Apollo 11")
+
+        self.assertEqual(scenes[0]["must_have"], ["rocket", "Sputnik 1"])
+        self.assertIn("launch vehicle", scenes[0]["query"])
+        self.assertEqual(scenes[0]["metadata_only_must"], ["Sputnik 1"])
 
     def test_policy_replaces_stale_wrong_scene_anchors(self):
         scenes, _ = apply_story_identity_policy(self.scenes, "Apollo 11")
