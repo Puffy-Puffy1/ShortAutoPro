@@ -94,6 +94,9 @@ def apply_story_identity_policy(
         if "sputnik 1" in segment
     ]
     sputnik_index = sputnik_indices[0] if sputnik_indices else None
+    cold_war_indices = [
+        i for i, segment in enumerate(segments) if "guerra fria" in segment
+    ]
 
     for index, segment in enumerate(segments):
         # The opening hook is an intentional teaser for the Soviet Sputnik
@@ -117,14 +120,16 @@ def apply_story_identity_policy(
                 preferred_visuals=("1957 period photograph", "Soviet Union launch vehicle"),
             )
 
-        # The Cold War background is a distinct historical section, not part
-        # of the Apollo 11 mission footage.
-        if "guerra fria" in segment and (
-            "uniao sovietica" in segment or "disputa geopolitica" in segment
-        ):
+        # The Cold War context can be split across adjacent scene segments by
+        # the semantic splitter. Keep the historical map and the geopolitical
+        # globe linked without leaking Apollo 11 identity into either scene.
+        adjacent_cold_war = any(
+            abs(index - cold_index) <= 2 for cold_index in cold_war_indices
+        )
+        if "guerra fria" in segment:
             update(
                 index,
-                "cold_war_geopolitical_context",
+                "cold_war_geopolitical_map",
                 query="Cold War geopolitical world map United States Soviet Union 1960s historical atlas",
                 pixel_must=("map",),
                 metadata_anchors=("Cold War",),
@@ -134,6 +139,22 @@ def apply_story_identity_policy(
                 ),
                 avoid=("modern digital map", "fantasy map", "Apollo mission patch"),
                 preferred_visuals=("period printed atlas", "mid twentieth century political map", "Soviet Union context"),
+            )
+        elif adjacent_cold_war and (
+            "uniao sovietica" in segment or "disputa geopolitica" in segment
+        ):
+            update(
+                index,
+                "cold_war_geopolitical_rivalry",
+                query="United States Soviet Union Cold War geopolitical globe historical photograph 1960s",
+                pixel_must=("globe",),
+                metadata_anchors=("Cold War",),
+                alt_queries=(
+                    "Cold War United States USSR geopolitical globe archive photograph",
+                    "1960s political globe United States Soviet Union historical image",
+                ),
+                avoid=("modern digital globe", "fantasy map", "Apollo mission patch"),
+                preferred_visuals=("mid twentieth century classroom globe", "Soviet Union context"),
             )
 
         if "decada de 1950" in segment or (
@@ -174,7 +195,23 @@ def apply_story_identity_policy(
                 preferred_visuals=("1957 archival photograph", "Soviet Union launch vehicle"),
             )
 
-        if "sputnik 1" in segment:
+        if "sputnik 1" in segment and any(
+            token in segment for token in ("lancamento", "lancaram", "lancar", "foguete")
+        ):
+            update(
+                index,
+                "sputnik_1_launch_identity",
+                query="Sputnik 1 Soviet Union launch vehicle rocket launch 1957 historical archival photograph",
+                pixel_must=("rocket",),
+                metadata_anchors=("Sputnik 1",),
+                alt_queries=(
+                    "Sputnik 1 October 4 1957 Soviet rocket launch historical photo",
+                    "1957 Soviet artificial satellite launch vehicle archive photograph",
+                ),
+                avoid=("Saturn V", "Apollo launch", "NASA Black Brant", "modern test rocket", "CGI rocket"),
+                preferred_visuals=("1957 period launch photograph", "Soviet Union launch vehicle"),
+            )
+        elif "sputnik 1" in segment:
             update(
                 index,
                 "sputnik_1_identity",
@@ -242,7 +279,23 @@ def apply_story_identity_policy(
             and "sputnik" not in segment
         ):
             metadata = ("Apollo 11",)
-            if "apollo 11" in segment:
+            if "apollo 11" in segment and (
+                "corrida espacial" in segment or "encerrou" in segment
+            ):
+                update(
+                    index,
+                    "apollo_11_mission_summary",
+                    query="Apollo 11 astronauts mission crew historical NASA photograph 1969",
+                    pixel_must=("astronaut",),
+                    metadata_anchors=metadata,
+                    alt_queries=(
+                        "Apollo 11 crew portrait historic NASA archival photo",
+                        "Apollo 11 astronauts 1969 mission team historical photograph",
+                    ),
+                    avoid=("Apollo 16", "Apollo 17", "modern astronaut portrait", "Artemis"),
+                    preferred_visuals=("1969 period NASA archive", "Apollo 11 crew"),
+                )
+            elif "apollo 11" in segment:
                 update(
                     index,
                     "apollo_11_lunar_module",
