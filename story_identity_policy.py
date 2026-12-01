@@ -108,13 +108,13 @@ def apply_story_identity_policy(
                 "sputnik_launch_hook",
                 query="Sputnik 1 Soviet Union rocket launch 1957 historical archival photograph",
                 pixel_must=("rocket",),
-                metadata_anchors=("Sputnik 1", "Soviet Union"),
+                metadata_anchors=("Sputnik 1",),
                 alt_queries=(
                     "Soviet Sputnik 1 launch 4 October 1957 historical archive",
                     "Sputnik 1 rocket launch early space age period photograph",
                 ),
                 avoid=("Saturn V", "Apollo launch", "NASA Black Brant", "modern test rocket", "CGI rocket"),
-                preferred_visuals=("1957 period photograph", "Soviet launch vehicle"),
+                preferred_visuals=("1957 period photograph", "Soviet Union launch vehicle"),
             )
 
         # The Cold War background is a distinct historical section, not part
@@ -127,13 +127,13 @@ def apply_story_identity_policy(
                 "cold_war_geopolitical_context",
                 query="Cold War geopolitical world map United States Soviet Union 1960s historical atlas",
                 pixel_must=("map",),
-                metadata_anchors=("Cold War", "Soviet Union"),
+                metadata_anchors=("Cold War",),
                 alt_queries=(
                     "1960s Cold War political world map United States USSR archive",
                     "historical Cold War geopolitical map NATO Warsaw Pact 1960s",
                 ),
                 avoid=("modern digital map", "fantasy map", "Apollo mission patch"),
-                preferred_visuals=("period printed atlas", "mid twentieth century political map"),
+                preferred_visuals=("period printed atlas", "mid twentieth century political map", "Soviet Union context"),
             )
 
         if "decada de 1950" in segment or (
@@ -165,13 +165,13 @@ def apply_story_identity_policy(
                 "soviet_sputnik_launch",
                 query="Soviet Union Sputnik 1 launch 1957 historical archival photograph",
                 pixel_must=("rocket",),
-                metadata_anchors=("Sputnik 1", "Soviet Union"),
+                metadata_anchors=("Sputnik 1",),
                 alt_queries=(
                     "Sputnik 1 October 4 1957 Soviet launch historical photo",
                     "1957 Soviet artificial satellite launch archive photograph",
                 ),
                 avoid=("NASA Black Brant", "modern test rocket", "commercial launch", "Saturn V"),
-                preferred_visuals=("1957 archival photograph", "Soviet launch vehicle"),
+                preferred_visuals=("1957 archival photograph", "Soviet Union launch vehicle"),
             )
 
         if "sputnik 1" in segment:
@@ -180,7 +180,7 @@ def apply_story_identity_policy(
                 "sputnik_1_identity",
                 query="Sputnik 1 first artificial satellite Soviet Union 1957 historical archival photograph",
                 pixel_must=("satellite", "sphere"),
-                metadata_anchors=("Sputnik 1", "Soviet Union"),
+                metadata_anchors=("Sputnik 1",),
                 alt_queries=(
                     "Sputnik 1 October 1957 Soviet satellite historic photograph",
                     "original Sputnik 1 first artificial satellite archive image",
@@ -198,7 +198,7 @@ def apply_story_identity_policy(
                 "sputnik_first_satellite_continuity",
                 query="Sputnik 1 first artificial satellite orbiting Earth historical archival photograph",
                 pixel_must=("satellite", "sphere"),
-                metadata_anchors=("Sputnik 1", "Soviet Union"),
+                metadata_anchors=("Sputnik 1",),
                 alt_queries=(
                     "Sputnik 1 first satellite Earth orbit 1957 archive",
                     "historic Soviet Sputnik satellite in orbit around Earth",
@@ -217,7 +217,7 @@ def apply_story_identity_policy(
                 "sputnik_world_reaction",
                 query="1957 Sputnik 1 world reaction newspaper headlines international archival photograph",
                 pixel_must=("newspaper",),
-                metadata_anchors=("Sputnik 1", "Soviet Union"),
+                metadata_anchors=("Sputnik 1",),
                 alt_queries=(
                     "Sputnik 1 launch 1957 newspaper front page world reaction",
                     "1957 international press coverage Sputnik Soviet satellite archive",
