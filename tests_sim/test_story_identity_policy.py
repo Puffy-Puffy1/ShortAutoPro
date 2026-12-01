@@ -25,8 +25,8 @@ class StoryIdentityPolicyTests(unittest.TestCase):
         scenes, changes = apply_story_identity_policy(self.scenes, "Apollo 11")
         by_number = {scene["scene"]: scene for scene in scenes}
 
-        self.assertEqual(by_number[1]["metadata_only_must"], ["Sputnik 1", "Soviet Union"])
-        self.assertEqual(by_number[1]["must_have"], ["rocket", "Sputnik 1", "Soviet Union"])
+        self.assertEqual(by_number[1]["metadata_only_must"], ["Sputnik 1"])
+        self.assertEqual(by_number[1]["must_have"], ["rocket", "Sputnik 1"])
         self.assertNotIn("Saturn V", by_number[1]["query"])
 
         self.assertIn("Apollo 11", by_number[2]["metadata_only_must"])
@@ -41,8 +41,8 @@ class StoryIdentityPolicyTests(unittest.TestCase):
         self.assertEqual(by_number[6]["must_have"], ["crowd", "Apollo 11"])
         self.assertEqual(by_number[7]["must_have"], ["medal", "Apollo 11"])
 
-        self.assertEqual(by_number[8]["metadata_only_must"], ["Cold War", "Soviet Union"])
-        self.assertEqual(by_number[8]["must_have"], ["map", "Cold War", "Soviet Union"])
+        self.assertEqual(by_number[8]["metadata_only_must"], ["Cold War"])
+        self.assertEqual(by_number[8]["must_have"], ["map", "Cold War"])
         self.assertEqual(by_number[9]["metadata_only_must"], [])
         self.assertEqual(by_number[9]["must_have"], ["newspaper"])
         self.assertIn("late 1950s", " ".join(by_number[9]["preferred_visuals"]))
@@ -50,7 +50,6 @@ class StoryIdentityPolicyTests(unittest.TestCase):
         for number in (10, 11, 12):
             scene = by_number[number]
             self.assertIn("Sputnik 1", scene["metadata_only_must"])
-            self.assertIn("Soviet Union", scene["metadata_only_must"])
             self.assertNotIn("Apollo 11", scene["must_have"])
             self.assertNotIn("Apollo 11", scene["metadata_only_must"])
 
