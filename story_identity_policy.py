@@ -265,11 +265,16 @@ def apply_story_identity_policy(
 
         # Mission identity applies only to scenes that actually depict the
         # mission: landing, return, astronauts, celebrations, or honors.
+        previous_mentions_armstrong = (
+            index > 0 and "armstrong" in segments[index - 1]
+        )
         mission_related = any(token in segment for token in (
             "apollo 11", "lua", "aterriss", "astronaut", "celebr",
             "condecor", "homenag", "modulo lunar", "capsula", "retorn",
-            "oceano pacifico",
-        ))
+            "oceano pacifico", "collins", "columbia", "orbita", "eagle",
+            "armstrong", "aldrin", "pousaram", "espaconave", "amostra",
+            "coletaram", "material", "quilogramas",
+        )) or ("frase" in segment and previous_mentions_armstrong)
         if (
             apollo_start is not None
             and index >= apollo_start
@@ -280,6 +285,23 @@ def apply_story_identity_policy(
         ):
             metadata = ("Apollo 11",)
             if "apollo 11" in segment and (
+                "minutos finais" in segment
+                or ("antes" in segment and "pousar" in segment and "lua" in segment)
+            ):
+                update(
+                    index,
+                    "apollo_11_final_approach_context",
+                    query="Apollo 11 lunar landing mission astronauts 1969 historical NASA photograph",
+                    pixel_must=("astronaut",),
+                    metadata_anchors=metadata,
+                    alt_queries=(
+                        "Apollo 11 astronauts lunar landing historic mission NASA archive",
+                        "Apollo 11 crew lunar surface 1969 period photograph",
+                    ),
+                    avoid=(),
+                    preferred_visuals=("1969 Apollo 11 mission archive", "lunar landing context"),
+                )
+            elif "apollo 11" in segment and (
                 "corrida espacial" in segment or "encerrou" in segment
             ):
                 update(
@@ -292,38 +314,78 @@ def apply_story_identity_policy(
                         "Apollo 11 crew portrait historic NASA archival photo",
                         "Apollo 11 astronauts 1969 mission team historical photograph",
                     ),
-                    avoid=("Apollo 16", "Apollo 17", "modern astronaut portrait", "Artemis"),
+                    avoid=(),
                     preferred_visuals=("1969 period NASA archive", "Apollo 11 crew"),
                 )
             elif "apollo 11" in segment:
                 update(
                     index,
                     "apollo_11_lunar_module",
-                    query="Apollo 11 lunar module Eagle on lunar surface historical NASA photograph",
+                    query="Apollo 11 lunar module Eagle spacecraft historical NASA photograph 1969",
                     pixel_must=("spacecraft",),
                     metadata_anchors=metadata,
                     alt_queries=(
-                        "Apollo 11 lunar module Eagle Moon surface 1969 archive",
-                        "Apollo 11 Eagle spacecraft on the Moon historical photograph",
+                        "Apollo 11 lunar module Eagle 1969 NASA archive",
+                        "Apollo 11 Eagle spacecraft historic mission photograph",
                     ),
-                    avoid=("Apollo 16", "Apollo 17", "modern lunar lander", "Artemis"),
+                    avoid=(),
                     preferred_visuals=("1969 mission archive", "lunar module Eagle"),
                 )
-            elif "john f kennedy" not in segment and any(
-                token in segment for token in ("lua", "aterriss", "homem")
-            ):
+            elif any(token in segment for token in ("collins", "columbia", "orbita")):
+                update(
+                    index,
+                    "apollo_11_collins_lunar_orbit",
+                    query="Apollo 11 Michael Collins Columbia command module lunar orbit historical NASA photograph",
+                    pixel_must=("spacecraft",),
+                    metadata_anchors=metadata,
+                    alt_queries=(
+                        "Michael Collins Apollo 11 command module lunar orbit 1969 archive",
+                        "Apollo 11 Columbia spacecraft orbiting the Moon historical image",
+                    ),
+                    avoid=(),
+                    preferred_visuals=("Apollo 11 Command Module Columbia", "1969 orbital mission photograph"),
+                )
+            elif any(token in segment for token in ("eagle", "pousaram", "pousar")):
+                update(
+                    index,
+                    "apollo_11_eagle_landing",
+                    query="Apollo 11 Eagle lunar module landing on Moon 1969 historical NASA photograph",
+                    pixel_must=("spacecraft",),
+                    metadata_anchors=metadata,
+                    alt_queries=(
+                        "Apollo 11 lunar module Eagle lunar descent 1969 NASA archive",
+                        "Eagle lunar module Apollo 11 on Moon historic photograph",
+                    ),
+                    avoid=(),
+                    preferred_visuals=("Apollo 11 lunar module Eagle", "1969 lunar landing archive"),
+                )
+            elif any(token in segment for token in ("lua", "aterriss", "homem")):
                 update(
                     index,
                     "apollo_11_lunar_surface",
-                    query="Apollo 11 lunar landing astronaut moonwalk 1969 historical archival photograph",
+                    query="Apollo 11 astronaut lunar surface moonwalk 1969 historical NASA photograph",
                     pixel_must=("astronaut",),
                     metadata_anchors=metadata,
                     alt_queries=(
                         "Apollo 11 astronauts lunar surface historic NASA photograph",
                         "Neil Armstrong Buzz Aldrin Apollo 11 Moon landing archive",
                     ),
-                    avoid=("Apollo 16", "Apollo 17", "Lunar Rover panorama Apollo 16", "Artemis"),
+                    avoid=(),
                     preferred_visuals=("1969 Apollo 11 mission archive", "lunar surface photography"),
+                )
+            elif "frase" in segment and previous_mentions_armstrong:
+                update(
+                    index,
+                    "apollo_11_armstrong_quote",
+                    query="Apollo 11 Neil Armstrong lunar surface astronaut 1969 historic NASA photograph",
+                    pixel_must=("astronaut",),
+                    metadata_anchors=metadata,
+                    alt_queries=(
+                        "Neil Armstrong Apollo 11 on Moon historic photograph",
+                        "Apollo 11 first Moon landing Armstrong archival photo",
+                    ),
+                    avoid=(),
+                    preferred_visuals=("1969 mission archive", "Neil Armstrong on the Moon"),
                 )
             elif any(token in segment for token in ("celebr", "recebidos com enormes")):
                 update(
@@ -336,7 +398,7 @@ def apply_story_identity_policy(
                         "Apollo 11 crew New York ticker tape parade 1969 archive",
                         "Apollo 11 astronauts welcome home celebration historical photo",
                     ),
-                    avoid=("Desert Storm", "Gulf War", "military service parade", "modern concert"),
+                    avoid=(),
                     preferred_visuals=("1969 period news photography", "Apollo 11 crew welcome ceremony"),
                 )
             elif any(token in segment for token in ("condecor", "homenag", "medal")):
@@ -350,7 +412,7 @@ def apply_story_identity_policy(
                         "Apollo 11 crew medal awards 1969 historical photograph",
                         "Apollo 11 astronauts receiving honors period archive",
                     ),
-                    avoid=("2022", "Astronaut Hall of Fame", "Sandra Magnus", "modern induction ceremony"),
+                    avoid=(),
                     preferred_visuals=("1969 ceremony photograph", "period military or civilian medal"),
                 )
             elif any(token in segment for token in ("astronaut", "retorn", "oceano pacifico", "terra")):
@@ -364,7 +426,7 @@ def apply_story_identity_policy(
                         "Apollo 11 command module Columbia splashdown Pacific Ocean recovery",
                         "Apollo 11 astronauts ocean recovery swimmers 1969 archive",
                     ),
-                    avoid=("air force jet", "land landing", "modern spacecraft", "Apollo 13"),
+                    avoid=(),
                     preferred_visuals=("1969 recovery archive", "Columbia command module"),
                 )
 
