@@ -6,51 +6,69 @@ from story_identity_policy import apply_story_identity_policy
 class StoryIdentityPolicyTests(unittest.TestCase):
     def setUp(self):
         self.scenes = [
-            {"scene": 1, "segment": "Em plena Guerra Fria,", "query": "old query", "must_have": ["map"]},
-            {"scene": 2, "segment": "um lançamento soviético causou temores", "query": "old query", "must_have": ["rocket"]},
-            {"scene": 3, "segment": "ao redor do mundo inteiro.", "query": "earth globe view", "must_have": ["globe"]},
-            {"scene": 4, "segment": "Os Estados Unidos estavam no meio dessa disputa geopolítica", "query": "old query", "must_have": ["flag"]},
-            {"scene": 5, "segment": "no final da década de 1950 e início da de 1960.", "query": "old query", "must_have": ["car"]},
-            {"scene": 6, "segment": "Os soviéticos lançaram em 4 de outubro de 1957 o Sputnik 1,", "query": "old query", "must_have": ["satellite"]},
-            {"scene": 7, "segment": "o primeiro satélite artificial da história.", "query": "old query", "must_have": ["Earth"]},
-            {"scene": 8, "segment": "Anos depois, a Apollo 11 encerrou a Corrida Espacial", "query": "old query", "must_have": ["rocket"]},
-            {"scene": 9, "segment": "o objetivo nacional estabelecido em 1961 pelo presidente John F. Kennedy", "query": "old query", "must_have": ["microphone"]},
-            {"scene": 10, "segment": "aterrissar um homem na Lua e retorná-lo em segurança para a Terra.", "query": "old query", "must_have": ["astronaut"]},
-            {"scene": 11, "segment": "Os três astronautas foram recebidos com enormes celebrações nos Estados Unidos e pelo mundo,", "query": "old query", "must_have": ["confetti"]},
-            {"scene": 12, "segment": "recebendo diversas condecorações e homenagens. Comente o que acha!", "query": "old query", "must_have": ["medal"]},
+            {"scene": 1, "segment": "O lançamento que aterrorizou o mundo e iniciou a Corrida Espacial", "query": "old", "must_have": ["rocket"]},
+            {"scene": 2, "segment": "A Apollo 11 encerrou essa disputa e realizou o objetivo nacional", "query": "old", "must_have": ["document"]},
+            {"scene": 3, "segment": "norte-americano estabelecido em 1961 pelo presidente John F Kennedy de antes", "query": "old", "must_have": ["document"]},
+            {"scene": 4, "segment": "de esta década acabar aterrissar um homem na Lua e retorná-lo", "query": "old", "must_have": ["moon"]},
+            {"scene": 5, "segment": "em segurança para a Terra Os três astronautas foram recebidos com", "query": "old", "must_have": ["person"]},
+            {"scene": 6, "segment": "enormes celebrações nos Estados Unidos e pelo mundo recebendo diversas", "query": "old", "must_have": ["crowd"]},
+            {"scene": 7, "segment": "condecorações e homenagens Antecedentes Os Estados Unidos estavam no meio", "query": "old", "must_have": ["architecture"]},
+            {"scene": 8, "segment": "da Guerra Fria uma disputa geopolítica com a União Soviética", "query": "old", "must_have": ["map", "apollo 11"]},
+            {"scene": 9, "segment": "no final da década de 1950 e início da de 1960", "query": "old", "must_have": ["newspaper", "apollo 11"], "metadata_only_must": ["1950s", "Apollo 11"]},
+            {"scene": 10, "segment": "Os soviéticos lançaram em 4 de outubro de 1957", "query": "old", "must_have": ["rocket", "apollo 11"], "metadata_only_must": ["Apollo 11"]},
+            {"scene": 11, "segment": "o Sputnik 1 o primeiro satélite artificial da história", "query": "old", "must_have": ["satellite", "apollo 11"], "metadata_only_must": ["Apollo 11"]},
+            {"scene": 12, "segment": "Isto causou temores ao redor do mundo", "query": "old", "must_have": ["television", "apollo 11"], "metadata_only_must": ["Apollo 11"]},
         ]
-        self.original_segments = [s["segment"] for s in self.scenes]
+        self.original_segments = [scene["segment"] for scene in self.scenes]
 
-    def test_apollo_11_story_receives_historical_identity_anchors(self):
+    def test_apollo_and_sputnik_identity_are_scoped_to_the_correct_scenes(self):
         scenes, changes = apply_story_identity_policy(self.scenes, "Apollo 11")
-        by_number = {s["scene"]: s for s in scenes}
+        by_number = {scene["scene"]: scene for scene in scenes}
 
-        self.assertIn("Sputnik 1", by_number[2]["metadata_only_must"])
-        self.assertIn("Soviet Union", by_number[2]["metadata_only_must"])
-        self.assertIn("Sputnik 1", by_number[6]["metadata_only_must"])
-        self.assertIn("Sputnik 1", by_number[7]["metadata_only_must"])
-        self.assertIn("Apollo 11", by_number[8]["metadata_only_must"])
-        self.assertIn("Saturn V", by_number[8]["metadata_only_must"])
-        self.assertIn("John F. Kennedy", by_number[9]["metadata_only_must"])
-        self.assertIn("1961", by_number[9]["metadata_only_must"])
+        self.assertEqual(by_number[1]["metadata_only_must"], ["Sputnik 1", "Soviet Union"])
+        self.assertEqual(by_number[1]["must_have"], ["rocket", "Sputnik 1", "Soviet Union"])
+        self.assertNotIn("Saturn V", by_number[1]["query"])
+
+        self.assertIn("Apollo 11", by_number[2]["metadata_only_must"])
+        self.assertIn("spacecraft", by_number[2]["must_have"])
+        self.assertEqual(by_number[3]["metadata_only_must"], ["John F. Kennedy"])
+        self.assertEqual(by_number[3]["must_have"], ["person", "John F. Kennedy"])
+        self.assertIn("John F Kennedy", by_number[3]["query"])
+
+        self.assertEqual(by_number[4]["metadata_only_must"], ["Apollo 11"])
+        self.assertEqual(by_number[4]["must_have"], ["astronaut", "Apollo 11"])
+        self.assertEqual(by_number[5]["must_have"], ["capsule", "ocean", "Apollo 11"])
+        self.assertEqual(by_number[6]["must_have"], ["crowd", "Apollo 11"])
+        self.assertEqual(by_number[7]["must_have"], ["medal", "Apollo 11"])
+
+        self.assertEqual(by_number[8]["metadata_only_must"], ["Cold War", "Soviet Union"])
+        self.assertEqual(by_number[8]["must_have"], ["map", "Cold War", "Soviet Union"])
+        self.assertEqual(by_number[9]["metadata_only_must"], [])
+        self.assertEqual(by_number[9]["must_have"], ["newspaper"])
+        self.assertIn("late 1950s", " ".join(by_number[9]["preferred_visuals"]))
+
         for number in (10, 11, 12):
-            self.assertIn("Apollo 11", by_number[number]["metadata_only_must"])
+            scene = by_number[number]
+            self.assertIn("Sputnik 1", scene["metadata_only_must"])
+            self.assertIn("Soviet Union", scene["metadata_only_must"])
+            self.assertNotIn("Apollo 11", scene["must_have"])
+            self.assertNotIn("Apollo 11", scene["metadata_only_must"])
 
-        self.assertIn("Apollo 11", by_number[10]["query"])
-        self.assertIn("John F Kennedy", by_number[9]["query"])
-        self.assertTrue(changes)
+        self.assertIn("sputnik_world_reaction", {item["rule"] for item in changes})
 
-    def test_identity_anchors_are_also_metadata_requirements(self):
+    def test_policy_replaces_stale_wrong_scene_anchors(self):
         scenes, _ = apply_story_identity_policy(self.scenes, "Apollo 11")
-        for scene in scenes:
-            metadata = scene.get("metadata_only_must", [])
-            self.assertTrue(set(metadata).issubset(set(scene["must_have"])))
+        by_number = {scene["scene"]: scene for scene in scenes}
+        self.assertNotIn("architecture", by_number[7]["must_have"])
+        self.assertNotIn("television", by_number[12]["must_have"])
+        self.assertNotIn("Apollo 11", by_number[8]["must_have"])
+        self.assertNotIn("Apollo 11", by_number[10]["metadata_only_must"])
 
     def test_narration_is_never_rewritten_and_input_is_not_mutated(self):
         scenes, _ = apply_story_identity_policy(self.scenes, "Apollo 11")
-        self.assertEqual([s["segment"] for s in scenes], self.original_segments)
-        self.assertEqual([s["segment"] for s in self.scenes], self.original_segments)
-        self.assertNotIn("metadata_only_must", self.scenes[8])
+        self.assertEqual([scene["segment"] for scene in scenes], self.original_segments)
+        self.assertEqual([scene["segment"] for scene in self.scenes], self.original_segments)
+        self.assertNotIn("metadata_only_must", self.scenes[1])
 
     def test_other_topics_are_left_unchanged(self):
         scenes, changes = apply_story_identity_policy(self.scenes, "mistérios históricos")
