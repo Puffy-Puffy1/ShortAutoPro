@@ -1,8 +1,8 @@
 """Deterministic historical identity anchors for documentary scene acquisition.
 
-Identity requirements are checked against the returned asset's own descriptive
-metadata. Physical objects remain pixel-verified by the media visual verifier.
-This policy is deliberately narrow and activates only for an Apollo 11 story.
+Mission/person identity is checked against returned asset metadata, while
+observable objects remain pixel-verified. Scene scope is intentionally local:
+a later historical background section must not inherit the featured mission.
 """
 from __future__ import annotations
 
@@ -17,7 +17,15 @@ def _norm(value: Any) -> str:
     return " ".join(re.findall(r"[a-z0-9]+", text))
 
 
-def _append(values: list[str], *items: str, limit: int = 4) -> list[str]:
+def _items(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, (list, tuple, set)):
+        return [str(item) for item in value if str(item or "").strip()]
+    return []
+
+
+def _append(values: list[str], *items: str, limit: int = 6) -> list[str]:
     output: list[str] = []
     seen: set[str] = set()
     for value in [*values, *items]:
@@ -33,33 +41,25 @@ def _set_scene(
     scene: dict[str, Any],
     *,
     query: str,
-    metadata_anchors: tuple[str, ...],
+    pixel_must: tuple[str, ...],
+    metadata_anchors: tuple[str, ...] = (),
     alt_queries: tuple[str, ...] = (),
     avoid: tuple[str, ...] = (),
+    preferred_visuals: tuple[str, ...] = (),
 ) -> None:
+    """Replace stale visual anchors with the correct scene-specific contract."""
     scene["query"] = query
     scene["alt_queries"] = list(dict.fromkeys((query, *alt_queries)))[:3]
-
-    must = scene.get("must_have")
-    if isinstance(must, str):
-        must = [must]
-    if not isinstance(must, list):
-        must = []
-    # Physical anchors stay subject to pixel-level verification. Identity and
-    # period anchors are additionally stored as metadata-only requirements.
-    scene["must_have"] = _append(must, *metadata_anchors)
-    metadata_only = scene.get("metadata_only_must")
-    if isinstance(metadata_only, str):
-        metadata_only = [metadata_only]
-    if not isinstance(metadata_only, list):
-        metadata_only = []
-    scene["metadata_only_must"] = _append(metadata_only, *metadata_anchors)
-    old_avoid = scene.get("avoid")
-    if isinstance(old_avoid, str):
-        old_avoid = [old_avoid]
-    if not isinstance(old_avoid, list):
-        old_avoid = []
-    scene["avoid"] = _append(old_avoid, *avoid, limit=10)
+    scene["metadata_only_must"] = _append([], *metadata_anchors)
+    scene["must_have"] = _append(
+        [], *pixel_must, *metadata_anchors, limit=8
+    )
+    scene["avoid"] = _append(
+        _items(scene.get("avoid")), *avoid, limit=12
+    )
+    scene["preferred_visuals"] = _append(
+        _items(scene.get("preferred_visuals")), *preferred_visuals, limit=8
+    )
 
 
 def apply_story_identity_policy(
@@ -75,101 +75,118 @@ def apply_story_identity_policy(
 
     def update(index: int, rule: str, **kwargs: Any) -> None:
         scene = output[index]
-        before = {
-            "query": scene.get("query"),
-            "must_have": list(scene.get("must_have") or []),
-            "metadata_only_must": list(scene.get("metadata_only_must") or []),
-        }
         _set_scene(scene, **kwargs)
-        if before != {
-            "query": scene.get("query"),
-            "must_have": list(scene.get("must_have") or []),
-            "metadata_only_must": list(scene.get("metadata_only_must") or []),
-        }:
-            changes.append({
-                "scene": int(scene.get("scene", index + 1)),
-                "rule": rule,
-                "metadata_only_must": list(scene["metadata_only_must"]),
-            })
+        changes.append({
+            "scene": int(scene.get("scene", index + 1)),
+            "rule": rule,
+            "pixel_must": list(scene["must_have"]),
+            "metadata_only_must": list(scene["metadata_only_must"]),
+            "query": scene["query"],
+        })
 
-    sputnik_indices = [i for i, segment in enumerate(segments) if "sputnik 1" in segment]
-    sputnik_index = sputnik_indices[0] if sputnik_indices else None
-    apollo_indices = [i for i, segment in enumerate(segments) if "apollo 11" in segment]
+    apollo_indices = [
+        i for i, segment in enumerate(segments)
+        if "apollo 11" in segment
+    ]
     apollo_start = apollo_indices[0] if apollo_indices else None
+    sputnik_indices = [
+        i for i, segment in enumerate(segments)
+        if "sputnik 1" in segment
+    ]
+    sputnik_index = sputnik_indices[0] if sputnik_indices else None
 
     for index, segment in enumerate(segments):
-        number = index + 1
-        scene = output[index]
-
-        if "guerra fria" in segment and ("plena" in segment or number == 1):
-            update(
-                index,
-                "cold_war_period_map",
-                query="Cold War political world map circa 1960 historical archival image",
-                metadata_anchors=("Cold War", "1960"),
-                alt_queries=(
-                    "1960 Cold War geopolitical map NATO Warsaw Pact archive",
-                    "Cold War world political map early 1960s historical atlas",
-                ),
-                avoid=("1980 Cold War map", "late Cold War map"),
-            )
-
+        # The opening hook is an intentional teaser for the Soviet Sputnik
+        # launch explained later. Do not let the AI reinterpret it as Saturn V.
         if (
-            "estados unidos" in segment
-            and ("disputa geopolitica" in segment or "no meio dessa disputa" in segment)
+            "lancamento" in segment
+            and "aterrorizou" in segment
+            and "corrida espacial" in segment
         ):
             update(
                 index,
-                "united_states_cold_war_context",
-                query="United States Cold War early 1960s government archival photograph",
-                metadata_anchors=("United States", "Cold War"),
+                "sputnik_launch_hook",
+                query="Sputnik 1 Soviet Union rocket launch 1957 historical archival photograph",
+                pixel_must=("rocket",),
+                metadata_anchors=("Sputnik 1", "Soviet Union"),
                 alt_queries=(
-                    "United States Cold War 1961 historical government archive",
-                    "American Cold War political history early 1960s photograph",
+                    "Soviet Sputnik 1 launch 4 October 1957 historical archive",
+                    "Sputnik 1 rocket launch early space age period photograph",
                 ),
+                avoid=("Saturn V", "Apollo launch", "NASA Black Brant", "modern test rocket", "CGI rocket"),
+                preferred_visuals=("1957 period photograph", "Soviet launch vehicle"),
             )
 
-        if "decada de 1950" in segment or "1950 e inicio da de 1960" in segment:
+        # The Cold War background is a distinct historical section, not part
+        # of the Apollo 11 mission footage.
+        if "guerra fria" in segment and (
+            "uniao sovietica" in segment or "disputa geopolitica" in segment
+        ):
             update(
                 index,
-                "1950s_period_context",
-                query="1950s early 1960s vintage city street historical archival photograph",
-                metadata_anchors=("1950s",),
+                "cold_war_geopolitical_context",
+                query="Cold War geopolitical world map United States Soviet Union 1960s historical atlas",
+                pixel_must=("map",),
+                metadata_anchors=("Cold War", "Soviet Union"),
                 alt_queries=(
-                    "1950s city street period photograph vintage automobiles",
-                    "early 1960s urban street historical photo archive",
+                    "1960s Cold War political world map United States USSR archive",
+                    "historical Cold War geopolitical map NATO Warsaw Pact 1960s",
                 ),
-                avoid=("modern city street", "contemporary traffic"),
+                avoid=("modern digital map", "fantasy map", "Apollo mission patch"),
+                preferred_visuals=("period printed atlas", "mid twentieth century political map"),
+            )
+
+        if "decada de 1950" in segment or (
+            "1950" in segment and "1960" in segment
+        ):
+            update(
+                index,
+                "late_1950s_early_1960s_period",
+                query="late 1950s early 1960s newspaper headlines historical archive photograph",
+                pixel_must=("newspaper",),
+                metadata_anchors=(),
+                alt_queries=(
+                    "1950s newspaper archive front page Cold War headlines",
+                    "early 1960s printed newspaper historical photograph",
+                ),
+                avoid=("modern newspaper layout", "smartphone", "digital tablet", "contemporary typography"),
+                preferred_visuals=("late 1950s to early 1960s period", "printed paper archive"),
             )
 
         soviet_launch = (
             "soviet" in segment
             and any(token in segment for token in ("lancamento", "lancaram", "lancar", "foguete"))
         )
-        if soviet_launch and sputnik_index is not None and sputnik_index - index <= 4:
+        if soviet_launch and (
+            sputnik_index is not None and abs(sputnik_index - index) <= 4
+        ):
             update(
                 index,
                 "soviet_sputnik_launch",
                 query="Soviet Union Sputnik 1 launch 1957 historical archival photograph",
+                pixel_must=("rocket",),
                 metadata_anchors=("Sputnik 1", "Soviet Union"),
                 alt_queries=(
                     "Sputnik 1 October 4 1957 Soviet launch historical photo",
                     "1957 Soviet artificial satellite launch archive photograph",
                 ),
-                avoid=("NASA Black Brant", "modern test rocket", "commercial launch"),
+                avoid=("NASA Black Brant", "modern test rocket", "commercial launch", "Saturn V"),
+                preferred_visuals=("1957 archival photograph", "Soviet launch vehicle"),
             )
 
         if "sputnik 1" in segment:
             update(
                 index,
                 "sputnik_1_identity",
-                query="Sputnik 1 first artificial satellite 1957 launch historical archival photograph",
+                query="Sputnik 1 first artificial satellite Soviet Union 1957 historical archival photograph",
+                pixel_must=("satellite", "sphere"),
                 metadata_anchors=("Sputnik 1", "Soviet Union"),
                 alt_queries=(
                     "Sputnik 1 October 1957 Soviet satellite historic photograph",
-                    "original Sputnik 1 satellite launch archival image",
+                    "original Sputnik 1 first artificial satellite archive image",
                 ),
-                avoid=("music box", "souvenir", "toy", "decorative replica"),
+                avoid=("solar panels", "modern communication satellite", "music box", "souvenir", "toy", "decorative replica"),
+                preferred_visuals=("original 1957 satellite design", "metallic spherical satellite"),
             )
         elif (
             sputnik_index is not None
@@ -180,98 +197,158 @@ def apply_story_identity_policy(
                 index,
                 "sputnik_first_satellite_continuity",
                 query="Sputnik 1 first artificial satellite orbiting Earth historical archival photograph",
+                pixel_must=("satellite", "sphere"),
                 metadata_anchors=("Sputnik 1", "Soviet Union"),
                 alt_queries=(
                     "Sputnik 1 first satellite Earth orbit 1957 archive",
                     "historic Soviet Sputnik satellite in orbit around Earth",
                 ),
-                avoid=("Landsat", "Earth observation satellite poster", "modern mission poster"),
+                avoid=("Landsat", "Earth observation satellite poster", "modern mission poster", "solar panels"),
+                preferred_visuals=("original Sputnik spherical body", "1957 period image"),
             )
 
-        if apollo_start is not None and index >= apollo_start:
-            # Keep the specific mission attached to the remainder of the story.
-            existing = scene.get("metadata_only_must")
-            if isinstance(existing, str):
-                existing = [existing]
-            if not isinstance(existing, list):
-                existing = []
-            scene["metadata_only_must"] = _append(existing, "Apollo 11")
-            existing_must = scene.get("must_have")
-            if isinstance(existing_must, str):
-                existing_must = [existing_must]
-            if not isinstance(existing_must, list):
-                existing_must = []
-            scene["must_have"] = _append(existing_must, "Apollo 11")
-            changes.append({
-                "scene": int(scene.get("scene", number)),
-                "rule": "apollo_11_story_continuity",
-                "metadata_only_must": list(scene["metadata_only_must"]),
-            })
-
-        if "apollo 11" in segment and "corrida espacial" in segment:
+        if (
+            sputnik_index is not None
+            and index > sputnik_index
+            and "temores" in segment
+        ):
             update(
                 index,
-                "apollo_11_saturn_v",
-                query="Apollo 11 Saturn V rocket mission 1969 historical archival photograph",
-                metadata_anchors=("Saturn V",),
+                "sputnik_world_reaction",
+                query="1957 Sputnik 1 world reaction newspaper headlines international archival photograph",
+                pixel_must=("newspaper",),
+                metadata_anchors=("Sputnik 1", "Soviet Union"),
                 alt_queries=(
-                    "Apollo 11 Saturn V launch historical NASA archive",
-                    "Apollo 11 mission Saturn V rocket period photograph",
+                    "Sputnik 1 launch 1957 newspaper front page world reaction",
+                    "1957 international press coverage Sputnik Soviet satellite archive",
                 ),
-                avoid=("Ares I-X", "modern test rocket", "Artemis", "Space Launch System"),
+                avoid=("modern television", "social media", "digital screen", "contemporary newspaper"),
+                preferred_visuals=("1957 period press coverage", "printed international newspaper"),
             )
+
+        # Mission identity applies only to scenes that actually depict the
+        # mission: landing, return, astronauts, celebrations, or honors.
+        mission_related = any(token in segment for token in (
+            "apollo 11", "lua", "aterriss", "astronaut", "celebr",
+            "condecor", "homenag", "modulo lunar", "capsula", "retorn",
+            "oceano pacifico",
+        ))
+        if (
+            apollo_start is not None
+            and index >= apollo_start
+            and mission_related
+            and "guerra fria" not in segment
+            and "uniao sovietica" not in segment
+            and "sputnik" not in segment
+        ):
+            metadata = ("Apollo 11",)
+            if "apollo 11" in segment:
+                update(
+                    index,
+                    "apollo_11_lunar_module",
+                    query="Apollo 11 lunar module Eagle on lunar surface historical NASA photograph",
+                    pixel_must=("spacecraft",),
+                    metadata_anchors=metadata,
+                    alt_queries=(
+                        "Apollo 11 lunar module Eagle Moon surface 1969 archive",
+                        "Apollo 11 Eagle spacecraft on the Moon historical photograph",
+                    ),
+                    avoid=("Apollo 16", "Apollo 17", "modern lunar lander", "Artemis"),
+                    preferred_visuals=("1969 mission archive", "lunar module Eagle"),
+                )
+            elif "john f kennedy" not in segment and any(
+                token in segment for token in ("lua", "aterriss", "homem")
+            ):
+                update(
+                    index,
+                    "apollo_11_lunar_surface",
+                    query="Apollo 11 lunar landing astronaut moonwalk 1969 historical archival photograph",
+                    pixel_must=("astronaut",),
+                    metadata_anchors=metadata,
+                    alt_queries=(
+                        "Apollo 11 astronauts lunar surface historic NASA photograph",
+                        "Neil Armstrong Buzz Aldrin Apollo 11 Moon landing archive",
+                    ),
+                    avoid=("Apollo 16", "Apollo 17", "Lunar Rover panorama Apollo 16", "Artemis"),
+                    preferred_visuals=("1969 Apollo 11 mission archive", "lunar surface photography"),
+                )
+            elif any(token in segment for token in ("celebr", "recebidos com enormes")):
+                update(
+                    index,
+                    "apollo_11_welcome_parade",
+                    query="Apollo 11 astronauts welcome home ticker tape parade 1969 historical photograph",
+                    pixel_must=("crowd",),
+                    metadata_anchors=metadata,
+                    alt_queries=(
+                        "Apollo 11 crew New York ticker tape parade 1969 archive",
+                        "Apollo 11 astronauts welcome home celebration historical photo",
+                    ),
+                    avoid=("Desert Storm", "Gulf War", "military service parade", "modern concert"),
+                    preferred_visuals=("1969 period news photography", "Apollo 11 crew welcome ceremony"),
+                )
+            elif any(token in segment for token in ("condecor", "homenag", "medal")):
+                update(
+                    index,
+                    "apollo_11_medals",
+                    query="Apollo 11 astronauts medal honors ceremony 1969 historical archival photograph",
+                    pixel_must=("medal",),
+                    metadata_anchors=metadata,
+                    alt_queries=(
+                        "Apollo 11 crew medal awards 1969 historical photograph",
+                        "Apollo 11 astronauts receiving honors period archive",
+                    ),
+                    avoid=("2022", "Astronaut Hall of Fame", "Sandra Magnus", "modern induction ceremony"),
+                    preferred_visuals=("1969 ceremony photograph", "period military or civilian medal"),
+                )
+            elif any(token in segment for token in ("astronaut", "retorn", "oceano pacifico", "terra")):
+                update(
+                    index,
+                    "apollo_11_splashdown_recovery",
+                    query="Apollo 11 command module Pacific Ocean splashdown recovery 1969 historical NASA photograph",
+                    pixel_must=("capsule", "ocean"),
+                    metadata_anchors=metadata,
+                    alt_queries=(
+                        "Apollo 11 command module Columbia splashdown Pacific Ocean recovery",
+                        "Apollo 11 astronauts ocean recovery swimmers 1969 archive",
+                    ),
+                    avoid=("air force jet", "land landing", "modern spacecraft", "Apollo 13"),
+                    preferred_visuals=("1969 recovery archive", "Columbia command module"),
+                )
 
         if "john f kennedy" in segment or "presidente john kennedy" in segment:
             update(
                 index,
                 "john_f_kennedy_identity",
                 query="John F Kennedy 1961 space program address speaking at podium archival photograph",
-                metadata_anchors=("John F. Kennedy", "1961"),
+                pixel_must=("person",),
+                metadata_anchors=("John F. Kennedy",),
                 alt_queries=(
                     "President John F Kennedy May 1961 space speech historical photo",
                     "John F Kennedy address on the space program 1961 archive",
                 ),
-                avoid=("studio microphone", "condenser microphone", "pop shield", "recording studio"),
+                avoid=("studio microphone", "condenser microphone", "pop shield", "recording studio", "wrong president"),
+                preferred_visuals=("1961 period photograph", "American presidential address"),
             )
 
-        if any(token in segment for token in ("lua", "aterrissar", "aterrissaram", "homem")) and apollo_start is not None and index > apollo_start:
-            update(
-                index,
-                "apollo_11_lunar_surface",
-                query="Apollo 11 lunar landing astronaut moonwalk 1969 historical archival photograph",
-                metadata_anchors=("1969",),
-                alt_queries=(
-                    "Apollo 11 astronauts lunar surface historic NASA photograph 1969",
-                    "Neil Armstrong Buzz Aldrin Apollo 11 Moon landing archive",
-                ),
-                avoid=("Apollo 16", "Apollo 17", "Lunar Rover panorama Apollo 16"),
-            )
-
-        if "celebracoes" in segment or "celebracao" in segment or "recebidos com enormes" in segment:
-            update(
-                index,
-                "apollo_11_welcome_parade",
-                query="Apollo 11 astronauts welcome home ticker tape parade 1969 historical photograph",
-                metadata_anchors=("1969",),
-                alt_queries=(
-                    "Apollo 11 crew New York ticker tape parade 1969 archive",
-                    "Apollo 11 astronauts welcome home celebration historical photo",
-                ),
-                avoid=("Desert Storm", "Gulf War", "military service parade"),
-            )
-
-        if "condecoracoes" in segment or "homenagens" in segment or "medal" in segment:
-            update(
-                index,
-                "apollo_11_medals",
-                query="Apollo 11 astronauts 1969 medal honors ceremony historical archival photograph",
-                metadata_anchors=("1969",),
-                alt_queries=(
-                    "Apollo 11 crew medal awards 1969 historical photograph",
-                    "Apollo 11 astronauts receiving honors period archive",
-                ),
-                avoid=("2022", "Astronaut Hall of Fame", "Sandra Magnus", "modern induction ceremony"),
-            )
+    # Remove inherited Apollo 11 tags from unrelated background scenes. This
+    # protects against stale maps being reprocessed by the visual director.
+    for index, segment in enumerate(segments):
+        mission_related = any(token in segment for token in (
+            "apollo 11", "lua", "aterriss", "astronaut", "celebr",
+            "condecor", "homenag", "modulo lunar", "capsula", "retorn",
+            "oceano pacifico",
+        ))
+        if mission_related or "sputnik" in segment:
+            continue
+        scene = output[index]
+        scene["metadata_only_must"] = [
+            value for value in _items(scene.get("metadata_only_must"))
+            if _norm(value) != "apollo 11"
+        ]
+        scene["must_have"] = [
+            value for value in _items(scene.get("must_have"))
+            if _norm(value) != "apollo 11"
+        ]
 
     return output, changes
 
