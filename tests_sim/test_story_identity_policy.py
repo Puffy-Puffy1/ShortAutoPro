@@ -68,6 +68,7 @@ class StoryIdentityPolicyTests(unittest.TestCase):
             {"scene": 8, "segment": "Os dois astronautas passaram um total de 21 horas e meia na Lua"},
             {"scene": 9, "segment": "e coletaram 21,5 quilogramas de material."},
             {"scene": 10, "segment": "Eles passaram duas horas e quinze minutos fora da espaçonave."},
+            {"scene": 11, "segment": "A missão encerrou a Corrida Espacial."},
         ]
         original = [scene["segment"] for scene in source]
 
@@ -104,6 +105,10 @@ class StoryIdentityPolicyTests(unittest.TestCase):
         self.assertEqual(by_number[9]["metadata_only_must"], ["Apollo 11"])
         self.assertIn("apollo_11_extravehicular_activity", rules)
         self.assertEqual(by_number[10]["metadata_only_must"], ["Apollo 11"])
+        self.assertIn("apollo_11_space_race_context", rules)
+        self.assertEqual(by_number[11]["metadata_only_must"], ["Apollo 11"])
+        self.assertIn("Mission Control", by_number[11]["query"])
+        self.assertIn("Gemini", by_number[11]["avoid"])
 
         # Policy enriches scene contracts but never rewrites or mutates narration.
         self.assertEqual([scene["segment"] for scene in scenes], original)
