@@ -373,6 +373,22 @@ def apply_story_identity_policy(
                     avoid=("commercial airplane", "museum model", "modern spacecraft"),
                     preferred_visuals=("Apollo 11 Command Module Columbia", "1969 orbital mission photograph"),
                 )
+            elif "armstrong" in segment and any(token in segment for token in (
+                "primeiro", "humano", "pisar", "passo"
+            )):
+                update(
+                    index,
+                    "apollo_11_armstrong_first_step",
+                    query="Neil Armstrong first steps on the lunar surface Apollo 11 1969 historical NASA photograph",
+                    pixel_must=("astronaut",),
+                    metadata_anchors=metadata,
+                    alt_queries=(
+                        "Neil Armstrong Apollo 11 first man on the Moon 1969 NASA archive",
+                        "Apollo 11 astronaut walking on lunar surface historic photograph",
+                    ),
+                    avoid=("museum display", "spacesuit mannequin", "spacesuit replica", "modern reenactment"),
+                    preferred_visuals=("Neil Armstrong lunar surface", "Apollo 11 1969 archive"),
+                )
             elif any(token in segment for token in (
                 "neil armstrong", "buzz aldrin", "tripulacao", "formavam a tripulacao"
             )) and not any(token in segment for token in ("pousaram", "pousar", "eagle")):
