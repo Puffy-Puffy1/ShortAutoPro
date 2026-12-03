@@ -102,7 +102,7 @@ def apply_story_identity_policy(
         "condecor", "homenag", "modulo lunar", "capsula", "retorn",
         "oceano pacifico", "collins", "columbia", "orbita", "eagle",
         "armstrong", "aldrin", "pousaram", "espaconave", "amostra",
-        "coletaram", "material", "quilogramas", "rochas",
+        "coletaram", "material", "quilogramas", "rochas", "corrida espacial",
     )
 
     def is_mission_related(scene_index: int) -> bool:
@@ -302,7 +302,24 @@ def apply_story_identity_policy(
             and "sputnik" not in segment
         ):
             metadata = ("Apollo 11",)
-            if "saturn v" in segment and any(token in segment for token in (
+            if "corrida espacial" in segment:
+                update(
+                    index,
+                    "apollo_11_space_race_context",
+                    query="Apollo 11 mission control room July 1969 historical NASA photograph",
+                    pixel_must=("control room",),
+                    metadata_anchors=metadata,
+                    alt_queries=(
+                        "Apollo 11 Mission Control Center July 1969 historic NASA archive",
+                        "NASA flight controllers Apollo 11 lunar landing control room 1969 photograph",
+                    ),
+                    avoid=(
+                        "Gemini", "Gemini-Titan", "training simulation",
+                        "1965", "1964", "mock mission", "modern control room",
+                    ),
+                    preferred_visuals=("Apollo 11 Mission Control", "July 1969 NASA archive"),
+                )
+            elif "saturn v" in segment and any(token in segment for token in (
                 "lancad", "lancamento", "foguete"
             )):
                 update(
