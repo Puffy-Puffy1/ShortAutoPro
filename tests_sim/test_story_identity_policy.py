@@ -95,6 +95,7 @@ class StoryIdentityPolicyTests(unittest.TestCase):
         self.assertIn("apollo_11_eagle_landing", rules)
         self.assertEqual(by_number[4]["metadata_only_must"], ["Apollo 11"])
         self.assertEqual(by_number[5]["metadata_only_must"], ["Apollo 11"])
+        self.assertIn("apollo_11_armstrong_first_step", rules)
         self.assertEqual(by_number[6]["metadata_only_must"], ["Apollo 11"])
         self.assertIn("apollo_11_collins_lunar_orbit", rules)
         self.assertEqual(by_number[7]["metadata_only_must"], ["Apollo 11"])
