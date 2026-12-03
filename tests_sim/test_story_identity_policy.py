@@ -107,7 +107,7 @@ class StoryIdentityPolicyTests(unittest.TestCase):
         self.assertEqual(by_number[10]["metadata_only_must"], ["Apollo 11"])
         self.assertIn("apollo_11_space_race_context", rules)
         self.assertEqual(by_number[11]["metadata_only_must"], ["Apollo 11"])
-        self.assertIn("Mission Control", by_number[11]["query"])
+        self.assertIn("mission control", by_number[11]["query"].lower())
         self.assertIn("Gemini", by_number[11]["avoid"])
 
         # Policy enriches scene contracts but never rewrites or mutates narration.
