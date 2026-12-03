@@ -56,6 +56,107 @@ class StoryIdentityPolicyTests(unittest.TestCase):
 
         self.assertIn("sputnik_world_reaction", {item["rule"] for item in changes})
 
+    def test_real_apollo11_script_routes_each_phase_to_the_right_visual(self):
+        source = [
+            {"scene": 1, "segment": "O que realmente aconteceu quando dois astronautas pisaram na Lua em 1969?"},
+            {"scene": 2, "segment": "Em 20 de julho daquele ano, a humanidade alcançou a Lua pela primeira vez."},
+            {"scene": 3, "segment": "A histórica missão Apollo 11 foi lançada por um foguete Saturno V em 16 de julho."},
+            {"scene": 4, "segment": "Os astronautas Neil Armstrong e Buzz Aldrin alunissaram o módulo lunar Eagle."},
+            {"scene": 5, "segment": "Armstrong tornou-se o primeiro humano a pisar na superfície lunar"},
+            {"scene": 6, "segment": "e falou a famosa frase sobre o pequeno passo."},
+            {"scene": 7, "segment": "Michael Collins pilotou sozinho o módulo de comando Columbia em órbita."},
+            {"scene": 8, "segment": "Os dois astronautas passaram um total de 21 horas e meia na Lua"},
+            {"scene": 9, "segment": "e coletaram 21,5 quilogramas de material."},
+            {"scene": 10, "segment": "Eles passaram duas horas e quinze minutos fora da espaçonave."},
+        ]
+        original = [scene["segment"] for scene in source]
+
+        scenes, changes = apply_story_identity_policy(source, "Apollo 11")
+        by_number = {scene["scene"]: scene for scene in scenes}
+        rules = {item["rule"] for item in changes}
+
+        # The hook and date context are part of Apollo 11, not generic space imagery.
+        for number in (1, 2):
+            self.assertEqual(by_number[number]["metadata_only_must"], ["Apollo 11"])
+            self.assertIn("Apollo 11", by_number[number]["query"])
+            self.assertTrue(
+                {"museum display", "spacesuit exhibition", "mannequin"}.issubset(
+                    set(by_number[number]["avoid"])
+                )
+            )
+
+        # Saturn V launch must not be illustrated by the Eagle lunar module.
+        self.assertEqual(by_number[3]["query"],
+            "Apollo 11 Saturn V rocket launch Kennedy Space Center 16 July 1969 historical NASA photograph")
+        self.assertEqual(by_number[3]["must_have"], ["rocket", "Apollo 11"])
+        self.assertEqual(by_number[3]["metadata_only_must"], ["Apollo 11"])
+        self.assertIn("apollo_11_saturn_v_launch", rules)
+
+        self.assertIn("apollo_11_eagle_landing", rules)
+        self.assertEqual(by_number[4]["metadata_only_must"], ["Apollo 11"])
+        self.assertEqual(by_number[5]["metadata_only_must"], ["Apollo 11"])
+        self.assertEqual(by_number[6]["metadata_only_must"], ["Apollo 11"])
+        self.assertIn("apollo_11_collins_lunar_orbit", rules)
+        self.assertEqual(by_number[7]["metadata_only_must"], ["Apollo 11"])
+        self.assertIn("apollo_11_lunar_sample_collection", rules)
+        self.assertEqual(by_number[9]["must_have"], ["astronaut", "rock", "Apollo 11"])
+        self.assertEqual(by_number[9]["metadata_only_must"], ["Apollo 11"])
+        self.assertIn("apollo_11_extravehicular_activity", rules)
+        self.assertEqual(by_number[10]["metadata_only_must"], ["Apollo 11"])
+
+        # Policy enriches scene contracts but never rewrites or mutates narration.
+        self.assertEqual([scene["segment"] for scene in scenes], original)
+        self.assertEqual([scene["segment"] for scene in source], original)
+
+    def test_saturn_v_launch_rule_wins_over_generic_apollo11_identity(self):
+        source = [{
+            "scene": 1,
+            "segment": "A Apollo 11 foi lançada pelo foguete Saturno V em 16 de julho de 1969.",
+            "query": "old lunar module query",
+            "must_have": ["spacecraft"],
+        }]
+
+        scenes, changes = apply_story_identity_policy(source, "Apollo 11")
+
+        self.assertEqual(scenes[0]["must_have"], ["rocket", "Apollo 11"])
+        self.assertIn("Saturn V rocket launch", scenes[0]["query"])
+        self.assertNotIn("lunar module Eagle", scenes[0]["query"])
+        self.assertIn("apollo_11_saturn_v_launch", {item["rule"] for item in changes})
+
+    def test_sample_collection_cannot_fall_back_to_modern_mars_rover_imagery(self):
+        source = [{
+            "scene": 1,
+            "segment": "Os astronautas coletaram 21,5 quilogramas de amostras e rochas lunares.",
+            "query": "old",
+            "must_have": ["rock"],
+        }]
+
+        scenes, changes = apply_story_identity_policy(source, "Apollo 11")
+        scene = scenes[0]
+
+        self.assertIn("Apollo 11", scene["metadata_only_must"])
+        self.assertIn("astronaut", scene["must_have"])
+        self.assertIn("rock", scene["must_have"])
+        self.assertIn("Mars", scene["avoid"])
+        self.assertIn("Perseverance", scene["avoid"])
+        self.assertIn(
+            "apollo_11_lunar_sample_collection",
+            {item["rule"] for item in changes},
+        )
+
+    def test_unrelated_pre_mission_history_does_not_inherit_apollo_identity(self):
+        source = [
+            {"scene": 1, "segment": "A Guerra Fria opunha Estados Unidos e União Soviética."},
+            {"scene": 2, "segment": "O Sputnik 1 foi lançado em 1957."},
+            {"scene": 3, "segment": "Apollo 11 alcançou a Lua."},
+        ]
+
+        scenes, _ = apply_story_identity_policy(source, "Apollo 11")
+
+        self.assertEqual(scenes[0]["metadata_only_must"], ["Cold War"])
+        self.assertEqual(scenes[1]["metadata_only_must"], ["Sputnik 1"])
+        self.assertEqual(scenes[2]["metadata_only_must"], ["Apollo 11"])
+
     def test_cold_war_context_can_span_adjacent_scene_segments(self):
         source = [
             {
