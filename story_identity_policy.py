@@ -97,6 +97,22 @@ def apply_story_identity_policy(
     cold_war_indices = [
         i for i, segment in enumerate(segments) if "guerra fria" in segment
     ]
+    mission_identity_tokens = (
+        "apollo 11", "lua", "aterriss", "astronaut", "celebr",
+        "condecor", "homenag", "modulo lunar", "capsula", "retorn",
+        "oceano pacifico", "collins", "columbia", "orbita", "eagle",
+        "armstrong", "aldrin", "pousaram", "espaconave", "amostra",
+        "coletaram", "material", "quilogramas", "rochas",
+    )
+
+    def is_mission_related(scene_index: int) -> bool:
+        segment = segments[scene_index]
+        previous_mentions_armstrong = (
+            scene_index > 0 and "armstrong" in segments[scene_index - 1]
+        )
+        return any(token in segment for token in mission_identity_tokens) or (
+            "frase" in segment and previous_mentions_armstrong
+        )
 
     for index, segment in enumerate(segments):
         # The opening hook is an intentional teaser for the Soviet Sputnik
@@ -268,23 +284,112 @@ def apply_story_identity_policy(
         previous_mentions_armstrong = (
             index > 0 and "armstrong" in segments[index - 1]
         )
-        mission_related = any(token in segment for token in (
-            "apollo 11", "lua", "aterriss", "astronaut", "celebr",
-            "condecor", "homenag", "modulo lunar", "capsula", "retorn",
-            "oceano pacifico", "collins", "columbia", "orbita", "eagle",
-            "armstrong", "aldrin", "pousaram", "espaconave", "amostra",
-            "coletaram", "material", "quilogramas",
-        )) or ("frase" in segment and previous_mentions_armstrong)
+        mission_related = is_mission_related(index)
+        nearby_landing_context = (
+            apollo_start is not None
+            and index < apollo_start
+            and apollo_start - index <= 2
+            and any(token in segment for token in (
+                "lua", "astronaut", "pisaram", "alcancou"
+            ))
+        )
         if (
             apollo_start is not None
-            and index >= apollo_start
+            and (index >= apollo_start or nearby_landing_context)
             and mission_related
             and "guerra fria" not in segment
             and "uniao sovietica" not in segment
             and "sputnik" not in segment
         ):
             metadata = ("Apollo 11",)
-            if "apollo 11" in segment and (
+            if "saturn v" in segment and any(token in segment for token in (
+                "lancad", "lancamento", "foguete"
+            )):
+                update(
+                    index,
+                    "apollo_11_saturn_v_launch",
+                    query="Apollo 11 Saturn V rocket launch Kennedy Space Center 16 July 1969 historical NASA photograph",
+                    pixel_must=("rocket",),
+                    metadata_anchors=metadata,
+                    alt_queries=(
+                        "Saturn V Apollo 11 launch vehicle liftoff July 16 1969 NASA archive",
+                        "Apollo 11 Saturn V rocket launch pad 39A historical photograph",
+                    ),
+                    avoid=(
+                        "lunar module on the Moon", "museum spacesuit",
+                        "rocket model", "modern rocket", "test rocket", "CGI rocket",
+                    ),
+                    preferred_visuals=("Saturn V launch vehicle", "Kennedy Space Center 1969"),
+                )
+            elif any(token in segment for token in (
+                "coletaram", "amostra", "amostras", "quilogramas", "material", "rochas"
+            )):
+                update(
+                    index,
+                    "apollo_11_lunar_sample_collection",
+                    query="Apollo 11 astronauts collecting lunar rock samples on the Moon 1969 historical NASA photograph",
+                    pixel_must=("astronaut", "rock"),
+                    metadata_anchors=metadata,
+                    alt_queries=(
+                        "Apollo 11 lunar surface sample collection astronaut 1969 NASA archive",
+                        "Buzz Aldrin Neil Armstrong collecting Moon rocks Apollo 11 historical photograph",
+                    ),
+                    avoid=(
+                        "Mars", "Mars rover", "Perseverance", "Martian sample tubes",
+                        "modern planetary mission", "museum display",
+                    ),
+                    preferred_visuals=("Apollo 11 lunar sample collection", "1969 lunar surface photography"),
+                )
+            elif any(token in segment for token in (
+                "atividade extraveicular", "fora da espac", "duas horas e quinze",
+                "duas horas e meia fora", "2h15", "e v a",
+            )):
+                update(
+                    index,
+                    "apollo_11_extravehicular_activity",
+                    query="Apollo 11 astronauts extravehicular activity moonwalk on lunar surface 1969 historical NASA photograph",
+                    pixel_must=("astronaut",),
+                    metadata_anchors=metadata,
+                    alt_queries=(
+                        "Apollo 11 EVA astronauts working on lunar surface 1969 NASA archive",
+                        "Neil Armstrong Buzz Aldrin Apollo 11 moonwalk historical photograph",
+                    ),
+                    avoid=("museum display", "spacesuit mannequin", "modern reenactment", "CGI"),
+                    preferred_visuals=("Apollo 11 EVA", "1969 lunar surface photography"),
+                )
+            elif any(token in segment for token in (
+                "collins", "columbia", "orbita"
+            )):
+                update(
+                    index,
+                    "apollo_11_collins_lunar_orbit",
+                    query="Apollo 11 Michael Collins Columbia command module lunar orbit historical NASA photograph",
+                    pixel_must=("spacecraft",),
+                    metadata_anchors=metadata,
+                    alt_queries=(
+                        "Michael Collins Apollo 11 command module lunar orbit 1969 archive",
+                        "Apollo 11 Columbia spacecraft orbiting the Moon historical image",
+                    ),
+                    avoid=("commercial airplane", "museum model", "modern spacecraft"),
+                    preferred_visuals=("Apollo 11 Command Module Columbia", "1969 orbital mission photograph"),
+                )
+            elif any(token in segment for token in (
+                "neil armstrong", "buzz aldrin", "tripulacao", "formavam a tripulacao"
+            )) and not any(token in segment for token in ("pousaram", "pousar", "eagle")):
+                update(
+                    index,
+                    "apollo_11_crew_identity",
+                    query="Apollo 11 crew portrait Neil Armstrong Buzz Aldrin Michael Collins 1969 historical NASA photograph",
+                    pixel_must=("astronaut",),
+                    metadata_anchors=metadata,
+                    alt_queries=(
+                        "Apollo 11 crew three astronauts Armstrong Aldrin Collins NASA archive",
+                        "Neil Armstrong Buzz Aldrin Michael Collins Apollo 11 crew portrait",
+                    ),
+                    avoid=("museum wax figures", "spacesuit mannequins", "modern reenactment"),
+                    preferred_visuals=("Apollo 11 three-person crew", "1969 NASA archive"),
+                )
+            elif "apollo 11" in segment and (
                 "minutos finais" in segment
                 or ("antes" in segment and "pousar" in segment and "lua" in segment)
             ):
@@ -370,7 +475,10 @@ def apply_story_identity_policy(
                         "Apollo 11 astronauts lunar surface historic NASA photograph",
                         "Neil Armstrong Buzz Aldrin Apollo 11 Moon landing archive",
                     ),
-                    avoid=(),
+                    avoid=(
+                        "museum display", "spacesuit exhibition", "mannequin",
+                        "spacesuit replica", "modern reenactment",
+                    ),
                     preferred_visuals=("1969 Apollo 11 mission archive", "lunar surface photography"),
                 )
             elif "frase" in segment and previous_mentions_armstrong:
@@ -448,11 +556,7 @@ def apply_story_identity_policy(
     # Remove inherited Apollo 11 tags from unrelated background scenes. This
     # protects against stale maps being reprocessed by the visual director.
     for index, segment in enumerate(segments):
-        mission_related = any(token in segment for token in (
-            "apollo 11", "lua", "aterriss", "astronaut", "celebr",
-            "condecor", "homenag", "modulo lunar", "capsula", "retorn",
-            "oceano pacifico",
-        ))
+        mission_related = is_mission_related(index)
         if mission_related or "sputnik" in segment:
             continue
         scene = output[index]
