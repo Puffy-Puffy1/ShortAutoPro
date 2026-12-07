@@ -1,6 +1,11 @@
 name: ShortAutoPro FIRST_VIDEO Live Proof
 
 on:
+  push:
+    branches:
+      - fix/canonical-integrated-pipeline-20261102
+    paths:
+      - ".github/workflows/first-video-live.yml"
   workflow_dispatch:
     inputs:
       topic:
