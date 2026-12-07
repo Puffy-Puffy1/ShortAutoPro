@@ -80,6 +80,20 @@ class FirstVideoRunContractTests(unittest.TestCase):
         self.assertFalse(accepted)
         self.assertEqual(reason, "pipeline_exit_success_conflicts_with_release_report")
 
+    def test_live_workflow_pins_only_free_tier_gemini_models(self):
+        workflow_path = (
+            Path(__file__).resolve().parents[1]
+            / ".github"
+            / "workflows"
+            / "first-video-live.yml"
+        )
+        workflow = workflow_path.read_text(encoding="utf-8")
+        self.assertIn('GEMINI_MODEL: "gemini-3.5-flash-lite"', workflow)
+        self.assertIn(
+            'GEMINI_MODEL_CHAIN: "gemini-3.5-flash-lite,gemini-3.1-flash-lite"',
+            workflow,
+        )
+
     def test_invalid_short_id_is_rejected(self):
         accepted, reason = evaluate_run_result(self.base, "../unsafe", 1)
         self.assertFalse(accepted)
