@@ -381,13 +381,13 @@ def _normalize_dyatlov_ural_map_visual_query(
     visual_mode = str(scene.get("visual_mode") or "").strip().casefold()
 
     is_dyatlov_case = bool(
-        re.search(r"\\b(?:dyatlov|passo\\s+dyatlov)\\b", topic_context, re.IGNORECASE)
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", topic_context, re.IGNORECASE)
     )
     references_urals = bool(
-        re.search(r"\\b(?:montes?\\s+urais|ural(?:\\s+mountains?)?)\\b", segment, re.IGNORECASE)
+        re.search(r"\b(?:montes?\s+urais|ural(?:\s+mountains?)?)\b", segment, re.IGNORECASE)
     )
     requests_map = visual_mode == "map_context" or bool(
-        re.search(r"\\bmap\\b", query, re.IGNORECASE)
+        re.search(r"\bmap\b", query, re.IGNORECASE)
     )
     if not (is_dyatlov_case and references_urals and requests_map):
         return None
