@@ -34,10 +34,10 @@ class FirstVideoValidationContractTests(unittest.TestCase):
         self.assertNotIn("      - main", triggers)
         self.assertNotIn("      - termux-stable", triggers)
 
-    def test_first_video_proofs_are_globally_serialized(self):
+    def test_new_commit_cancels_obsolete_live_proof(self):
         content = WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("group: shortautopro-first-video-live", content)
-        self.assertIn("cancel-in-progress: false", content)
+        self.assertIn("cancel-in-progress: true", content)
 
     def test_ffprobe_does_not_override_pipeline_failure(self):
         content = WORKFLOW.read_text(encoding="utf-8")
