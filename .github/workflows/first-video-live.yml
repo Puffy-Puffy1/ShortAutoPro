@@ -7,6 +7,8 @@ on:
     paths:
       - ".github/workflows/first-video-live.yml"
       - "tests_sim/test_first_video_validation_contract.py"
+      - "media_engine_v2.py"
+      - "tests/test_media_acquisition_v2.py"
   workflow_dispatch:
     inputs:
       topic:
