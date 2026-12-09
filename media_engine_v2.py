@@ -371,6 +371,64 @@ def _normalize_dyatlov_tent_visual_query(
     }
 
 
+def _normalize_cecil_hotel_exterior_visual_query(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Target the indexed Cecil Hotel asset, not generic Los Angeles buildings."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    context = " ".join((topic_context, query, segment))
+
+    is_elisa_lam_case = bool(
+        re.search(r"\\belisa\\s+lam\\b", topic_context, re.IGNORECASE)
+    )
+    names_cecil_hotel = bool(
+        re.search(r"\\b(?:cecil\\s+hotel|hotel\\s+cecil)\\b", query, re.IGNORECASE)
+    )
+    describes_exterior = bool(
+        re.search(
+            r"\\b(?:facade|façade|building|street\\s+view|exterior|roof)\\b",
+            query,
+            re.IGNORECASE,
+        )
+    )
+    if not (is_elisa_lam_case and names_cecil_hotel and describes_exterior):
+        return None
+
+    updated = "Cecil Hotel Los Angeles exterior photograph"
+    if query.casefold() == updated.casefold():
+        return None
+
+    raw_musts = scene.get("must_have") or []
+    if isinstance(raw_musts, str):
+        raw_musts = [raw_musts]
+    if not isinstance(raw_musts, (list, tuple, set)):
+        raw_musts = []
+    normalized_musts = []
+    seen_musts = set()
+    for item in raw_musts:
+        value = str(item or "").strip()
+        if not value:
+            continue
+        if value.casefold() == "building":
+            value = "hotel"
+        key = value.casefold()
+        if key not in seen_musts:
+            normalized_musts.append(value)
+            seen_musts.add(key)
+    if "hotel" not in seen_musts:
+        normalized_musts.append("hotel")
+
+    scene["query"] = updated
+    scene["must_have"] = normalized_musts
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "ELISA_LAM_CASE_USES_IDENTIFIED_CECIL_HOTEL_FACADE_PHOTO",
+    }
+
+
 def load_scene_map(short_id: str) -> list[dict[str, Any]]:
     sid = validate_short_id(short_id)
     path = BASE / "roteiros" / f"scene_map_{sid}.json"
@@ -402,6 +460,20 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
                 "SCENE_TENT_CONTEXT_NORMALIZED="
                 + json.dumps(
                     {"scene": scene_id, **tent_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        cecil_visual_normalization = _normalize_cecil_hotel_exterior_visual_query(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if cecil_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_CECIL_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **cecil_visual_normalization},
                     ensure_ascii=False,
                     separators=(",", ":"),
                 )
