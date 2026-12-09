@@ -393,7 +393,7 @@ def _normalize_cecil_hotel_exterior_visual_query(
     if not (is_elisa_lam_case and names_cecil_hotel and describes_exterior):
         return None
 
-    updated = "Hotel Cecil LA"
+    updated = "Hotel Cecil Room Rate Sign by Alvarenga"
     if query.casefold() == updated.casefold():
         return None
 
