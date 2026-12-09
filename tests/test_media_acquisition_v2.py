@@ -67,6 +67,53 @@ class AcquisitionV2Tests(unittest.TestCase):
         self.assertIsNone(result)
         self.assertEqual(scene["query"], "group of skiers inside old canvas tent")
 
+    def test_dyatlov_ural_map_targets_event_specific_topographic_map(self):
+        scene = {
+            "query": "vintage 1959 map of ural mountains region high contrast map",
+            "segment": "Montanha dos Mortos nos Montes Urais em 1959",
+            "visual_mode": "map_context",
+            "must_have": ["mountain"],
+            "avoid": ["city", "modern cars"],
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_map_visual_query(
+            scene, "O Caso Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(
+            scene["query"],
+            "Dyatlov pass incident accurate fancy map 2",
+        )
+        self.assertEqual(scene["must_have"], ["map"])
+        self.assertEqual(scene["avoid"], ["city", "modern cars"])
+
+    def test_dyatlov_ural_map_normalization_does_not_apply_to_other_topics(self):
+        scene = {
+            "query": "vintage map of the Ural mountains",
+            "segment": "A map of the Ural region",
+            "visual_mode": "map_context",
+            "must_have": ["mountain"],
+            "avoid": ["city"],
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_map_visual_query(
+            scene, "geography of Russia"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(scene["query"], "vintage map of the Ural mountains")
+        self.assertEqual(scene["must_have"], ["mountain"])
+        self.assertEqual(scene["avoid"], ["city"])
+
+    def test_dyatlov_map_requirement_is_proved_by_commons_asset_metadata(self):
+        result = verified_must(
+            {
+                "title": "Dyatlov pass incident accurate fancy map 2.svg",
+                "description": "Map of Dyatlov pass incident 1959",
+                "tags": ["Dyatlov Pass incident"],
+            },
+            {"must_have": ["map"]},
+        )
+        self.assertEqual(result["hits"], 1)
+        self.assertEqual(result["missing"], [])
+
     def test_elisa_lam_cecil_facade_targets_identified_commons_photo(self):
         scene = {
             "query": "Cecil Hotel building facade Los Angeles street view",
