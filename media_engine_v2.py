@@ -341,6 +341,36 @@ def _normalize_date_only_visual_contract(
     }
 
 
+def _normalize_dyatlov_tent_visual_query(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Search for the documented tent evidence, not an unavailable interior scene."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    context = " ".join((topic_context, query, segment))
+    is_dyatlov = bool(re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", context, re.IGNORECASE))
+    describes_cut_tent = bool(
+        re.search(r"\b(?:por\s+dentro|from\s+inside|inside\s+out)\b", segment, re.IGNORECASE)
+        and re.search(r"\b(?:barraca|tent)\w*\b", segment, re.IGNORECASE)
+    ) or bool(
+        re.search(r"\b(?:cut|cut\s+open|torn|ripped|rasg\w*|cort\w*)\b", segment, re.IGNORECASE)
+        and re.search(r"\b(?:barraca|tent)\w*\b", segment, re.IGNORECASE)
+    )
+    if not (is_dyatlov and describes_cut_tent):
+        return None
+
+    updated = "Dyatlov Pass incident tent found 1959 cut open from inside photograph"
+    if query.casefold() == updated.casefold():
+        return None
+    scene["query"] = updated
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "HISTORICAL_TENT_SCENE_SEARCHES_DOCUMENTED_ARCHIVAL_EVIDENCE",
+    }
+
+
 def load_scene_map(short_id: str) -> list[dict[str, Any]]:
     sid = validate_short_id(short_id)
     path = BASE / "roteiros" / f"scene_map_{sid}.json"
@@ -362,6 +392,20 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
             raise RuntimeError(f"MEDIA_INPUT_INVALID:scene_{index:02d}:duplicate_scene_id")
         scene_query = str(scene.get("query") or scene.get("busca") or scene.get("segment") or "").strip()
         scene_segment = str(scene.get("segment") or "").strip()
+        tent_visual_normalization = _normalize_dyatlov_tent_visual_query(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if tent_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_TENT_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **tent_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
         date_visual_normalization = _normalize_date_only_visual_contract(
             scene, scene_query, scene_segment
         )
