@@ -371,6 +371,61 @@ def _normalize_dyatlov_tent_visual_query(
     }
 
 
+def _normalize_dyatlov_ural_map_visual_query(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use an event-specific topographic map for the Dyatlov/Ural map scene."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    visual_mode = str(scene.get("visual_mode") or "").strip().casefold()
+
+    is_dyatlov_case = bool(
+        re.search(r"\\b(?:dyatlov|passo\\s+dyatlov)\\b", topic_context, re.IGNORECASE)
+    )
+    references_urals = bool(
+        re.search(r"\\b(?:montes?\\s+urais|ural(?:\\s+mountains?)?)\\b", segment, re.IGNORECASE)
+    )
+    requests_map = visual_mode == "map_context" or bool(
+        re.search(r"\\bmap\\b", query, re.IGNORECASE)
+    )
+    if not (is_dyatlov_case and references_urals and requests_map):
+        return None
+
+    updated = "Dyatlov pass incident accurate fancy map 2"
+    if query.casefold() == updated.casefold():
+        return None
+
+    raw_musts = scene.get("must_have") or []
+    if isinstance(raw_musts, str):
+        raw_musts = [raw_musts]
+    if not isinstance(raw_musts, (list, tuple, set)):
+        raw_musts = []
+
+    normalized_musts = []
+    seen_musts = set()
+    for item in raw_musts:
+        value = str(item or "").strip()
+        if not value:
+            continue
+        if value.casefold() in {"mountain", "mountains"}:
+            value = "map"
+        key = value.casefold()
+        if key not in seen_musts:
+            normalized_musts.append(value)
+            seen_musts.add(key)
+    if "map" not in seen_musts:
+        normalized_musts.append("map")
+
+    scene["query"] = updated
+    scene["must_have"] = normalized_musts
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_URAL_MAP_SEARCHES_EVENT_SPECIFIC_TOPOGRAPHIC_MAP",
+    }
+
+
 def _normalize_cecil_hotel_exterior_visual_query(
     scene: dict[str, Any],
     topic_context: str,
@@ -457,6 +512,20 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
                 "SCENE_TENT_CONTEXT_NORMALIZED="
                 + json.dumps(
                     {"scene": scene_id, **tent_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dyatlov_map_visual_normalization = _normalize_dyatlov_ural_map_visual_query(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_map_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_MAP_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_map_visual_normalization},
                     ensure_ascii=False,
                     separators=(",", ":"),
                 )
