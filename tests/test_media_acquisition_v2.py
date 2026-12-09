@@ -78,7 +78,7 @@ class AcquisitionV2Tests(unittest.TestCase):
             scene, "A estranha morte de Elisa Lam no Hotel Cecil"
         )
         self.assertIsNotNone(result)
-        self.assertEqual(scene["query"], "Hotel Cecil LA")
+        self.assertEqual(scene["query"], "Hotel Cecil Room Rate Sign by Alvarenga")
         self.assertEqual(scene["must_have"], ["hotel"])
         self.assertEqual(scene["avoid"], ["person"])
 
@@ -103,8 +103,8 @@ class AcquisitionV2Tests(unittest.TestCase):
     def test_cecil_hotel_must_is_supported_by_named_commons_asset_metadata(self):
         result = verified_must(
             {
-                "title": "Hotel Cecil LA.jpg",
-                "description": "Outside of Cecil Hotel Los Angeles",
+                "title": "Hotel Cecil Room Rate Sign by Alvarenga.jpg",
+                "description": "Photograph of the Los Angeles Cecil Hotel. Historic room rate advertisement visible.",
                 "tags": ["Cecil Hotel (Los Angeles)"],
             },
             {"must_have": ["hotel"]},
