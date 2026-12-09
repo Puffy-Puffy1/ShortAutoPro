@@ -9,6 +9,9 @@ on:
       - "tests_sim/test_first_video_validation_contract.py"
       - "media_engine_v2.py"
       - "tests/test_media_acquisition_v2.py"
+      - "scene_director.py"
+      - "scene_segment_integrity.py"
+      - "tests_sim/test_scene_segment_integrity.py"
   workflow_dispatch:
     inputs:
       topic:
@@ -101,6 +104,9 @@ jobs:
 
       - name: Verify source-traceable script fallback
         run: python -m unittest tests_sim.test_script_claim_traceability -v
+
+      - name: Verify exact scene narration coverage
+        run: python -m unittest tests_sim.test_scene_segment_integrity -v
 
       - name: Verify narration-only factual evidence
         run: python -m unittest tests_sim.test_shortauto_brain_evidence_map -v
