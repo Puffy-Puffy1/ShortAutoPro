@@ -377,7 +377,6 @@ def _normalize_cecil_hotel_exterior_visual_query(
 ) -> dict[str, str] | None:
     """Target the indexed Cecil Hotel asset, not generic Los Angeles buildings."""
     query = str(scene.get("query") or "").strip()
-    segment = str(scene.get("segment") or "").strip()
     is_elisa_lam_case = bool(
         re.search(r"\belisa\s+lam\b", topic_context, re.IGNORECASE)
     )
@@ -394,7 +393,7 @@ def _normalize_cecil_hotel_exterior_visual_query(
     if not (is_elisa_lam_case and names_cecil_hotel and describes_exterior):
         return None
 
-    updated = "Cecil Hotel Los Angeles exterior photograph"
+    updated = "Hotel Cecil LA"
     if query.casefold() == updated.casefold():
         return None
 
