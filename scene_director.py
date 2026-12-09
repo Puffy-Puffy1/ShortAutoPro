@@ -8,6 +8,7 @@ import time
 from datetime import date
 
 from scene_must_policy import normalize_visual_musts
+from scene_segment_integrity import retain_source_ordered_scenes
 
 from gemini_runtime import generate_text
 
@@ -277,6 +278,34 @@ def merge_pair(a, b):
     })
     return merged
 
+
+scenes, trailing_scenes_dropped, source_order_valid = retain_source_ordered_scenes(
+    roteiro,
+    scenes,
+)
+if source_order_valid:
+    if trailing_scenes_dropped:
+        recovery_actions.append({
+            "action": "drop_trailing_non_script_scenes",
+            "count": trailing_scenes_dropped,
+        })
+        print(
+            "SCENE_DIRECTOR_TRAILING_FILLER_DROPPED="
+            f"{trailing_scenes_dropped}"
+        )
+else:
+    print(
+        "SCENE_DIRECTOR_AI=REJECTED "
+        "reason=scene_segments_not_exact_ordered_script_coverage"
+    )
+    scenes = fallback_local_scenes(roteiro, QTD_CENAS)
+    recovery_actions.append({
+        "action": "deterministic_lossless_rebuild",
+        "reason": "scene_segments_not_exact_ordered_script_coverage",
+    })
+
+if not scenes:
+    sys.exit("ERRO: não foi possível reconstruir cenas a partir do roteiro.")
 
 while len(scenes) < QTD_CENAS:
     candidatos = sorted(
