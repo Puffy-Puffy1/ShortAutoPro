@@ -378,17 +378,15 @@ def _normalize_cecil_hotel_exterior_visual_query(
     """Target the indexed Cecil Hotel asset, not generic Los Angeles buildings."""
     query = str(scene.get("query") or "").strip()
     segment = str(scene.get("segment") or "").strip()
-    context = " ".join((topic_context, query, segment))
-
     is_elisa_lam_case = bool(
-        re.search(r"\\belisa\\s+lam\\b", topic_context, re.IGNORECASE)
+        re.search(r"\belisa\s+lam\b", topic_context, re.IGNORECASE)
     )
     names_cecil_hotel = bool(
-        re.search(r"\\b(?:cecil\\s+hotel|hotel\\s+cecil)\\b", query, re.IGNORECASE)
+        re.search(r"\b(?:cecil\s+hotel|hotel\s+cecil)\b", query, re.IGNORECASE)
     )
     describes_exterior = bool(
         re.search(
-            r"\\b(?:facade|façade|building|street\\s+view|exterior|roof)\\b",
+            r"\b(?:facade|façade|building|street\s+view|exterior|roof)\b",
             query,
             re.IGNORECASE,
         )
