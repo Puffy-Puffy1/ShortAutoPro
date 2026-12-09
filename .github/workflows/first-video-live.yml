@@ -25,7 +25,8 @@ on:
 
 concurrency:
   group: shortautopro-first-video-live
-  cancel-in-progress: false
+  # Only the newest commit on this PR branch needs a costly live proof.
+  cancel-in-progress: true
 
 permissions:
   contents: read
