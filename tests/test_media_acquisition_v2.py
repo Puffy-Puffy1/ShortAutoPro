@@ -67,6 +67,51 @@ class AcquisitionV2Tests(unittest.TestCase):
         self.assertIsNone(result)
         self.assertEqual(scene["query"], "group of skiers inside old canvas tent")
 
+    def test_elisa_lam_cecil_facade_targets_identified_commons_photo(self):
+        scene = {
+            "query": "Cecil Hotel building facade Los Angeles street view",
+            "segment": "após reclamações.",
+            "must_have": ["building"],
+            "avoid": ["person"],
+        }
+        result = media_engine_v2._normalize_cecil_hotel_exterior_visual_query(
+            scene, "A estranha morte de Elisa Lam no Hotel Cecil"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Cecil Hotel Los Angeles exterior photograph")
+        self.assertEqual(scene["must_have"], ["hotel"])
+        self.assertEqual(scene["avoid"], ["person"])
+
+    def test_cecil_facade_normalization_is_scoped_to_elisa_lam_case(self):
+        scene = {
+            "query": "Cecil Hotel building facade Los Angeles street view",
+            "segment": "hotel exterior street view",
+            "must_have": ["building"],
+            "avoid": ["person"],
+        }
+        result = media_engine_v2._normalize_cecil_hotel_exterior_visual_query(
+            scene, "historic hotels in downtown Los Angeles"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(
+            scene["query"],
+            "Cecil Hotel building facade Los Angeles street view",
+        )
+        self.assertEqual(scene["must_have"], ["building"])
+        self.assertEqual(scene["avoid"], ["person"])
+
+    def test_cecil_hotel_must_is_supported_by_named_commons_asset_metadata(self):
+        result = verified_must(
+            {
+                "title": "Cecil Hotel, L.A.jpg",
+                "description": "Cecil Hotel, 640 S. Main Street, Los Angeles, CA 90014",
+                "tags": ["Cecil Hotel (Los Angeles)"],
+            },
+            {"must_have": ["hotel"]},
+        )
+        self.assertEqual(result["hits"], 1)
+        self.assertEqual(result["missing"], [])
+
     def test_canvas_tent_must_accepts_asset_metadata_for_tent(self):
         result = verified_must(
             {"title": "A damaged camping tent in a snowy field", "description": "snowfall"},
