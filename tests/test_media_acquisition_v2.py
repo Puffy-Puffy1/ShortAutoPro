@@ -37,6 +37,36 @@ def write_cached_asset_sidecar(sidecar, asset, scene, short_id, scene_number):
     sidecar.write_text(json.dumps(record), encoding="utf-8")
 
 class AcquisitionV2Tests(unittest.TestCase):
+    def test_dyatlov_cut_tent_search_targets_documented_archival_photo(self):
+        scene = {
+            "query": "group of skiers inside old canvas tent",
+            "segment": "Nove esquiadores rasgaram suas próprias barracas por dentro",
+            "must_have": ["tent"],
+            "avoid": ["modern nylon tent", "futuristic gear"],
+        }
+        result = media_engine_v2._normalize_dyatlov_tent_visual_query(
+            scene, "mistérios históricos: Dyatlov Pass, 1959"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(
+            scene["query"],
+            "Dyatlov Pass incident tent found 1959 cut open from inside photograph",
+        )
+        self.assertEqual(scene["must_have"], ["tent"])
+        self.assertEqual(scene["avoid"], ["modern nylon tent", "futuristic gear"])
+
+    def test_dyatlov_tent_search_normalization_does_not_apply_to_other_topics(self):
+        scene = {
+            "query": "group of skiers inside old canvas tent",
+            "segment": "Nove esquiadores rasgaram suas próprias barracas por dentro",
+            "must_have": ["tent"],
+        }
+        result = media_engine_v2._normalize_dyatlov_tent_visual_query(
+            scene, "winter camping history"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(scene["query"], "group of skiers inside old canvas tent")
+
     def test_canvas_tent_must_accepts_asset_metadata_for_tent(self):
         result = verified_must(
             {"title": "A damaged camping tent in a snowy field", "description": "snowfall"},
