@@ -877,8 +877,8 @@ def _normalize_strasbourg_dancing_plague_group_scene(
     scene["era"] = "1893 retrospective depiction of the 1518 Strasbourg outbreak"
     scene["visual_evidence_note"] = evidence_note
     alt_queries = [
+        "Danse Saint Guy 1518 Charles Spindler lithograph",
         "La Danse de Saint-Guy Strasbourg Charles Spindler 1893 lithographie",
-        "Dancing Plague of 1518 Strasbourg historical lithograph Charles Spindler",
     ]
     existing_alts = scene.get("alt_queries") or []
     if isinstance(existing_alts, str):
