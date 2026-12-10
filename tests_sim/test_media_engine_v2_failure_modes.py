@@ -1400,6 +1400,26 @@ class MediaEngineV2FailureTests(unittest.TestCase):
         self.assertIn("light single engine airplane over dark sea at night", lowered)
         self.assertIn("single engine plane in flight above ocean at night", lowered)
 
+class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
+    def test_kholat_syakh_mountain_scene_uses_named_location_searches(self):
+        queries = media_engine_v2._targeted_visual_search_queries(
+            "Kholat Syakhl mountain landscape documentary context",
+            [],
+            scene_context=(
+                "Scene: na montanha Kholat Syakhl cujo nome mansi significa Montanha dos Mortos "
+                "\\nASSUNTO: O Caso do Passo Dyatlov"
+            ),
+        )
+        self.assertEqual(
+            queries,
+            [
+                "Kholat Syakhl snow covered mountain Ural Mountains winter landscape",
+                "Dyatlov Pass Kholat Syakhl Ural Mountains historical winter photograph",
+                "Kholat Syakhl mountain ridge snowy wilderness aerial view",
+            ],
+        )
+
+
 class TargetedShipSuppliesSearchTests(unittest.TestCase):
     def test_historical_ship_provisions_get_specific_bounded_queries(self):
         queries = media_engine_v2._targeted_visual_search_queries(
