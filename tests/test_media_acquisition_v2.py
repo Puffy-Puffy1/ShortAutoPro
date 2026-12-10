@@ -114,6 +114,59 @@ class AcquisitionV2Tests(unittest.TestCase):
         self.assertEqual(result["hits"], 1)
         self.assertEqual(result["missing"], [])
 
+    def test_dyatlov_speculation_scene_targets_local_winter_river_context(self):
+        scene = {
+            "query": "mysterious dark shadows Ural mountain snow winter night",
+            "segment": "O caso gera intensas especulações.",
+            "visual_mode": "abstract_context",
+            "shot_type": "closeup",
+            "must_have": [],
+            "avoid": ["bright colors"],
+        }
+        result = media_engine_v2._normalize_dyatlov_speculation_visual_query(
+            scene, "O mistério dos corpos do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Ауспия 2015")
+        self.assertEqual(scene["must_have"], ["river"])
+        self.assertEqual(scene["avoid"], ["bright colors"])
+        self.assertEqual(scene["visual_mode"], "location")
+        self.assertEqual(scene["shot_type"], "wide")
+        self.assertIn("Auspiya River", scene["location"])
+        self.assertIn(
+            "not archival evidence of the 1959 event",
+            scene["preferred_visuals"],
+        )
+
+    def test_dyatlov_speculation_visual_normalization_is_scoped_to_dyatlov(self):
+        scene = {
+            "query": "mysterious dark shadows Ural mountain snow winter night",
+            "segment": "O caso gera intensas especulações.",
+            "visual_mode": "abstract_context",
+            "must_have": [],
+        }
+        result = media_engine_v2._normalize_dyatlov_speculation_visual_query(
+            scene, "mistérios das montanhas do Himalaia"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(
+            scene["query"],
+            "mysterious dark shadows Ural mountain snow winter night",
+        )
+        self.assertEqual(scene["must_have"], [])
+
+    def test_dyatlov_river_requirement_is_proved_by_commons_asset_metadata(self):
+        result = verified_must(
+            {
+                "title": "Ауспия 2015.JPG",
+                "description": "Auspiya River in the Dyatlov Pass area, winter location photograph",
+                "tags": ["Auspiya River", "Dyatlov Pass incident"],
+            },
+            {"must_have": ["river"]},
+        )
+        self.assertEqual(result["hits"], 1)
+        self.assertEqual(result["missing"], [])
+
     def test_elisa_lam_cecil_facade_targets_identified_commons_photo(self):
         scene = {
             "query": "Cecil Hotel building facade Los Angeles street view",
