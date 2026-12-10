@@ -1023,6 +1023,20 @@ def _visual_scene_intent(scene_intent: str, must: list[str]) -> str:
     has_ship_context = bool(intent_terms & {"ship", "sailing", "vessel", "drifting", "abandoned", "ghost"})
     if "ship" in must_terms and has_ocean_setting and has_ship_context:
         return "sailing ship on open ocean"
+ 
+    # Historical identity is not reliably provable from pixels alone. For an
+    # aviation pioneer scene, verify the observable human composition instead;
+    # explicit MUST/AVOID anchors (for example person / modern airport) remain
+    # independent hard checks in media_visual_verifier.
+    aviation_identity = bool(intent_terms & {
+        "aviator", "aviators", "pilot", "pilots", "aviation",
+    })
+    outdoor_setting = bool(intent_terms & {
+        "outdoor", "outdoors", "outside",
+    })
+    if "person" in must_terms and aviation_identity and outdoor_setting:
+        posture = "standing " if "standing" in intent_terms else ""
+        return f"person {posture}outdoors"
     return intent
 
 
