@@ -97,7 +97,7 @@ class MediaEngineV2FailureTests(unittest.TestCase):
 
         self.assertEqual(
             scenes[0]["query"],
-            "La Danse de Saint-Guy Strasbourg Charles Spindler 1893 lithographie",
+            "Danse Saint Guy 1518 Charles Spindler 1893 lithograph",
         )
         self.assertEqual(scenes[0]["must_have"], ["crowd"])
         self.assertEqual(scenes[0]["visual_mode"], "human_context")
@@ -1475,8 +1475,8 @@ class TargetedDancingPlagueSearchTests(unittest.TestCase):
         self.assertEqual(
             queries,
             [
-                "La Danse de Saint-Guy Strasbourg Charles Spindler 1893 lithographie",
                 "Danse Saint Guy 1518 Charles Spindler lithograph",
+                "La Danse de Saint-Guy Strasbourg Charles Spindler 1893 lithographie",
                 "Dancing Plague of 1518 Strasbourg historical lithograph Charles Spindler",
             ],
         )
