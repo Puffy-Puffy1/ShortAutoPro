@@ -958,5 +958,22 @@ class AcquisitionV2Tests(unittest.TestCase):
         )
         self.assertEqual(intent, "person standing beside a red bicycle outdoors")
 
+    def test_scene_context_gate_allows_current_location_broll_for_historical_setting(self):
+        scene = {
+            "location": "Ural mountains",
+            "era": "1959",
+            "visual_mode": "location",
+            "main_subject": "snowy mountain slope",
+        }
+        candidate = {
+            "title": "Ural mountain winter landscape",
+            "description": "Photograph of a snowy Ural mountain slope taken in 2021.",
+        }
+        self.assertIsNone(
+            media_engine_v2._candidate_context_conflict(
+                scene, candidate, "O Caso Dyatlov"
+            )
+        )
+
 if __name__ == "__main__":
     unittest.main()
