@@ -2340,6 +2340,25 @@ def _targeted_visual_search_queries(
             "historical investigative records paper files from Soviet archive",
         ][:max_searches]
 
+    # Named mountain scenes should search the landmark, not isolated words
+    # such as "Syakhl" that can drift into unrelated locations. This is a
+    # retrieval-only improvement; the full pixel scene-intent verifier remains
+    # the authority for accepting each downloaded image.
+    landmark_context = " ".join(
+        (str(query or ""), str(scene_context or ""), *must_text)
+    )
+    dyatlov_kholat_mountain_scene = (
+        bool(re.search(r"\\b(?:dyatlov|passo\\s+dyatlov)\\b", landmark_context, re.IGNORECASE))
+        and bool(re.search(r"\\bkholat\\s+syakhl\\b", landmark_context, re.IGNORECASE))
+        and bool(re.search(r"\\b(?:mountain|mountains|montanha|montanhas|montes?)\\b", landmark_context, re.IGNORECASE))
+    )
+    if dyatlov_kholat_mountain_scene:
+        searches = [
+            "Kholat Syakhl snow covered mountain Ural Mountains winter landscape",
+            "Dyatlov Pass Kholat Syakhl Ural Mountains historical winter photograph",
+            "Kholat Syakhl mountain ridge snowy wilderness aerial view",
+        ][:max_searches]
+
     return searches
 
 
