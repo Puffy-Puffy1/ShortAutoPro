@@ -97,7 +97,7 @@ class MediaEngineV2FailureTests(unittest.TestCase):
 
         self.assertEqual(
             scenes[0]["query"],
-            "Charles Spindler Danse Saint-Guy 1893 Strasbourg lithograph",
+            "La Danse de Saint-Guy Strasbourg Charles Spindler 1893 lithographie",
         )
         self.assertEqual(scenes[0]["must_have"], ["crowd"])
         self.assertEqual(scenes[0]["visual_mode"], "human_context")
@@ -106,7 +106,7 @@ class MediaEngineV2FailureTests(unittest.TestCase):
         self.assertNotIn("stage", scenes[0]["avoid"])
         self.assertNotIn("music instruments", scenes[0]["avoid"])
         self.assertIn("cartoon", scenes[0]["avoid"])
-        self.assertEqual(scenes[0]["alt_queries"][0], "Danse de Saint-Guy Strasbourg Charles Spindler lithographie 1893")
+        self.assertEqual(scenes[0]["alt_queries"][0], "Danse Saint Guy 1518 Charles Spindler lithograph")
 
     def test_unrelated_multiweek_crowd_scene_does_not_use_dancing_plague_artwork(self):
         with tempfile.TemporaryDirectory() as td:
@@ -1475,8 +1475,8 @@ class TargetedDancingPlagueSearchTests(unittest.TestCase):
         self.assertEqual(
             queries,
             [
-                "Charles Spindler Danse Saint-Guy 1893 Strasbourg lithograph",
-                "Danse de Saint-Guy Strasbourg Charles Spindler lithographie 1893",
+                "La Danse de Saint-Guy Strasbourg Charles Spindler 1893 lithographie",
+                "Danse Saint Guy 1518 Charles Spindler lithograph",
                 "Dancing Plague of 1518 Strasbourg historical lithograph Charles Spindler",
             ],
         )
