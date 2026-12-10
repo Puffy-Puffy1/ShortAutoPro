@@ -802,6 +802,108 @@ def _normalize_cecil_hotel_exterior_visual_query(
     }
 
 
+def _normalize_strasbourg_dancing_plague_group_scene(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use a documented retrospective lithograph for the 1518 Strasbourg group scene."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    event_context = " ".join((topic_context, query, segment))
+    is_dancing_plague = bool(
+        re.search(
+            r"\b(?:dancing\s+plague|dancing\s+mania|dan[cç]a\s+de\s+s[aã]o\s+vito|"
+            r"epidemia\s+da\s+dan[cç]a|praga\s+da\s+dan[cç]a)\b",
+            event_context,
+            re.IGNORECASE,
+        )
+    )
+    describes_multiweek_group = (
+        bool(re.search(r"\b(?:crowd|multid[aã]o|people|pessoas|50|400)\b", segment, re.IGNORECASE))
+        and bool(re.search(r"\b(?:dan[cç]\w*|danc\w*|dancing)\b", segment, re.IGNORECASE))
+        and bool(re.search(r"\b(?:weeks|semanas)\b", segment, re.IGNORECASE))
+    )
+    if not (is_dancing_plague and describes_multiweek_group):
+        return None
+
+    updated = "Charles Spindler Danse Saint-Guy 1893 Strasbourg lithograph"
+    evidence_note = (
+        "Retrospective 1893 lithograph by Charles Spindler depicting the Strasbourg "
+        "dancing plague of 1518; later artwork, not a contemporaneous image or eyewitness record."
+    )
+    if (
+        query.casefold() == updated.casefold()
+        and scene.get("visual_evidence_note") == evidence_note
+    ):
+        return None
+
+    raw_musts = scene.get("must_have") or []
+    if isinstance(raw_musts, str):
+        raw_musts = [raw_musts]
+    if not isinstance(raw_musts, (list, tuple, set)):
+        raw_musts = []
+    musts = []
+    seen_musts = set()
+    for item in raw_musts:
+        value = str(item or "").strip()
+        key = value.casefold()
+        if value and key not in seen_musts:
+            seen_musts.add(key)
+            musts.append(value)
+    if not musts:
+        musts = ["people"]
+
+    raw_avoids = scene.get("avoid") or []
+    if isinstance(raw_avoids, str):
+        raw_avoids = [raw_avoids]
+    # Stage/music exclusions were unsupported by the narration and would
+    # unnecessarily reject a period lithograph. Keep concrete style filters.
+    avoids = [
+        str(item).strip()
+        for item in raw_avoids
+        if str(item or "").strip().casefold() not in {"stage", "music instruments"}
+    ]
+
+    scene["query"] = updated
+    scene["must_have"] = musts
+    scene["avoid"] = avoids
+    scene["visual_mode"] = "human_context"
+    scene["shot_type"] = "wide"
+    scene["main_subject"] = (
+        "Charles Spindler's 1893 lithograph depicting the Strasbourg dancing plague"
+    )
+    scene["environment"] = "retrospective historical lithograph showing townspeople dancing outdoors"
+    scene["location"] = "Strasbourg, Alsace"
+    scene["era"] = "1893 retrospective depiction of the 1518 Strasbourg outbreak"
+    scene["visual_evidence_note"] = evidence_note
+    alt_queries = [
+        "Danse de Saint-Guy Strasbourg Charles Spindler lithographie 1893",
+        "Dancing Plague of 1518 Strasbourg historical lithograph Charles Spindler",
+    ]
+    existing_alts = scene.get("alt_queries") or []
+    if isinstance(existing_alts, str):
+        existing_alts = [existing_alts]
+    if not isinstance(existing_alts, (list, tuple)):
+        existing_alts = []
+    scene["alt_queries"] = list(dict.fromkeys(
+        [*alt_queries, *[str(item).strip() for item in existing_alts if str(item).strip()]]
+    ))[:3]
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = "1893 retrospective lithograph, not a 1518 eyewitness image"
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DANCING_PLAGUE_GROUP_SCENE_USES_IDENTIFIED_RETROSPECTIVE_SPINDLER_LITHOGRAPH",
+    }
+
+
 def load_scene_map(short_id: str) -> list[dict[str, Any]]:
     sid = validate_short_id(short_id)
     path = BASE / "roteiros" / f"scene_map_{sid}.json"
@@ -917,6 +1019,20 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
                 "SCENE_DATE_CONTEXT_NORMALIZED="
                 + json.dumps(
                     {"scene": scene_id, **date_visual_normalization, "query": scene_query},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dancing_plague_visual_normalization = _normalize_strasbourg_dancing_plague_group_scene(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dancing_plague_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DANCING_PLAGUE_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dancing_plague_visual_normalization},
                     ensure_ascii=False,
                     separators=(",", ":"),
                 )
@@ -2357,6 +2473,34 @@ def _targeted_visual_search_queries(
             "Kholat Syakhl snow covered mountain Ural Mountains winter landscape",
             "Dyatlov Pass Kholat Syakhl Ural Mountains historical winter photograph",
             "Kholat Syakhl mountain ridge snowy wilderness aerial view",
+        ][:max_searches]
+
+    # A multi-week group-dancing scene in the 1518 Strasbourg plague has a
+    # known public-domain retrospective lithograph. Query the artwork by its
+    # catalogue title instead of broad "crowd dancing" phrases that return
+    # festivals, religious paintings or unrelated gatherings. Pixel verification
+    # still decides whether the exact composition is acceptable.
+    dancing_plague_context = " ".join(
+        (str(query or ""), str(scene_context or ""), *must_text)
+    )
+    is_strasbourg_dancing_plague = bool(
+        re.search(
+            r"\b(?:dancing\s+plague|dancing\s+mania|dan[cç]a\s+de\s+s[aã]o\s+vito|"
+            r"epidemia\s+da\s+dan[cç]a|praga\s+da\s+dan[cç]a)\b",
+            dancing_plague_context,
+            re.IGNORECASE,
+        )
+    )
+    describes_multiweek_group = (
+        bool(re.search(r"\b(?:crowd|multid[aã]o|people|pessoas|50|400)\b", dancing_plague_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:dan[cç]\w*|danc\w*|dancing)\b", dancing_plague_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:weeks|semanas)\b", dancing_plague_context, re.IGNORECASE))
+    )
+    if is_strasbourg_dancing_plague and describes_multiweek_group:
+        searches = [
+            "Charles Spindler Danse Saint-Guy 1893 Strasbourg lithograph",
+            "Danse de Saint-Guy Strasbourg Charles Spindler lithographie 1893",
+            "Dancing Plague of 1518 Strasbourg historical lithograph Charles Spindler",
         ][:max_searches]
 
     return searches
