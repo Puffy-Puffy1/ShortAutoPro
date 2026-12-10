@@ -270,15 +270,96 @@ def _normalize_date_only_visual_contract(
     scene: dict[str, Any],
     query: str,
     segment: str,
+    adjacent_scene: dict[str, Any] | None = None,
 ) -> dict[str, str] | None:
-    """Use archival records for a narrated event date, not a literal calendar demand."""
+    """Replace calendar imagery inferred from a date with relevant visual context."""
     musts = scene.get("must_have") or []
     if isinstance(musts, str):
         musts = [musts]
-    is_calendar_must = any(
-        re.sub(r"\s+", " ", str(item or "")).strip().casefold() == "date calendar"
+    normalized_musts = [
+        re.sub(r"\s+", " ", str(item or "")).strip().casefold()
         for item in musts
+    ]
+    is_calendar_must = any(
+        item in {"date calendar", "calendar", "calendar page", "date"}
+        for item in normalized_musts
     )
+    calendar_query = bool(
+        re.search(r"\b(?:calendar|calend[aá]rio|date)\b", query, re.IGNORECASE)
+    )
+    calendar_is_narrated = bool(
+        re.search(r"\b(?:calendar|calend[aá]rio|agenda)\b", segment, re.IGNORECASE)
+    )
+    year_match = re.search(r"\b(?:18|19|20)\d{2}\b", segment)
+    if not (is_calendar_must and calendar_query and year_match and not calendar_is_narrated):
+        return None
+
+    # A short opening fragment such as "Em 1872," has no visual subject of
+    # its own. Use the next source-ordered scene as context instead of forcing
+    # a literal calendar into the frame.
+    words = re.findall(r"[a-zà-ÿ]+|\d{4}", segment.casefold())
+    date_filler = {
+        "a", "an", "as", "at", "de", "do", "da", "das", "dos", "em", "in",
+        "no", "na", "on", "the", "um", "uma", "year", "ano", "era", "foi",
+    }
+    content_words = [
+        word for word in words
+        if not re.fullmatch(r"(?:18|19|20)\d{2}", word) and word not in date_filler
+    ]
+    if len(words) <= 5 and len(content_words) <= 1:
+        neighbor = adjacent_scene if isinstance(adjacent_scene, dict) else {}
+        neighbor_query = str(
+            neighbor.get("query") or neighbor.get("busca") or ""
+        ).strip()
+        neighbor_segment = str(neighbor.get("segment") or "").strip()
+        neighbor_has_calendar = bool(
+            re.search(r"\b(?:calendar|calend[aá]rio|date)\b", neighbor_query, re.IGNORECASE)
+        )
+        if len(neighbor_query.split()) >= 3 and not neighbor_has_calendar and neighbor_segment:
+            updated_query = neighbor_query
+            year = year_match.group(0)
+            if not re.search(rf"\b{year}\b", updated_query):
+                updated_query = f"{updated_query} historical context {year}"
+
+            neighbor_musts = neighbor.get("must_have") or []
+            if isinstance(neighbor_musts, str):
+                neighbor_musts = [neighbor_musts]
+            if not isinstance(neighbor_musts, (list, tuple, set)):
+                neighbor_musts = []
+            scene["query"] = updated_query
+            scene["must_have"] = [
+                str(item).strip()
+                for item in neighbor_musts
+                if str(item).strip()
+            ][:3]
+            scene["era"] = year
+            scene["avoid"] = [
+                str(item).strip()
+                for item in (scene.get("avoid") or [])
+                if str(item).strip().casefold() not in {"modern clock", "digital watch"}
+            ]
+            neighbor_mode = str(
+                neighbor.get("visual_mode") or neighbor.get("modo_visual") or ""
+            ).strip()
+            if neighbor_mode:
+                scene["visual_mode"] = neighbor_mode
+            preferences = scene.get("preferred_visuals") or []
+            if isinstance(preferences, str):
+                preferences = [preferences]
+            if not isinstance(preferences, (list, tuple, set)):
+                preferences = []
+            preference = "period-appropriate historical visual context"
+            if preference.casefold() not in {
+                str(item).strip().casefold() for item in preferences
+            }:
+                preferences = [*preferences, preference]
+            scene["preferred_visuals"] = list(preferences)
+            return {
+                "from": query,
+                "to": updated_query,
+                "reason": "DATE_ONLY_INTRO_USES_ADJACENT_SCENE_CONTEXT",
+            }
+
     has_event_date = bool(
         re.search(
             r"\b(?:event|incident|evento|incidente)\b.{0,60}\b(?:occurred|happened|took place|ocorreu|aconteceu)\b"
@@ -286,11 +367,8 @@ def _normalize_date_only_visual_contract(
             segment,
             re.IGNORECASE,
         )
-    ) and bool(re.search(r"\b(?:19|20)\d{2}\b", segment))
-    calendar_is_narrated = bool(
-        re.search(r"\b(?:calendar|calend[aá]rio|agenda)\b", segment, re.IGNORECASE)
     )
-    if not (is_calendar_must and has_event_date and not calendar_is_narrated):
+    if not (has_event_date and not calendar_is_narrated):
         return None
 
     aviation_context = bool(
@@ -318,13 +396,12 @@ def _normalize_date_only_visual_contract(
     )
     updated_query = re.sub(r"\s+", " ", updated_query).strip()
     if not updated_query or len(updated_query.split()) < 4:
-        year = re.search(r"\b(?:19|20)\d{2}\b", segment)
-        updated_query = f"{replacement} {year.group(0)}" if year else replacement
+        updated_query = f"{replacement} {year_match.group(0)}"
 
     remaining_musts = [
         str(item).strip()
         for item in musts
-        if re.sub(r"\s+", " ", str(item or "")).strip().casefold() != "date calendar"
+        if not re.search(r"\b(?:date|calendar)\b", str(item or ""), re.IGNORECASE)
     ]
     if "document" not in {item.casefold() for item in remaining_musts}:
         remaining_musts.append("document")
@@ -830,8 +907,9 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
                     separators=(",", ":"),
                 )
             )
+        adjacent_scene = rows[index] if index < len(rows) else None
         date_visual_normalization = _normalize_date_only_visual_contract(
-            scene, scene_query, scene_segment
+            scene, scene_query, scene_segment, adjacent_scene=adjacent_scene
         )
         if date_visual_normalization:
             scene_query = str(scene.get("query") or "").strip()
