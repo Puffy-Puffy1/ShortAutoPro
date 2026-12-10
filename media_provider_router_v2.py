@@ -436,27 +436,27 @@ def _query_variants(query: str, must: list[str] | None = None) -> list[str]:
     # the same night/water setting and location wording where available. These
     # variants only affect discovery; the scene-intent pixel verifier stays strict.
     night_water_context = bool(
-        re.search(r"\\b(?:ocean|sea|water|strait|coast)\\b", raw, re.IGNORECASE)
-        and re.search(r"\\b(?:night|nighttime|dark|moonlit|eerie)\\b", raw, re.IGNORECASE)
+        re.search(r"\b(?:ocean|sea|water|strait|coast)\\b", raw, re.IGNORECASE)
+        and re.search(r"\b(?:night|nighttime|dark|moonlit|eerie)\\b", raw, re.IGNORECASE)
     )
     if night_water_context:
         water_variant = re.sub(
-            r"\\b(?:ocean|sea)\\b", "open water", raw, count=1, flags=re.IGNORECASE
+            r"\b(?:ocean|sea)\\b", "open water", raw, count=1, flags=re.IGNORECASE
         )
         night_variant = re.sub(
-            r"\\bnight\\b", "nighttime", raw, count=1, flags=re.IGNORECASE
+            r"\bnight\\b", "nighttime", raw, count=1, flags=re.IGNORECASE
         )
         candidates.extend((
             water_variant,
             night_variant,
-            re.sub(r"\\bdark\\b", "moonlit", raw, count=1, flags=re.IGNORECASE),
+            re.sub(r"\bdark\\b", "moonlit", raw, count=1, flags=re.IGNORECASE),
         ))
-        if re.search(r"\\bhorizon\\b", raw, re.IGNORECASE):
+        if re.search(r"\bhorizon\\b", raw, re.IGNORECASE):
             candidates.extend((
                 "dark open ocean horizon at night",
                 "nighttime open sea horizon beneath a dark sky",
             ))
-        if re.search(r"\\b(?:island lights|lights?\\s+of\\s+(?:a\\s+)?island)\\b", raw, re.IGNORECASE):
+        if re.search(r"\b(?:island lights|lights?\\s+of\\s+(?:a\\s+)?island)\\b", raw, re.IGNORECASE):
             candidates.extend((
                 "distant island lights across dark open water at night",
                 "island lights on a dark ocean horizon at night",
