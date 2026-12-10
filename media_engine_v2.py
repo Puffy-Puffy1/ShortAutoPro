@@ -1076,14 +1076,22 @@ def _scene_verification_intent(
 ) -> str:
     """Give the pixel verifier the complete scene contract, not just the search query."""
     scene = scene if isinstance(scene, dict) else {}
+    narration = " ".join(str(segment or "").split()).strip()
+    direction = " ".join(str(query or "").split()).strip()
+    if not scene and not str(topic_context or "").strip():
+        if narration and direction:
+            separator = "" if narration.endswith((".", "!", "?")) else "."
+            return f"Narration context: {narration}{separator} Visual direction: {direction}"
+        return narration or direction
+
     fields = (
         ("Topic", topic_context),
-        ("Narration", segment),
+        ("Narration", narration),
         ("Main subject", scene.get("main_subject")),
         ("Environment", scene.get("environment")),
         ("Location", scene.get("location")),
         ("Historical period", scene.get("era")),
-        ("Visual direction", query),
+        ("Visual direction", direction),
     )
     parts = [
         f"{label}: {' '.join(str(value or '').split()).strip()}"
