@@ -3,7 +3,7 @@ name: ShortAutoPro Media Engine V2 Migration
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main]
+    branches: [main, termux-stable]
     paths:
       - "media_engine_v2.py"
       - "media_visual_verifier.py"
