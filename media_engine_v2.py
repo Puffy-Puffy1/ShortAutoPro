@@ -2515,11 +2515,16 @@ def _targeted_visual_search_queries(
     mary_celeste_context = " ".join(
         (str(query or ""), str(scene_context or ""), *must_text)
     )
+    mary_celeste_empty_deck_scene = (
+        bool({"deck"} & (query_token_set | must_tokens))
+        and bool(re.search(r"\b(?:crowd|people|person|human)\b", avoid_text))
+    )
     is_named_mary_celeste_vessel = (
         bool(re.search(r"\bmary\s+celeste\b", mary_celeste_context, re.IGNORECASE))
         and bool(re.search(r"\b(?:ship|vessel|brig|brigantine|sailing|navio|barco|bergantim)\b", mary_celeste_context, re.IGNORECASE))
         and not bool(re.search(r"\b(?:map|mapa|chart|nautical chart)\b", mary_celeste_context, re.IGNORECASE))
         and not bool(re.search(r"\b(?:provisions?|supplies|barrels?|cargo|food|stores)\b", mary_celeste_context, re.IGNORECASE))
+        and not mary_celeste_empty_deck_scene
     )
     if is_named_mary_celeste_vessel:
         searches = [
