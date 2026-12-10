@@ -436,13 +436,13 @@ def _normalize_dyatlov_speculation_visual_query(
     visual_mode = str(scene.get("visual_mode") or "").strip().casefold()
 
     is_dyatlov_case = bool(
-        re.search(r"\\b(?:dyatlov|passo\\s+dyatlov)\\b", topic_context, re.IGNORECASE)
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", topic_context, re.IGNORECASE)
     )
     discusses_speculation = bool(
-        re.search(r"\\b(?:especula\\w*|speculat\\w*|misterios?|mysteries|hypotheses?)\\b", segment, re.IGNORECASE)
+        re.search(r"\b(?:especula\w*|speculat\w*|misterios?|mysteries|hypotheses?)\b", segment, re.IGNORECASE)
     )
     has_abstract_ural_night_query = visual_mode == "abstract_context" and bool(
-        re.search(r"\\b(?:ural|snow|winter|night|shadow|shadows|sombras)\\b", query, re.IGNORECASE)
+        re.search(r"\b(?:ural|snow|winter|night|shadow|shadows|sombras)\b", query, re.IGNORECASE)
     )
     if not (is_dyatlov_case and discusses_speculation and has_abstract_ural_night_query):
         return None
