@@ -341,6 +341,77 @@ def _normalize_date_only_visual_contract(
     }
 
 
+def _normalize_mary_celeste_abandoned_ship_visual_query(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Target the documented Commons engraving of the Mary Celeste for its discovery scene."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+
+    is_mary_celeste_case = bool(
+        re.search(r"\bmary\s+celeste\b", topic_context, re.IGNORECASE)
+    )
+    describes_seaworthy_ship_discovery = bool(
+        re.search(r"\b(?:navio|ship|vessel|brig|brigantine)\b", segment, re.IGNORECASE)
+        and re.search(r"\b(?:encontrad\w*|found)\b", segment, re.IGNORECASE)
+        and re.search(r"\b(?:navegável|seaworthy|oceano|ocean|sea)\b", segment, re.IGNORECASE)
+    )
+    if not (is_mary_celeste_case and describes_seaworthy_ship_discovery):
+        return None
+
+    updated = "Mary Celeste engraving"
+    raw_musts = scene.get("must_have") or []
+    if isinstance(raw_musts, str):
+        raw_musts = [raw_musts]
+    if not isinstance(raw_musts, (list, tuple, set)):
+        raw_musts = []
+
+    normalized_musts = []
+    seen_musts = set()
+    for item in raw_musts:
+        value = str(item or "").strip()
+        if not value:
+            continue
+        key = value.casefold()
+        if key not in seen_musts:
+            normalized_musts.append(value)
+            seen_musts.add(key)
+    if "ship" not in seen_musts:
+        normalized_musts.append("ship")
+
+    already_normalized = (
+        query.casefold() == updated.casefold()
+        and scene.get("must_have") == normalized_musts
+        and scene.get("main_subject") == "Mary Celeste brigantine"
+    )
+    if already_normalized:
+        return None
+
+    scene["query"] = updated
+    scene["must_have"] = normalized_musts
+    scene["visual_mode"] = "transport"
+    scene["shot_type"] = "wide"
+    scene["main_subject"] = "Mary Celeste brigantine"
+    scene["environment"] = "open Atlantic Ocean"
+    scene["location"] = "Atlantic Ocean, off the Azores"
+    scene["era"] = "1872"
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = "public-domain historical engraving of the Mary Celeste"
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "MARY_CELESTE_DISCOVERY_USES_IDENTIFIED_PUBLIC_DOMAIN_ENGRAVING",
+    }
+
+
 def _normalize_dyatlov_tent_visual_query(
     scene: dict[str, Any],
     topic_context: str,
@@ -575,6 +646,20 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
             raise RuntimeError(f"MEDIA_INPUT_INVALID:scene_{index:02d}:duplicate_scene_id")
         scene_query = str(scene.get("query") or scene.get("busca") or scene.get("segment") or "").strip()
         scene_segment = str(scene.get("segment") or "").strip()
+        mary_celeste_visual_normalization = _normalize_mary_celeste_abandoned_ship_visual_query(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if mary_celeste_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_MARY_CELESTE_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **mary_celeste_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
         tent_visual_normalization = _normalize_dyatlov_tent_visual_query(
             scene,
             _topic_context_for_scene(sid),
