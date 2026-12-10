@@ -104,6 +104,33 @@ class MediaProviderV2Tests(unittest.TestCase):
             variants,
         )
 
+    def test_night_water_search_keeps_expanding_after_metadata_match(self):
+        from media_provider_router_v2 import MediaProviderRouterV2
+
+        query = "dark eerie ocean horizon at night Bass Strait Australia"
+
+        class RecordingProvider:
+            def __init__(self):
+                self.queries = []
+
+            def search(self, variant, _must, _avoid):
+                self.queries.append(variant)
+                if len(self.queries) == 1:
+                    return [{
+                        "id": "first-catalog-hit",
+                        "fonte": "Fixture",
+                        "title": "Bass Strait dark ocean horizon at night",
+                        "avoid_hits": 0,
+                        "must_hits": 0,
+                    }]
+                return []
+
+        provider = RecordingProvider()
+        result = MediaProviderRouterV2(providers=[provider]).search(query, [], [])
+        self.assertEqual(len(result), 1)
+        self.assertEqual(len(provider.queries), len(_query_variants(query, [])))
+        self.assertGreater(len(provider.queries), 1)
+
     def test_night_ocean_search_expands_context_without_relaxing_acceptance(self):
         query = "dark eerie ocean horizon at night Bass Strait Australia"
         variants = _query_variants(query, [])
