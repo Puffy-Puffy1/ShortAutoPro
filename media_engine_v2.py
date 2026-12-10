@@ -23,7 +23,7 @@ from typing import Any
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", Path.home() / "ShortAutoPro")).resolve()
 MEDIA_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov", ".webm", ".mkv"}
-ENGINE_VERSION = "2.0.16"
+ENGINE_VERSION = "2.0.17"
 MIN_VISUAL_PIXELS = 320 * 180
 MAX_VISUAL_FALLBACK_CANDIDATES = 8
 MAX_LOW_RELEVANCE_VISUAL_CANDIDATES = 4
@@ -145,6 +145,10 @@ def _scene_contract_fingerprint(scene: dict[str, Any]) -> str:
         "query": re.sub(r"\s+", " ", query).strip().casefold(),
         "segment": re.sub(r"\s+", " ", segment).strip().casefold(),
         "visual_mode": re.sub(r"\s+", " ", visual_mode).strip().casefold(),
+        "main_subject": re.sub(r"\s+", " ", str(scene.get("main_subject") or "")).strip().casefold(),
+        "environment": re.sub(r"\s+", " ", str(scene.get("environment") or "")).strip().casefold(),
+        "location": re.sub(r"\s+", " ", str(scene.get("location") or "")).strip().casefold(),
+        "era": re.sub(r"\s+", " ", str(scene.get("era") or "")).strip().casefold(),
         "must_have": _contract_values(scene.get("must_have") or []),
         "preferred_visuals": _contract_values(scene.get("preferred_visuals") or []),
         "avoid": _contract_values(scene.get("avoid") or []),
@@ -515,8 +519,6 @@ def _normalize_dyatlov_ural_map_visual_query(
         return None
 
     updated = "Dyatlov pass incident accurate fancy map 2"
-    if query.casefold() == updated.casefold():
-        return None
 
     raw_musts = scene.get("must_have") or []
     if isinstance(raw_musts, str):
@@ -538,6 +540,16 @@ def _normalize_dyatlov_ural_map_visual_query(
             seen_musts.add(key)
     if "map" not in seen_musts:
         normalized_musts.append("map")
+        seen_musts.add("map")
+    if "dyatlov" not in seen_musts:
+        normalized_musts.append("dyatlov")
+        seen_musts.add("dyatlov")
+
+    if (
+        query.casefold() == updated.casefold()
+        and _contract_values(scene.get("must_have") or []) == _contract_values(normalized_musts)
+    ):
+        return None
 
     scene["query"] = updated
     scene["must_have"] = normalized_musts
@@ -1042,14 +1054,105 @@ def _visual_rejection_diagnostic(result: dict[str, Any]) -> str:
     return f"{reason};checks={check_summary}"
 
 
-def _scene_verification_intent(segment: str, query: str) -> str:
-    """Combine narration context and visual direction for scene verification."""
-    narration = " ".join(str(segment or "").split()).strip()
-    direction = " ".join(str(query or "").split()).strip()
-    if narration and direction:
-        separator = "" if narration.endswith((".", "!", "?")) else "."
-        return f"Narration context: {narration}{separator} Visual direction: {direction}"
-    return narration or direction
+def _scene_verification_intent(
+    segment: str,
+    query: str,
+    scene: dict[str, Any] | None = None,
+    topic_context: str = "",
+) -> str:
+    """Give the pixel verifier the complete scene contract, not just the search query."""
+    scene = scene if isinstance(scene, dict) else {}
+    fields = (
+        ("Topic", topic_context),
+        ("Narration", segment),
+        ("Main subject", scene.get("main_subject")),
+        ("Environment", scene.get("environment")),
+        ("Location", scene.get("location")),
+        ("Historical period", scene.get("era")),
+        ("Visual direction", query),
+    )
+    parts = [
+        f"{label}: {' '.join(str(value or '').split()).strip()}"
+        for label, value in fields
+        if str(value or "").strip()
+    ]
+    return "; ".join(parts)
+
+
+_DYATLOV_FOREIGN_LOCATION_MARKERS = {
+    "north_america": (
+        "alaska", "juneau", "taku glacier", "united states",
+        "national archives and records administration", "nara",
+    ),
+    "india": ("india", "chandra taal", "himachal pradesh", "ladakh"),
+    "finland": ("finland", "finnish", "arctic forge", "rovaniemi"),
+    "czechoslovakia": ("czechoslovakia", "czechoslovak", "czech republic"),
+    "greece": ("greece", "greek", "sparta"),
+    "georgia": ("georgian ssr", "georgia ssr", "tbilisi"),
+    "turkey": ("turkey", "turkish", "qudshanis", "hakkari", "diz mountains"),
+    "united_kingdom": ("united kingdom", "british", "england", "newcastle upon tyne"),
+}
+
+
+def _candidate_context_conflict(
+    scene: dict[str, Any],
+    candidate: dict[str, Any],
+    topic_context: str = "",
+) -> str | None:
+    """Reject explicit asset-metadata contradictions in location or historical period."""
+    from media_must_verifier import asset_evidence_text
+
+    evidence = " ".join(asset_evidence_text(candidate).casefold().split())
+    if not evidence:
+        return None
+
+    is_dyatlov = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", topic_context, re.IGNORECASE)
+    )
+    location = str(scene.get("location") or "").strip()
+    if is_dyatlov and (
+        not location
+        or re.search(r"\b(?:soviet\s+union|ussr)\b", location, re.IGNORECASE)
+    ):
+        location = "Ural mountains"
+
+    if is_dyatlov and re.search(
+        r"\b(?:ural|kholat\s+syakhl|soviet\s+union|ussr|dyatlov)\b",
+        location,
+        re.IGNORECASE,
+    ):
+        for region, aliases in _DYATLOV_FOREIGN_LOCATION_MARKERS.items():
+            if any(
+                re.search(rf"(?<!\w){re.escape(alias)}(?!\w)", evidence, re.IGNORECASE)
+                for alias in aliases
+            ):
+                return f"geographic_context_conflict:expected_ural_or_soviet_context;asset_region={region}"
+
+    era = str(scene.get("era") or "").strip()
+    decade_match = re.search(r"\b((?:18|19|20)\d{2})s\b", era, re.IGNORECASE)
+    year_match = re.search(r"\b((?:18|19|20)\d{2})\b", era)
+    asset_years = {
+        int(value) for value in re.findall(r"\b(?:18|19|20)\d{2}\b", evidence)
+    }
+    if asset_years and (decade_match or year_match):
+        if decade_match:
+            decade_start = (int(decade_match.group(1)) // 10) * 10
+            matching_years = {
+                year for year in asset_years if decade_start <= year <= decade_start + 9
+            }
+            if not matching_years:
+                return (
+                    f"historical_period_conflict:expected={decade_start}s;"
+                    f"asset_years={','.join(str(year) for year in sorted(asset_years))[:80]}"
+                )
+        else:
+            expected_year = int(year_match.group(1))
+            if expected_year not in asset_years:
+                return (
+                    f"historical_period_conflict:expected={expected_year};"
+                    f"asset_years={','.join(str(year) for year in sorted(asset_years))[:80]}"
+                )
+    return None
 
 
 def _verify_scene_pixels(
@@ -2116,6 +2219,7 @@ def acquire_scene(
     avoid = [str(x).strip() for x in (scene.get("avoid") or []) if str(x).strip()]
     visual_mode = str(scene.get("visual_mode") or scene.get("modo_visual") or "").strip()
     segment = str(scene.get("segment") or "").strip()
+    topic_context = _topic_context_for_scene(short_id)
     contract_fingerprint = _scene_contract_fingerprint(scene)
     if not query:
         raise RuntimeError(f"MEDIA_INPUT_INVALID:scene_{number:02d}:query_empty")
@@ -2325,7 +2429,6 @@ def acquire_scene(
         # composition. Try up to two distinct targeted variants even when the
         # first pool has complete MUST metadata; skip any query already used by
         # the main or scene-director search to avoid wasting provider calls.
-        topic_context = _topic_context_for_scene(short_id)
         targeted_queries = _targeted_visual_search_queries(
             query,
             must,
@@ -2469,13 +2572,36 @@ def acquire_scene(
                     pass
                 continue
 
+            context_conflict = _candidate_context_conflict(
+                scene,
+                candidate,
+                topic_context,
+            )
+            if context_conflict:
+                visual_rejections.append(context_conflict)
+                failures.append(f"{candidate.get('fonte', '?')}:SCENE_CONTEXT_CONFLICT")
+                print(
+                    f"MEDIA_CONTEXT_VERIFY=BLOCK scene={number:02d} "
+                    f"reason={context_conflict}"
+                )
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                continue
+
             if candidate.get("_sap_visual_verification_required"):
                 try:
                     visual_result = _verify_scene_pixels(
                         path,
                         must,
                         avoid,
-                        _scene_verification_intent(segment, query),
+                        _scene_verification_intent(
+                            segment,
+                            query,
+                            scene,
+                            topic_context,
+                        ),
                         candidate,
                     )
                 except Exception as exc:
