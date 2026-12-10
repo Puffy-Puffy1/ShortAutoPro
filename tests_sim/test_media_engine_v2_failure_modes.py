@@ -1500,6 +1500,26 @@ class MediaEngineV2FailureTests(unittest.TestCase):
         )
 
 
+class TargetedMaryCelesteSearchTests(unittest.TestCase):
+    def test_named_mary_celeste_vessel_uses_identified_historical_artwork_queries(self):
+        queries = media_engine_v2._targeted_visual_search_queries(
+            "Mary Celeste engraving",
+            ["ship", "Mary Celeste"],
+            scene_context=(
+                "Scene: a crew abandoned a merchant brig sailing in the open ocean. "
+                "ASSUNTO: O mistério do Mary Celeste"
+            ),
+        )
+        self.assertEqual(
+            queries,
+            [
+                "Mary Celeste engraving",
+                "Mary Celeste as Amazon brigantine 1861 painting",
+                "Mary Celeste merchant brigantine historical illustration 1870 1890",
+            ],
+        )
+
+
 class TargetedDancingPlagueSearchTests(unittest.TestCase):
     def test_strasbourg_dancing_plague_scene_searches_known_retrospective_artwork(self):
         queries = media_engine_v2._targeted_visual_search_queries(
