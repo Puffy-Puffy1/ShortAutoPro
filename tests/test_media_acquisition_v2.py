@@ -59,7 +59,12 @@ class AcquisitionV2Tests(unittest.TestCase):
             scene["main_subject"],
             "Mary Celeste brigantine (historical engraving)",
         )
-        self.assertEqual(scene["era"], "1872")
+        self.assertEqual(
+            scene["era"],
+            "1870–1890 retrospective engraving related to the 1872 Mary Celeste case",
+        )
+        self.assertIn("1870–1890", scene["visual_evidence_note"])
+        self.assertIn("not a photograph", scene["visual_evidence_note"])
         self.assertIn("not a photograph", scene["visual_evidence_note"])
         self.assertIn(
             "public-domain historical engraving of the Mary Celeste",
