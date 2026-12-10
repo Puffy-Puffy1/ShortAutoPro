@@ -450,7 +450,7 @@ def _normalize_mary_celeste_abandoned_ship_visual_query(
     segment_describes_discovery = bool(
         re.search(r"\b(?:navio|ship|vessel|brig|brigantine|bergantim)\b", segment, re.IGNORECASE)
         and re.search(
-            r"\b(?:encontrad\w*|descobert\w*|found|discovered|abandonad\w*|abandoned|adrift)\b|\bà\s+deriva\b",
+            r"\b(?:encontrad\w*|descobert\w*|found|discovered|abandon\w*|deserted|left|adrift)\b|\bà\s+deriva\b",
             segment,
             re.IGNORECASE,
         )
@@ -493,8 +493,9 @@ def _normalize_mary_celeste_abandoned_ship_visual_query(
         seen_musts.add("mary celeste")
 
     evidence_note = (
-        "Historical engraving identifying the Mary Celeste brigantine; "
-        "illustrative depiction, not a photograph or eyewitness record of the 1872 discovery."
+        "Public-domain Mary Celeste engraving catalogued with a date range of 1870–1890; "
+        "retrospective illustration of the brigantine, not a photograph or eyewitness record "
+        "of the 1872 abandonment."
     )
     already_normalized = (
         query.casefold() == updated.casefold()
@@ -512,8 +513,12 @@ def _normalize_mary_celeste_abandoned_ship_visual_query(
     scene["main_subject"] = "Mary Celeste brigantine (historical engraving)"
     scene["environment"] = "open Atlantic Ocean"
     scene["location"] = "Atlantic Ocean, off the Azores"
-    scene["era"] = "1872"
+    scene["era"] = "1870–1890 retrospective engraving related to the 1872 Mary Celeste case"
     scene["visual_evidence_note"] = evidence_note
+    scene["alt_queries"] = [
+        "Mary Celeste engraving public domain 1870 1890",
+        "Mary Celeste as Amazon brigantine 1861 painting",
+    ]
     preferences = scene.get("preferred_visuals") or []
     if isinstance(preferences, str):
         preferences = [preferences]
