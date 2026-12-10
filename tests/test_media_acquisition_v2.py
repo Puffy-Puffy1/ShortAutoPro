@@ -224,16 +224,38 @@ class AcquisitionV2Tests(unittest.TestCase):
         self.assertEqual(scene["avoid"], ["city"])
 
     def test_dyatlov_map_requirement_is_proved_by_commons_asset_metadata(self):
+        scene = {
+            "query": "vintage map of northern Ural mountains Soviet Union",
+            "segment": "de nove pessoas ao norte dos montes Urais",
+            "visual_mode": "map_context",
+            "must_have": [],
+            "avoid": [],
+        }
+        media_engine_v2._normalize_dyatlov_ural_map_visual_query(
+            scene, "O Caso Dyatlov"
+        )
+        expected_musts = scene["must_have"]
+        self.assertEqual(expected_musts, ["map", "dyatlov"])
         result = verified_must(
             {
                 "title": "Dyatlov pass incident accurate fancy map 2.svg",
-                "description": "Map of Dyatlov pass incident 1959",
+                "description": "Map of Dyatlov pass incident 1959 in the Ural mountains",
                 "tags": ["Dyatlov Pass incident"],
             },
-            {"must_have": ["map"]},
+            {"must_have": expected_musts},
         )
-        self.assertEqual(result["hits"], 1)
+        self.assertEqual(result["hits"], 2)
         self.assertEqual(result["missing"], [])
+
+        unrelated_map = verified_must(
+            {
+                "title": "Antique Map of Classical City of Sparta.jpg",
+                "description": "Historical map of the ancient Greek city of Sparta",
+            },
+            {"must_have": expected_musts},
+        )
+        self.assertEqual(unrelated_map["hits"], 1)
+        self.assertEqual(unrelated_map["missing"], ["dyatlov"])
 
     def test_dyatlov_speculation_scene_targets_local_winter_river_context(self):
         scene = {
@@ -827,6 +849,74 @@ class AcquisitionV2Tests(unittest.TestCase):
                 with patch.object(render_engine_v2, "audio_duration", return_value=1.0):
                     with patch.object(render_engine_v2.sys, "argv", ["render_engine_v2.py", "--short-id", sid]):
                         self.assertNotEqual(render_engine_v2.main(), 0)
+
+    def test_scene_verification_intent_preserves_editorial_context(self):
+        intent = media_engine_v2._scene_verification_intent(
+            "O caso aconteceu nos montes Urais.",
+            "remote snowy mountain slope",
+            {
+                "main_subject": "Kholat Syakhl mountain slope",
+                "environment": "winter mountain terrain",
+                "location": "Kholat Syakhl",
+                "era": "1959",
+            },
+            "O Caso Dyatlov",
+        )
+        for expected in (
+            "Topic: O Caso Dyatlov",
+            "Narration: O caso aconteceu nos montes Urais.",
+            "Main subject: Kholat Syakhl mountain slope",
+            "Environment: winter mountain terrain",
+            "Location: Kholat Syakhl",
+            "Historical period: 1959",
+            "Visual direction: remote snowy mountain slope",
+        ):
+            self.assertIn(expected, intent)
+
+    def test_scene_context_gate_blocks_explicit_foreign_location(self):
+        scene = {"location": "Kholat Syakhl", "era": "1959"}
+        candidate = {
+            "title": "Juneau Icefield and Taku Glacier",
+            "description": "Aerial photograph of Alaska, United States.",
+        }
+        result = media_engine_v2._candidate_context_conflict(
+            scene, candidate, "O Caso Dyatlov"
+        )
+        self.assertIn("geographic_context_conflict", result)
+
+    def test_scene_context_gate_blocks_explicit_wrong_historical_period(self):
+        scene = {"location": "Soviet Union", "era": "1959"}
+        candidate = {
+            "title": "Georgian SSR decree",
+            "description": "Government decree dated 8 February 1970, Soviet archival document.",
+        }
+        result = media_engine_v2._candidate_context_conflict(
+            scene, candidate, "O Caso Dyatlov"
+        )
+        self.assertIn("historical_period_conflict", result)
+
+    def test_scene_context_gate_uses_topic_location_when_director_omits_it(self):
+        scene = {"location": "", "era": "1950s", "main_subject": "archival case files"}
+        candidate = {
+            "title": "National Archives and Records Administration photograph",
+            "description": "Two children in a United States archival photograph.",
+        }
+        result = media_engine_v2._candidate_context_conflict(
+            scene, candidate, "O Caso Dyatlov"
+        )
+        self.assertIn("geographic_context_conflict", result)
+
+    def test_scene_context_gate_does_not_reject_missing_geography_or_date_metadata(self):
+        scene = {"location": "Kholat Syakhl", "era": "1959"}
+        candidate = {
+            "title": "Snowy mountain landscape",
+            "description": "Snow-covered mountain slope.",
+        }
+        self.assertIsNone(
+            media_engine_v2._candidate_context_conflict(
+                scene, candidate, "O Caso Dyatlov"
+            )
+        )
 
 if __name__ == "__main__":
     unittest.main()
