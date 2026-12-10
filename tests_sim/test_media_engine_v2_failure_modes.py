@@ -72,6 +72,68 @@ class MediaEngineV2FailureTests(unittest.TestCase):
         self.assertNotIn("digital watch", scenes[0]["avoid"])
         self.assertEqual(scenes[1]["query"], "abandoned sailing ship at sea")
 
+    def test_strasbourg_dancing_plague_group_scene_uses_retrospective_lithograph(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            routes = base / "roteiros"
+            routes.mkdir()
+            (routes / "used_topic_X.txt").write_text(
+                "A dança de São Vito de 1518", encoding="utf-8"
+            )
+            scene_map = {
+                "scenes": [{
+                    "scene": 4,
+                    "segment": "quando entre 50 e 400 pessoas começaram a dançar ao longo de semanas.",
+                    "query": "crowd of people in medieval clothing dancing in narrow street",
+                    "must_have": ["crowd"],
+                    "avoid": ["stage", "music instruments", "cartoon", "digital art"],
+                }]
+            }
+            (routes / "scene_map_X.json").write_text(
+                json.dumps(scene_map), encoding="utf-8"
+            )
+            with patch.object(media_engine_v2, "BASE", base):
+                scenes = media_engine_v2.load_scene_map("X")
+
+        self.assertEqual(
+            scenes[0]["query"],
+            "Charles Spindler Danse Saint-Guy 1893 Strasbourg lithograph",
+        )
+        self.assertEqual(scenes[0]["must_have"], ["crowd"])
+        self.assertEqual(scenes[0]["visual_mode"], "human_context")
+        self.assertIn("1893", scenes[0]["era"])
+        self.assertIn("retrospective 1893 lithograph", scenes[0]["visual_evidence_note"].lower())
+        self.assertNotIn("stage", scenes[0]["avoid"])
+        self.assertNotIn("music instruments", scenes[0]["avoid"])
+        self.assertIn("cartoon", scenes[0]["avoid"])
+        self.assertEqual(scenes[0]["alt_queries"][0], "Danse de Saint-Guy Strasbourg Charles Spindler lithographie 1893")
+
+    def test_unrelated_multiweek_crowd_scene_does_not_use_dancing_plague_artwork(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            routes = base / "roteiros"
+            routes.mkdir()
+            (routes / "used_topic_X.txt").write_text(
+                "History of medieval markets", encoding="utf-8"
+            )
+            scene_map = {
+                "scenes": [{
+                    "scene": 4,
+                    "segment": "A large crowd gathered for weeks in the market square.",
+                    "query": "crowd in medieval market square",
+                    "must_have": ["crowd"],
+                    "avoid": ["modern"],
+                }]
+            }
+            (routes / "scene_map_X.json").write_text(
+                json.dumps(scene_map), encoding="utf-8"
+            )
+            with patch.object(media_engine_v2, "BASE", base):
+                scenes = media_engine_v2.load_scene_map("X")
+
+        self.assertEqual(scenes[0]["query"], "crowd in medieval market square")
+        self.assertNotIn("visual_evidence_note", scenes[0])
+
     def test_explicit_calendar_narration_keeps_calendar_must(self):
         with tempfile.TemporaryDirectory() as td:
             base = Path(td)
@@ -1399,6 +1461,34 @@ class MediaEngineV2FailureTests(unittest.TestCase):
         self.assertIn("small propeller aircraft flying over open ocean at night", lowered)
         self.assertIn("light single engine airplane over dark sea at night", lowered)
         self.assertIn("single engine plane in flight above ocean at night", lowered)
+
+class TargetedDancingPlagueSearchTests(unittest.TestCase):
+    def test_strasbourg_dancing_plague_scene_searches_known_retrospective_artwork(self):
+        queries = media_engine_v2._targeted_visual_search_queries(
+            "crowd of people dancing in medieval street over weeks",
+            ["crowd"],
+            scene_context=(
+                "Scene: quando entre 50 e 400 pessoas começaram a dançar ao longo de semanas. "
+                "\nASSUNTO: A dança de São Vito de 1518"
+            ),
+        )
+        self.assertEqual(
+            queries,
+            [
+                "Charles Spindler Danse Saint-Guy 1893 Strasbourg lithograph",
+                "Danse de Saint-Guy Strasbourg Charles Spindler lithographie 1893",
+                "Dancing Plague of 1518 Strasbourg historical lithograph Charles Spindler",
+            ],
+        )
+
+    def test_generic_dancing_crowd_does_not_trigger_dancing_plague_searches(self):
+        queries = media_engine_v2._targeted_visual_search_queries(
+            "crowd of people dancing in a medieval street over weeks",
+            ["crowd"],
+            scene_context="Scene: a festival crowd dancing for weeks",
+        )
+        self.assertFalse(any("Charles Spindler" in query for query in queries))
+
 
 class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
     def test_kholat_syakh_mountain_scene_uses_named_location_searches(self):
