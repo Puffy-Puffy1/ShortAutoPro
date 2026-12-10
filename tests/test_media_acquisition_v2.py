@@ -51,12 +51,16 @@ class AcquisitionV2Tests(unittest.TestCase):
         )
         self.assertIsNotNone(result)
         self.assertEqual(scene["query"], "Mary Celeste engraving")
-        self.assertEqual(scene["must_have"], ["ship"])
+        self.assertEqual(scene["must_have"], ["ship", "Mary Celeste"])
         self.assertEqual(scene["avoid"], ["wrong person", "unrelated event"])
         self.assertEqual(scene["visual_mode"], "transport")
         self.assertEqual(scene["shot_type"], "wide")
-        self.assertEqual(scene["main_subject"], "Mary Celeste brigantine")
+        self.assertEqual(
+            scene["main_subject"],
+            "Mary Celeste brigantine (historical engraving)",
+        )
         self.assertEqual(scene["era"], "1872")
+        self.assertIn("not a photograph", scene["visual_evidence_note"])
         self.assertIn(
             "public-domain historical engraving of the Mary Celeste",
             scene["preferred_visuals"],
@@ -86,9 +90,9 @@ class AcquisitionV2Tests(unittest.TestCase):
                 "description": "Engraving of the Mary Celeste.",
                 "tags": ["Mary Celeste (ship, 1861)"],
             },
-            {"must_have": ["ship"]},
+            {"must_have": ["ship", "Mary Celeste"]},
         )
-        self.assertEqual(result["hits"], 1)
+        self.assertEqual(result["hits"], 2)
         self.assertEqual(result["missing"], [])
 
     def test_dyatlov_february_1959_date_scene_targets_official_case_record(self):
@@ -979,6 +983,58 @@ class AcquisitionV2Tests(unittest.TestCase):
                 scene, candidate, "O Caso Dyatlov"
             )
         )
+
+    def test_live_mary_celeste_hero_scene_targets_named_historical_engraving(self):
+        scene = {
+            "query": "abandoned sailing ship drifting on ocean",
+            "segment": (
+                "Provisões intocadas, velas içadas e zero tripulantes: "
+                "o bizarro mistério do navio encontrado à deriva."
+            ),
+            "visual_mode": "location",
+            "must_have": ["ship"],
+            "avoid": ["modern boat"],
+        }
+        result = media_engine_v2._normalize_mary_celeste_abandoned_ship_visual_query(
+            scene, "O mistério do navio Mary Celeste"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Mary Celeste engraving")
+        self.assertEqual(scene["must_have"], ["ship", "Mary Celeste"])
+        self.assertEqual(scene["main_subject"], "Mary Celeste brigantine (historical engraving)")
+
+    def test_mary_celeste_topic_does_not_turn_atlantic_map_into_ship_image(self):
+        scene = {
+            "query": "vintage nautical map of the atlantic ocean high contrast map",
+            "segment": (
+                "Em quatro de dezembro de mil oitocentos e setenta e dois, "
+                "um navio foi encontrado no Oceano Atlântico."
+            ),
+            "visual_mode": "map_context",
+            "must_have": ["ocean"],
+        }
+        result = media_engine_v2._normalize_mary_celeste_abandoned_ship_visual_query(
+            scene, "O mistério do navio Mary Celeste"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(
+            scene["query"],
+            "vintage nautical map of the atlantic ocean high contrast map",
+        )
+        self.assertEqual(scene["must_have"], ["ocean"])
+
+    def test_mary_celeste_two_ship_scene_keeps_both_vessels_in_visual_query(self):
+        scene = {
+            "query": "two vintage sailing ships meeting at sea",
+            "segment": "O Mary Celeste foi encontrado pelo bergantim Dei Gratia.",
+            "visual_mode": "location",
+            "must_have": ["ship"],
+        }
+        result = media_engine_v2._normalize_mary_celeste_abandoned_ship_visual_query(
+            scene, "O mistério do navio Mary Celeste"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(scene["query"], "two vintage sailing ships meeting at sea")
 
 if __name__ == "__main__":
     unittest.main()
