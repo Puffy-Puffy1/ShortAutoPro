@@ -826,7 +826,7 @@ def _normalize_strasbourg_dancing_plague_group_scene(
     if not (is_dancing_plague and describes_multiweek_group):
         return None
 
-    updated = "Charles Spindler Danse Saint-Guy 1893 Strasbourg lithograph"
+    updated = "Danse Saint Guy 1518 Charles Spindler 1893 lithograph"
     evidence_note = (
         "Retrospective 1893 lithograph by Charles Spindler depicting the Strasbourg "
         "dancing plague of 1518; later artwork, not a contemporaneous image or eyewitness record."
@@ -877,7 +877,7 @@ def _normalize_strasbourg_dancing_plague_group_scene(
     scene["era"] = "1893 retrospective depiction of the 1518 Strasbourg outbreak"
     scene["visual_evidence_note"] = evidence_note
     alt_queries = [
-        "Danse de Saint-Guy Strasbourg Charles Spindler lithographie 1893",
+        "La Danse de Saint-Guy Strasbourg Charles Spindler 1893 lithographie",
         "Dancing Plague of 1518 Strasbourg historical lithograph Charles Spindler",
     ]
     existing_alts = scene.get("alt_queries") or []
@@ -2498,8 +2498,8 @@ def _targeted_visual_search_queries(
     )
     if is_strasbourg_dancing_plague and describes_multiweek_group:
         searches = [
-            "Charles Spindler Danse Saint-Guy 1893 Strasbourg lithograph",
-            "Danse de Saint-Guy Strasbourg Charles Spindler lithographie 1893",
+            "Danse Saint Guy 1518 Charles Spindler 1893 lithograph",
+            "La Danse de Saint-Guy Strasbourg Charles Spindler 1893 lithographie",
             "Dancing Plague of 1518 Strasbourg historical lithograph Charles Spindler",
         ][:max_searches]
 
