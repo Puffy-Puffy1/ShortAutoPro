@@ -918,5 +918,45 @@ class AcquisitionV2Tests(unittest.TestCase):
             )
         )
 
+
+    def test_historical_aviator_scene_intent_uses_observable_composition(self):
+        intent = media_engine_v2._visual_scene_intent(
+            "early female aviator standing outdoors",
+            ["person"],
+        )
+        self.assertEqual(intent, "person standing outdoors")
+
+    def test_aviator_scene_keeps_person_must_and_modern_airport_avoid(self):
+        from unittest.mock import patch
+        from pathlib import Path
+
+        expected = {"status": "PASS"}
+        with patch(
+            "media_visual_verifier.verify_image_requirements",
+            return_value=expected,
+        ) as verify:
+            result = media_engine_v2._verify_scene_pixels(
+                Path("unused-scene.jpg"),
+                ["person"],
+                ["modern airport"],
+                "early female aviator standing outdoors",
+                {"tipo": "imagem"},
+            )
+
+        self.assertEqual(result, expected)
+        verify.assert_called_once_with(
+            Path("unused-scene.jpg"),
+            ["person"],
+            ["modern airport"],
+            scene_intent="person standing outdoors",
+        )
+
+    def test_non_aviation_human_scene_intent_is_not_rewritten(self):
+        intent = media_engine_v2._visual_scene_intent(
+            "person standing beside a red bicycle outdoors",
+            ["person"],
+        )
+        self.assertEqual(intent, "person standing beside a red bicycle outdoors")
+
 if __name__ == "__main__":
     unittest.main()
