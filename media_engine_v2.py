@@ -2508,6 +2508,26 @@ def _targeted_visual_search_queries(
             "Dancing Plague of 1518 Strasbourg historical lithograph Charles Spindler",
         ][:max_searches]
 
+    # Prefer the catalogued public-domain Mary Celeste engraving for a
+    # named-vessel hook. The 1861 Amazon painting is a secondary vessel
+    # reference only; the visual evidence note keeps it distinct from the
+    # 1872 abandonment and forbids presenting either image as a photograph.
+    mary_celeste_context = " ".join(
+        (str(query or ""), str(scene_context or ""), *must_text)
+    )
+    is_named_mary_celeste_vessel = (
+        bool(re.search(r"\bmary\s+celeste\b", mary_celeste_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:ship|vessel|brig|brigantine|sailing|navio|barco|bergantim)\b", mary_celeste_context, re.IGNORECASE))
+        and not bool(re.search(r"\b(?:map|mapa|chart|nautical chart)\b", mary_celeste_context, re.IGNORECASE))
+        and not bool(re.search(r"\b(?:provisions?|supplies|barrels?|cargo|food|stores)\b", mary_celeste_context, re.IGNORECASE))
+    )
+    if is_named_mary_celeste_vessel:
+        searches = [
+            "Mary Celeste engraving",
+            "Mary Celeste as Amazon brigantine 1861 painting",
+            "Mary Celeste merchant brigantine historical illustration 1870 1890",
+        ][:max_searches]
+
     return searches
 
 
