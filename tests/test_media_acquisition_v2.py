@@ -204,7 +204,7 @@ class AcquisitionV2Tests(unittest.TestCase):
             scene["query"],
             "Dyatlov pass incident accurate fancy map 2",
         )
-        self.assertEqual(scene["must_have"], ["map"])
+        self.assertEqual(scene["must_have"], ["map", "dyatlov"])
         self.assertEqual(scene["avoid"], ["city", "modern cars"])
 
     def test_dyatlov_ural_map_normalization_does_not_apply_to_other_topics(self):
@@ -885,7 +885,12 @@ class AcquisitionV2Tests(unittest.TestCase):
         self.assertIn("geographic_context_conflict", result)
 
     def test_scene_context_gate_blocks_explicit_wrong_historical_period(self):
-        scene = {"location": "Soviet Union", "era": "1959"}
+        scene = {
+            "location": "Soviet Union",
+            "era": "1959",
+            "visual_mode": "document",
+            "main_subject": "archival document",
+        }
         candidate = {
             "title": "Soviet decree dated 8 February 1970",
             "description": "Government decree dated 8 February 1970, Soviet archival document.",
