@@ -37,6 +37,60 @@ def write_cached_asset_sidecar(sidecar, asset, scene, short_id, scene_number):
     sidecar.write_text(json.dumps(record), encoding="utf-8")
 
 class AcquisitionV2Tests(unittest.TestCase):
+    def test_mary_celeste_discovery_scene_targets_documented_commons_engraving(self):
+        scene = {
+            "query": "abandoned nineteenth century sailing brig ship drifting at sea",
+            "segment": "Um navio foi encontrado perfeitamente navegável no oceano mas sem",
+            "visual_mode": "transport",
+            "shot_type": "wide",
+            "must_have": [],
+            "avoid": ["wrong person", "unrelated event"],
+        }
+        result = media_engine_v2._normalize_mary_celeste_abandoned_ship_visual_query(
+            scene, "O mistério do navio Mary Celeste"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Mary Celeste engraving")
+        self.assertEqual(scene["must_have"], ["ship"])
+        self.assertEqual(scene["avoid"], ["wrong person", "unrelated event"])
+        self.assertEqual(scene["visual_mode"], "transport")
+        self.assertEqual(scene["shot_type"], "wide")
+        self.assertEqual(scene["main_subject"], "Mary Celeste brigantine")
+        self.assertEqual(scene["era"], "1872")
+        self.assertIn(
+            "public-domain historical engraving of the Mary Celeste",
+            scene["preferred_visuals"],
+        )
+
+    def test_mary_celeste_discovery_normalization_is_scoped_to_topic_and_scene(self):
+        scene = {
+            "query": "abandoned nineteenth century sailing brig ship drifting at sea",
+            "segment": "O capitão e sua família desapareceram sem deixar vestígios.",
+            "visual_mode": "transport",
+            "must_have": [],
+        }
+        result = media_engine_v2._normalize_mary_celeste_abandoned_ship_visual_query(
+            scene, "histórias de navios abandonados"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(
+            scene["query"],
+            "abandoned nineteenth century sailing brig ship drifting at sea",
+        )
+        self.assertEqual(scene["must_have"], [])
+
+    def test_mary_celeste_ship_requirement_is_proved_by_commons_asset_metadata(self):
+        result = verified_must(
+            {
+                "title": "Mary Celeste engraving.jpg",
+                "description": "Engraving of the Mary Celeste.",
+                "tags": ["Mary Celeste (ship, 1861)"],
+            },
+            {"must_have": ["ship"]},
+        )
+        self.assertEqual(result["hits"], 1)
+        self.assertEqual(result["missing"], [])
+
     def test_dyatlov_cut_tent_search_targets_documented_archival_photo(self):
         scene = {
             "query": "group of skiers inside old canvas tent",
