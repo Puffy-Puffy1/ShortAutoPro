@@ -386,6 +386,15 @@ class LocalLibraryProvider(Provider):
         except Exception:
             return []
 
+def _is_night_water_context(query: str) -> bool:
+    """Identify night-time water scenes needing broader catalog discovery."""
+    raw = str(query or "")
+    return bool(
+        re.search(r"\b(?:ocean|sea|water|strait|coast)\b", raw, re.IGNORECASE)
+        and re.search(r"\b(?:night|nighttime|dark|moonlit|eerie)\b", raw, re.IGNORECASE)
+    )
+
+
 def _query_variants(query: str, must: list[str] | None = None) -> list[str]:
     """Build a small, deterministic set of retrieval fallbacks.
 
@@ -435,10 +444,7 @@ def _query_variants(query: str, must: list[str] | None = None) -> list[str]:
     # the full editorial phrase. Add a few contextual alternatives while keeping
     # the same night/water setting and location wording where available. These
     # variants only affect discovery; the scene-intent pixel verifier stays strict.
-    night_water_context = bool(
-        re.search(r"\b(?:ocean|sea|water|strait|coast)\b", raw, re.IGNORECASE)
-        and re.search(r"\b(?:night|nighttime|dark|moonlit|eerie)\b", raw, re.IGNORECASE)
-    )
+    night_water_context = _is_night_water_context(raw)
     if night_water_context:
         water_variant = re.sub(
             r"\b(?:ocean|sea)\b", "open water", raw, count=1, flags=re.IGNORECASE
@@ -767,6 +773,10 @@ class MediaProviderRouterV2:
     def search(self, query, must, avoid, **_: Any):
         candidates = []
         variants = _query_variants(query, must)
+        # A catalog match for a night-water scene may be a map or a daylight
+        # image. Gather the small, bounded contextual cohort before stopping;
+        # pixel-level scene verification remains the only acceptance gate.
+        expand_night_water_context = _is_night_water_context(query)
         for provider in self.providers:
             provider_candidates = []
             # Query variants are bounded retrieval fallbacks. Do not stop at the
@@ -783,7 +793,7 @@ class MediaProviderRouterV2:
                     # Stop expanding once this provider has a safe result set
                     # with explicit metadata hits for every MUST term. This
                     # reduces repeated calls to rate-limited public providers.
-                    if any(
+                    if not expand_night_water_context and any(
                         query_relevance(query, item)["ok"]
                         and (not must or int(item.get("must_hits", 0) or 0) >= len(must))
                         and int(item.get("avoid_hits", 0) or 0) == 0
