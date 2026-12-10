@@ -887,7 +887,7 @@ class AcquisitionV2Tests(unittest.TestCase):
     def test_scene_context_gate_blocks_explicit_wrong_historical_period(self):
         scene = {"location": "Soviet Union", "era": "1959"}
         candidate = {
-            "title": "Georgian SSR decree",
+            "title": "Soviet decree dated 8 February 1970",
             "description": "Government decree dated 8 February 1970, Soviet archival document.",
         }
         result = media_engine_v2._candidate_context_conflict(
