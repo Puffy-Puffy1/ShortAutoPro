@@ -215,6 +215,26 @@ class RetentionPacingActionTests(unittest.TestCase):
             [],
         )
 
+    def test_pass_below_release_band_does_not_request_unperformed_repair(self):
+        import release_gate
+
+        # The retention engine passes at 78.0; the release score's 80-point
+        # band must not independently request a repair the engine did not run.
+        report = {"retention_score": 78.8, "threshold": 78.0, "status": "PASS"}
+        self.assertEqual(
+            release_gate.retention_repair_actions(report, 78.8),
+            [],
+        )
+
+    def test_review_below_retention_threshold_requests_pacing_repair(self):
+        import release_gate
+
+        report = {"retention_score": 77.9, "threshold": 78.0, "status": "REVIEW"}
+        self.assertEqual(
+            release_gate.retention_repair_actions(report, 77.9),
+            ["repair_pacing"],
+        )
+
 
     def test_pacing_repair_changes_timing_without_rewriting_content(self):
         import json
