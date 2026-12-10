@@ -94,6 +94,28 @@ def topic_text() -> str:
             pass
     return ""
 
+def named_phrases(value: Any) -> list[str]:
+    """Keep multi-word proper names intact in local fallback search queries."""
+    pattern = re.compile(
+        r"\\b[A-ZÀ-ÖØ-Þ][a-zà-ÿ'-]+(?:\\s+[A-ZÀ-ÖØ-Þ][a-zà-ÿ'-]+)+\\b"
+    )
+    phrases: list[str] = []
+    seen: set[str] = set()
+    for match in pattern.finditer(clean(value)):
+        parts = [
+            part for part in words(match.group(0))
+            if norm(part) not in STOP
+        ]
+        if len(parts) < 2:
+            continue
+        phrase = " ".join(parts)
+        key = norm(phrase)
+        if key and key not in seen:
+            seen.add(key)
+            phrases.append(phrase)
+    return phrases
+
+
 def salient(scene: dict[str, Any], topic: str) -> list[str]:
     sources = [
         clean(scene.get("main_subject")),
@@ -102,13 +124,33 @@ def salient(scene: dict[str, Any], topic: str) -> list[str]:
         clean(scene.get("segment")),
         topic,
     ]
+    proper_phrases: list[str] = []
+    seen_phrases: set[str] = set()
+    for source in sources:
+        for phrase in named_phrases(source):
+            key = norm(phrase)
+            if key and key not in seen_phrases:
+                seen_phrases.add(key)
+                proper_phrases.append(phrase)
+
+    phrase_components = {
+        norm(part)
+        for phrase in proper_phrases
+        for part in words(phrase)
+    }
     proper: list[str] = []
     normal: list[str] = []
     seen: set[str] = set()
     for source in sources:
         for raw in words(source):
             n = norm(raw)
-            if len(n) < 4 or n in STOP or n.isdigit() or n in seen:
+            if (
+                len(n) < 4
+                or n in STOP
+                or n.isdigit()
+                or n in seen
+                or n in phrase_components
+            ):
                 continue
             seen.add(n)
             out = TRANSLATE.get(n, raw)
@@ -116,7 +158,7 @@ def salient(scene: dict[str, Any], topic: str) -> list[str]:
                 proper.append(out)
             else:
                 normal.append(out)
-    merged = proper + normal
+    merged = proper_phrases + proper + normal
     return merged[:8]
 
 def is_generic(query: str) -> bool:
