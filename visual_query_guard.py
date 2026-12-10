@@ -97,7 +97,7 @@ def topic_text() -> str:
 def named_phrases(value: Any) -> list[str]:
     """Keep multi-word proper names intact in local fallback search queries."""
     pattern = re.compile(
-        r"\\b[A-ZÀ-ÖØ-Þ][a-zà-ÿ'-]+(?:\\s+[A-ZÀ-ÖØ-Þ][a-zà-ÿ'-]+)+\\b"
+        r"\b[A-ZÀ-ÖØ-Þ][a-zà-ÿ'-]+(?:\s+[A-ZÀ-ÖØ-Þ][a-zà-ÿ'-]+)+\b"
     )
     phrases: list[str] = []
     seen: set[str] = set()
