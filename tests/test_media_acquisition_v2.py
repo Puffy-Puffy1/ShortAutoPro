@@ -134,7 +134,7 @@ class AcquisitionV2Tests(unittest.TestCase):
         self.assertEqual(scene["shot_type"], "wide")
         self.assertIn("Auspiya River", scene["location"])
         self.assertIn(
-            "not archival evidence of the 1959 event",
+            "2015 contextual location photograph, not archival evidence of the 1959 event",
             scene["preferred_visuals"],
         )
 
