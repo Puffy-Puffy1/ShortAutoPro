@@ -1462,6 +1462,44 @@ class MediaEngineV2FailureTests(unittest.TestCase):
         self.assertIn("light single engine airplane over dark sea at night", lowered)
         self.assertIn("single engine plane in flight above ocean at night", lowered)
 
+    def test_mary_celeste_rhetorical_hook_uses_named_historical_engraving(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            routes = base / "roteiros"
+            routes.mkdir()
+            (routes / "used_topic_X.txt").write_text(
+                "O mistério do Mary Celeste", encoding="utf-8"
+            )
+            scene_map = {
+                "scenes": [{
+                    "scene": 1,
+                    "segment": (
+                        "Por que toda a tripulação abandonou subitamente um navio "
+                        "em perfeitas condições no meio do oceano?"
+                    ),
+                    "query": "abandoned merchant brig sailing ship on open ocean",
+                    "must_have": [],
+                    "avoid": ["wrong person", "unrelated event"],
+                }]
+            }
+            (routes / "scene_map_X.json").write_text(
+                json.dumps(scene_map), encoding="utf-8"
+            )
+            with patch.object(media_engine_v2, "BASE", base):
+                scenes = media_engine_v2.load_scene_map("X")
+
+        self.assertEqual(scenes[0]["query"], "Mary Celeste engraving")
+        self.assertEqual(scenes[0]["must_have"], ["ship", "Mary Celeste"])
+        self.assertEqual(scenes[0]["main_subject"], "Mary Celeste brigantine (historical engraving)")
+        self.assertIn("1870", scenes[0]["visual_evidence_note"])
+        self.assertIn("not a photograph", scenes[0]["visual_evidence_note"])
+        self.assertIn("Mary Celeste as Amazon brigantine 1861 painting", scenes[0]["alt_queries"])
+        self.assertEqual(
+            scenes[0]["era"],
+            "1870–1890 retrospective engraving related to the 1872 Mary Celeste case",
+        )
+
+
 class TargetedDancingPlagueSearchTests(unittest.TestCase):
     def test_strasbourg_dancing_plague_scene_searches_known_retrospective_artwork(self):
         queries = media_engine_v2._targeted_visual_search_queries(
