@@ -104,6 +104,21 @@ class MediaProviderV2Tests(unittest.TestCase):
             variants,
         )
 
+    def test_night_ocean_search_expands_context_without_relaxing_acceptance(self):
+        query = "dark eerie ocean horizon at night Bass Strait Australia"
+        variants = _query_variants(query, [])
+        self.assertLessEqual(len(variants), 8)
+        self.assertIn(query, variants)
+        self.assertTrue(
+            any(
+                ("ocean" in item.casefold() or "sea" in item.casefold() or "water" in item.casefold())
+                and ("night" in item.casefold() or "moonlit" in item.casefold())
+                for item in variants
+            ),
+            variants,
+        )
+        self.assertTrue(any("Bass Strait" in item for item in variants), variants)
+
     def test_car_must_uses_bounded_vehicle_retrieval_aliases(self):
         variants = _query_variants(
             "archival photograph of a car on a city street",
