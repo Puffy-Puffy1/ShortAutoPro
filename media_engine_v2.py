@@ -23,7 +23,7 @@ from typing import Any
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", Path.home() / "ShortAutoPro")).resolve()
 MEDIA_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov", ".webm", ".mkv"}
-ENGINE_VERSION = "2.0.17"
+ENGINE_VERSION = "2.0.18"
 MIN_VISUAL_PIXELS = 320 * 180
 MAX_VISUAL_FALLBACK_CANDIDATES = 8
 MAX_LOW_RELEVANCE_VISUAL_CANDIDATES = 4
@@ -149,6 +149,7 @@ def _scene_contract_fingerprint(scene: dict[str, Any]) -> str:
         "environment": re.sub(r"\s+", " ", str(scene.get("environment") or "")).strip().casefold(),
         "location": re.sub(r"\s+", " ", str(scene.get("location") or "")).strip().casefold(),
         "era": re.sub(r"\s+", " ", str(scene.get("era") or "")).strip().casefold(),
+        "visual_evidence_note": re.sub(r"\s+", " ", str(scene.get("visual_evidence_note") or "")).strip().casefold(),
         "must_have": _contract_values(scene.get("must_have") or []),
         "preferred_visuals": _contract_values(scene.get("preferred_visuals") or []),
         "avoid": _contract_values(scene.get("avoid") or []),
@@ -356,12 +357,38 @@ def _normalize_mary_celeste_abandoned_ship_visual_query(
     is_mary_celeste_case = bool(
         re.search(r"\bmary\s+celeste\b", topic_context, re.IGNORECASE)
     )
-    describes_seaworthy_ship_discovery = bool(
-        re.search(r"\b(?:navio|ship|vessel|brig|brigantine)\b", segment, re.IGNORECASE)
-        and re.search(r"\b(?:encontrad\w*|found)\b", segment, re.IGNORECASE)
-        and re.search(r"\b(?:navegável|seaworthy|oceano|ocean|sea)\b", segment, re.IGNORECASE)
+    map_request = (
+        str(scene.get("visual_mode") or scene.get("modo_visual") or "").strip().casefold()
+        in {"map", "map_context", "chart"}
+        or bool(re.search(r"\b(?:map|mapa|chart|nautical chart)\b", query, re.IGNORECASE))
     )
-    if not (is_mary_celeste_case and describes_seaworthy_ship_discovery):
+    single_vessel_query = bool(
+        re.search(r"\b(?:ship|vessel|brig|brigantine|sailing|navio|barco|bergantim)\b", query, re.IGNORECASE)
+    ) and not bool(
+        re.search(r"\b(?:two|2|pair|both|duas|dois|ambos|ambas)\b", query, re.IGNORECASE)
+    )
+    segment_names_vessel = bool(
+        re.search(r"\bmary\s+celeste\b", segment, re.IGNORECASE)
+    )
+    segment_describes_discovery = bool(
+        re.search(r"\b(?:navio|ship|vessel|brig|brigantine|bergantim)\b", segment, re.IGNORECASE)
+        and re.search(
+            r"\b(?:encontrad\w*|descobert\w*|found|discovered|abandonad\w*|abandoned|adrift)\b|\bà\s+deriva\b",
+            segment,
+            re.IGNORECASE,
+        )
+        and re.search(
+            r"\b(?:navegável|seaworthy|oceano|ocean|atlantic|atlântico|sea|mar|adrift|deriva)\b",
+            " ".join((query, segment)),
+            re.IGNORECASE,
+        )
+    )
+    if not (
+        is_mary_celeste_case
+        and not map_request
+        and single_vessel_query
+        and (segment_names_vessel or segment_describes_discovery)
+    ):
         return None
 
     updated = "Mary Celeste engraving"
@@ -383,11 +410,20 @@ def _normalize_mary_celeste_abandoned_ship_visual_query(
             seen_musts.add(key)
     if "ship" not in seen_musts:
         normalized_musts.append("ship")
+        seen_musts.add("ship")
+    if "mary celeste" not in seen_musts:
+        normalized_musts.append("Mary Celeste")
+        seen_musts.add("mary celeste")
 
+    evidence_note = (
+        "Historical engraving identifying the Mary Celeste brigantine; "
+        "illustrative depiction, not a photograph or eyewitness record of the 1872 discovery."
+    )
     already_normalized = (
         query.casefold() == updated.casefold()
         and scene.get("must_have") == normalized_musts
-        and scene.get("main_subject") == "Mary Celeste brigantine"
+        and scene.get("main_subject") == "Mary Celeste brigantine (historical engraving)"
+        and scene.get("visual_evidence_note") == evidence_note
     )
     if already_normalized:
         return None
@@ -396,10 +432,11 @@ def _normalize_mary_celeste_abandoned_ship_visual_query(
     scene["must_have"] = normalized_musts
     scene["visual_mode"] = "transport"
     scene["shot_type"] = "wide"
-    scene["main_subject"] = "Mary Celeste brigantine"
+    scene["main_subject"] = "Mary Celeste brigantine (historical engraving)"
     scene["environment"] = "open Atlantic Ocean"
     scene["location"] = "Atlantic Ocean, off the Azores"
     scene["era"] = "1872"
+    scene["visual_evidence_note"] = evidence_note
     preferences = scene.get("preferred_visuals") or []
     if isinstance(preferences, str):
         preferences = [preferences]
@@ -1091,6 +1128,7 @@ def _scene_verification_intent(
         ("Environment", scene.get("environment")),
         ("Location", scene.get("location")),
         ("Historical period", scene.get("era")),
+        ("Visual evidence note", scene.get("visual_evidence_note")),
         ("Visual direction", direction),
     )
     parts = [
