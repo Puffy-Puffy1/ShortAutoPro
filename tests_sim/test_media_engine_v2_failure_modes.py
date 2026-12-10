@@ -33,6 +33,45 @@ class MediaEngineV2FailureTests(unittest.TestCase):
             scenes[0]["preferred_visuals"],
         )
 
+    def test_date_only_intro_uses_adjacent_scene_context_instead_of_calendar(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            routes = base / "roteiros"
+            routes.mkdir()
+            scene_map = {
+                "scenes": [
+                    {
+                        "scene": 1,
+                        "segment": "Em 1872,",
+                        "query": "vintage 19th century calendar date display",
+                        "must_have": ["calendar"],
+                        "avoid": ["modern clock", "digital watch"],
+                    },
+                    {
+                        "scene": 2,
+                        "segment": "este navio foi achado navegando perfeitamente, mas totalmente vazio.",
+                        "query": "abandoned sailing ship at sea",
+                        "must_have": ["ship"],
+                        "avoid": ["crowded deck", "modern boat"],
+                    },
+                ]
+            }
+            (routes / "scene_map_X.json").write_text(
+                json.dumps(scene_map), encoding="utf-8"
+            )
+            with patch.object(media_engine_v2, "BASE", base):
+                scenes = media_engine_v2.load_scene_map("X")
+
+        self.assertEqual(
+            scenes[0]["query"],
+            "abandoned sailing ship at sea historical context 1872",
+        )
+        self.assertEqual(scenes[0]["must_have"], ["ship"])
+        self.assertEqual(scenes[0]["era"], "1872")
+        self.assertNotIn("modern clock", scenes[0]["avoid"])
+        self.assertNotIn("digital watch", scenes[0]["avoid"])
+        self.assertEqual(scenes[1]["query"], "abandoned sailing ship at sea")
+
     def test_explicit_calendar_narration_keeps_calendar_must(self):
         with tempfile.TemporaryDirectory() as td:
             base = Path(td)
