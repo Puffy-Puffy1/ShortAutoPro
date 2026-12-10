@@ -1143,12 +1143,20 @@ def _candidate_context_conflict(
                 return f"geographic_context_conflict:expected_ural_or_soviet_context;asset_region={region}"
 
     era = str(scene.get("era") or "").strip()
+    scene_kind = " ".join(
+        str(scene.get(key) or "")
+        for key in ("visual_mode", "modo_visual", "main_subject", "query")
+    ).casefold()
+    era_sensitive = (
+        re.search(r"\b(?:document|object|archive|record|photograph|photo|polaroid|equipment|gear|artifact|case\s+file)\b", scene_kind)
+        is not None
+    )
     decade_match = re.search(r"\b((?:18|19|20)\d{2})s\b", era, re.IGNORECASE)
     year_match = re.search(r"\b((?:18|19|20)\d{2})\b", era)
     asset_years = {
         int(value) for value in re.findall(r"\b(?:18|19|20)\d{2}\b", evidence)
     }
-    if asset_years and (decade_match or year_match):
+    if era_sensitive and asset_years and (decade_match or year_match):
         if decade_match:
             decade_start = (int(decade_match.group(1)) // 10) * 10
             matching_years = {
