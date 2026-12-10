@@ -8,6 +8,24 @@ import visual_query_guard
 
 
 class VisualQueryGuardTests(unittest.TestCase):
+    def test_named_geographic_phrases_remain_intact_in_local_fallback_queries(self):
+        scene = {
+            "segment": "na montanha Kholat Syakhl cujo nome mansi significa Montanha dos Mortos",
+            "main_subject": "",
+            "location": "",
+            "environment": "",
+        }
+        topic = "O Caso do Passo Dyatlov"
+
+        terms = visual_query_guard.salient(scene, topic)
+        query = visual_query_guard.build_query(scene, topic)
+
+        self.assertIn("Kholat Syakhl", terms)
+        self.assertIn("Passo Dyatlov", terms)
+        self.assertIn("Kholat Syakhl", query)
+        self.assertIn("Passo Dyatlov", query)
+
+
     def test_generic_repeated_queries_are_repaired_without_touching_narration(self):
         segments = [
             "A igreja antiga apareceu nos registros da investigacao",
