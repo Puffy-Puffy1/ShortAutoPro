@@ -426,6 +426,79 @@ def _normalize_dyatlov_ural_map_visual_query(
     }
 
 
+def _normalize_dyatlov_speculation_visual_query(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use a verified winter river photograph from the Dyatlov Pass area for abstract speculation scenes."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    visual_mode = str(scene.get("visual_mode") or "").strip().casefold()
+
+    is_dyatlov_case = bool(
+        re.search(r"\\b(?:dyatlov|passo\\s+dyatlov)\\b", topic_context, re.IGNORECASE)
+    )
+    discusses_speculation = bool(
+        re.search(r"\\b(?:especula\\w*|speculat\\w*|misterios?|mysteries|hypotheses?)\\b", segment, re.IGNORECASE)
+    )
+    has_abstract_ural_night_query = visual_mode == "abstract_context" and bool(
+        re.search(r"\\b(?:ural|snow|winter|night|shadow|shadows|sombras)\\b", query, re.IGNORECASE)
+    )
+    if not (is_dyatlov_case and discusses_speculation and has_abstract_ural_night_query):
+        return None
+
+    updated = "Ауспия 2015"
+    raw_musts = scene.get("must_have") or []
+    if isinstance(raw_musts, str):
+        raw_musts = [raw_musts]
+    if not isinstance(raw_musts, (list, tuple, set)):
+        raw_musts = []
+
+    normalized_musts = []
+    seen_musts = set()
+    for item in raw_musts:
+        value = str(item or "").strip()
+        if not value:
+            continue
+        key = value.casefold()
+        if key not in seen_musts:
+            normalized_musts.append(value)
+            seen_musts.add(key)
+    if "river" not in seen_musts:
+        normalized_musts.append("river")
+
+    already_normalized = (
+        query.casefold() == updated.casefold()
+        and scene.get("must_have") == normalized_musts
+        and visual_mode == "location"
+        and scene.get("shot_type") == "wide"
+    )
+    if already_normalized:
+        return None
+
+    scene["query"] = updated
+    scene["must_have"] = normalized_musts
+    scene["visual_mode"] = "location"
+    scene["shot_type"] = "wide"
+    scene["main_subject"] = "Auspiya River winter landscape"
+    scene["environment"] = "snow-covered river and forest"
+    scene["location"] = "Auspiya River, Dyatlov Pass area, Northern Urals"
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = "2015 contextual location photograph, not archival evidence of the 1959 event"
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_SPECULATION_SCENE_USES_VERIFIED_AUSPIYA_RIVER_LOCATION_CONTEXT",
+    }
+
+
 def _normalize_cecil_hotel_exterior_visual_query(
     scene: dict[str, Any],
     topic_context: str,
@@ -526,6 +599,20 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
                 "SCENE_DYATLOV_MAP_CONTEXT_NORMALIZED="
                 + json.dumps(
                     {"scene": scene_id, **dyatlov_map_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dyatlov_speculation_visual_normalization = _normalize_dyatlov_speculation_visual_query(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_speculation_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_SPECULATION_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_speculation_visual_normalization},
                     ensure_ascii=False,
                     separators=(",", ":"),
                 )
