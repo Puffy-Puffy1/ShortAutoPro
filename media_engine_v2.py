@@ -2348,9 +2348,9 @@ def _targeted_visual_search_queries(
         (str(query or ""), str(scene_context or ""), *must_text)
     )
     dyatlov_kholat_mountain_scene = (
-        bool(re.search(r"\\b(?:dyatlov|passo\\s+dyatlov)\\b", landmark_context, re.IGNORECASE))
-        and bool(re.search(r"\\bkholat\\s+syakhl\\b", landmark_context, re.IGNORECASE))
-        and bool(re.search(r"\\b(?:mountain|mountains|montanha|montanhas|montes?)\\b", landmark_context, re.IGNORECASE))
+        bool(re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", landmark_context, re.IGNORECASE))
+        and bool(re.search(r"\bkholat\s+syakhl\b", landmark_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:mountain|mountains|montanha|montanhas|montes?)\b", landmark_context, re.IGNORECASE))
     )
     if dyatlov_kholat_mountain_scene:
         searches = [
