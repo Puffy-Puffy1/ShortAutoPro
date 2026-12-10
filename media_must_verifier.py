@@ -118,6 +118,15 @@ STRICT_VISUAL_ALIASES = {
         "folder", "file folder", "manila folder", "case file folder",
         "archive folder", "document folder", "filing folder", "paper folder",
     ),
+    # Require explicit official-case wording in the asset's own metadata.
+    # A query or a generic sheet of paper is never sufficient.
+    "criminal case record": (
+        "criminal case",
+        "criminal case file",
+        "decision on the initiation of a criminal case",
+        "decision to initiate a criminal case",
+        "decision on the opening of a criminal case",
+    ),
     # A tent is the core visible object; archival catalogs rarely record its fabric.
     # This is a narrow visual equivalence, not acceptance of the search query.
     "canvas tent": ("canvas tent", "canvas tents", "camping tent", "camping tents", "tent", "tents"),
