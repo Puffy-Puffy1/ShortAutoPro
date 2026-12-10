@@ -91,6 +91,73 @@ class AcquisitionV2Tests(unittest.TestCase):
         self.assertEqual(result["hits"], 1)
         self.assertEqual(result["missing"], [])
 
+    def test_dyatlov_february_1959_date_scene_targets_official_case_record(self):
+        scene = {
+            "query": "vintage 1959 calendar page showing February",
+            "segment": "na noite de 2 de fevereiro de 1959.",
+            "visual_mode": "document",
+            "shot_type": "closeup",
+            "main_subject": "vintage calendar",
+            "must_have": ["calendar"],
+            "avoid": ["modern", "digital"],
+        }
+        result = media_engine_v2._normalize_dyatlov_february_date_visual_query(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Dyatlov.Volume 1.Page 1")
+        self.assertEqual(scene["must_have"], ["criminal case record"])
+        self.assertEqual(scene["avoid"], ["modern", "digital"])
+        self.assertEqual(scene["visual_mode"], "document")
+        self.assertEqual(scene["main_subject"], "official 1959 Dyatlov criminal case record")
+        self.assertEqual(scene["era"], "1959")
+        self.assertIn(
+            "not a calendar or the incident date itself",
+            scene["preferred_visuals"][0],
+        )
+
+    def test_dyatlov_february_date_normalization_is_scoped_to_topic_and_date(self):
+        scene = {
+            "query": "vintage 1959 calendar page showing February",
+            "segment": "na noite de 2 de fevereiro de 1959.",
+            "visual_mode": "document",
+            "must_have": ["calendar"],
+        }
+        result = media_engine_v2._normalize_dyatlov_february_date_visual_query(
+            scene, "história de outro incidente histórico"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(scene["query"], "vintage 1959 calendar page showing February")
+        self.assertEqual(scene["must_have"], ["calendar"])
+
+        other_date = {
+            "query": "vintage 1959 calendar page showing February",
+            "segment": "No início de 1959, os investigadores abriram o arquivo.",
+            "visual_mode": "document",
+            "must_have": ["calendar"],
+        }
+        self.assertIsNone(
+            media_engine_v2._normalize_dyatlov_february_date_visual_query(
+                other_date, "Incidente do Passo Dyatlov"
+            )
+        )
+        self.assertEqual(other_date["must_have"], ["calendar"])
+
+    def test_dyatlov_case_record_must_is_proved_by_commons_asset_metadata(self):
+        result = verified_must(
+            {
+                "title": "Dyatlov.Volume 1.Page 1.jpg",
+                "description": (
+                    "Decision on the initiation of a criminal case on the occasion "
+                    "of the Dyatlov Pass incident"
+                ),
+                "tags": ["Dyatlov Pass incident"],
+            },
+            {"must_have": ["criminal case record"]},
+        )
+        self.assertEqual(result["hits"], 1)
+        self.assertEqual(result["missing"], [])
+
     def test_dyatlov_cut_tent_search_targets_documented_archival_photo(self):
         scene = {
             "query": "group of skiers inside old canvas tent",
