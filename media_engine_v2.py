@@ -412,6 +412,57 @@ def _normalize_mary_celeste_abandoned_ship_visual_query(
     }
 
 
+def _normalize_dyatlov_february_date_visual_query(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use the incident's official 1959 case-opening record, not an unrelated calendar."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    is_dyatlov_case = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", topic_context, re.IGNORECASE)
+    )
+    narrates_february_second_1959 = bool(
+        re.search(
+            r"\b(?:2\s+de\s+fevereiro\s+de\s+1959|february\s+2(?:nd)?[,]?\s+1959|2\s+february\s+1959)\b",
+            segment,
+            re.IGNORECASE,
+        )
+    )
+    asks_for_calendar = bool(
+        re.search(r"\b(?:calendar|calend[aá]rio)\b", query, re.IGNORECASE)
+    )
+    if not (is_dyatlov_case and narrates_february_second_1959 and asks_for_calendar):
+        return None
+
+    updated = "Dyatlov.Volume 1.Page 1"
+    scene["query"] = updated
+    scene["must_have"] = ["criminal case record"]
+    scene["visual_mode"] = "document"
+    scene["shot_type"] = "closeup"
+    scene["main_subject"] = "official 1959 Dyatlov criminal case record"
+    scene["environment"] = "archival paper document"
+    scene["location"] = "Ivdel Prosecutor's Office, Sverdlovsk Oblast, USSR"
+    scene["era"] = "1959"
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = (
+        "official case-opening decision dated 26 February 1959; "
+        "investigation context, not a calendar or the incident date itself"
+    )
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_DATE_SCENE_USES_OFFICIAL_1959_CASE_RECORD_NOT_INACCURATE_CALENDAR",
+    }
+
+
 def _normalize_dyatlov_tent_visual_query(
     scene: dict[str, Any],
     topic_context: str,
@@ -646,6 +697,20 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
             raise RuntimeError(f"MEDIA_INPUT_INVALID:scene_{index:02d}:duplicate_scene_id")
         scene_query = str(scene.get("query") or scene.get("busca") or scene.get("segment") or "").strip()
         scene_segment = str(scene.get("segment") or "").strip()
+        dyatlov_date_visual_normalization = _normalize_dyatlov_february_date_visual_query(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_date_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_DATE_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_date_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
         mary_celeste_visual_normalization = _normalize_mary_celeste_abandoned_ship_visual_query(
             scene,
             _topic_context_for_scene(sid),
