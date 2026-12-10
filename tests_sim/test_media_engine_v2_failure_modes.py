@@ -1475,7 +1475,7 @@ class TargetedDancingPlagueSearchTests(unittest.TestCase):
         self.assertEqual(
             queries,
             [
-                "Danse Saint Guy 1518 Charles Spindler lithograph",
+                "Danse Saint Guy 1518 Charles Spindler 1893 lithograph",
                 "La Danse de Saint-Guy Strasbourg Charles Spindler 1893 lithographie",
                 "Dancing Plague of 1518 Strasbourg historical lithograph Charles Spindler",
             ],
