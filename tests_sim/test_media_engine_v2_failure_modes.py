@@ -1750,6 +1750,22 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
         )
 
 
+    def test_dyatlov_ural_winter_location_without_named_landmark_uses_event_specific_searches(self):
+        queries = media_engine_v2._targeted_visual_search_queries(
+            "snowy Ural mountains northern slope wilderness winter",
+            [],
+            scene_context="ASSUNTO: O Caso do Passo Dyatlov",
+        )
+        self.assertEqual(
+            queries,
+            [
+                "Kholat Syakhl eastern slope snowy winter landscape photograph",
+                "Subpolar Ural Mountains winter snow covered mountain wilderness photograph",
+                "Northern Ural Mountains snowy mountain slope winter landscape",
+            ],
+        )
+
+
 class TargetedShipSuppliesSearchTests(unittest.TestCase):
     def test_historical_ship_provisions_get_specific_bounded_queries(self):
         queries = media_engine_v2._targeted_visual_search_queries(
