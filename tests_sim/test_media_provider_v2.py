@@ -242,11 +242,18 @@ class MediaProviderV2Tests(unittest.TestCase):
         self.assertTrue(result["ok"], result)
         self.assertGreaterEqual(result["matched_count"], 2)
 
-    def test_wikimedia_rejects_unknown_and_restricted_licenses(self):
+    def test_wikimedia_rejects_unknown_restricted_and_disputed_licenses(self):
         import media_provider_router_v2 as router
-        for name in ("", "CC BY-NC 4.0", "CC BY-ND 4.0", "Copyrighted, all rights reserved"):
+        for name in (
+            "",
+            "CC BY-NC 4.0",
+            "CC BY-ND 4.0",
+            "PD-RU-exempt",
+            "PD RU exempt",
+            "Copyrighted, all rights reserved",
+        ):
             self.assertFalse(router._wikimedia_license_is_reusable(name), name)
-        for name in ("Public domain", "PD-RU-exempt", "CC BY 4.0", "CC BY-SA 2.0", "CC0"):
+        for name in ("Public domain", "CC BY 4.0", "CC BY-SA 2.0", "CC0"):
             self.assertTrue(router._wikimedia_license_is_reusable(name), name)
 
     def test_wikimedia_object_name_supports_contextual_relevance_with_generic_filename(self):
