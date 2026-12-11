@@ -139,7 +139,7 @@ jobs:
           GEMINI_MODEL: "gemini-3.5-flash-lite"
           GEMINI_MODEL_CHAIN: "gemini-3.5-flash-lite,gemini-3.1-flash-lite"
           SAP_BRAIN_ENFORCE: "1"
-          TOPIC: ${{ inputs.topic || 'mistérios históricos e casos inexplicáveis' }}
+          TOPIC: ${{ inputs.topic || 'Incidente do Passo Dyatlov' }}
           SHORT_ID: ${{ inputs.short_id }}
           WHISPER_CLI: ${{ runner.temp }}/whisper.cpp/build/bin/whisper-cli
           WHISPER_MODEL: ${{ runner.temp }}/whisper.cpp/models/ggml-base.bin
