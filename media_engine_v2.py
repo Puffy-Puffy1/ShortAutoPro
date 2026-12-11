@@ -2767,6 +2767,27 @@ def _targeted_visual_search_queries(
             "Kholat Syakhl mountain ridge snowy wilderness aerial view",
         ][:max_searches]
 
+    # Dyatlov winter-location scenes often arrive without the mountain's proper name
+    # because the narration is partitioned across short adjacent segments. Recover the
+    # established event location for retrieval, but keep the scene's generic landscape
+    # intent and all pixel-level acceptance checks unchanged.
+    dyatlov_ural_winter_context = " ".join(
+        (str(query or ""), str(scene_context or ""), *must_text)
+    )
+    dyatlov_ural_winter_landscape = (
+        bool(re.search(r"\\b(?:dyatlov|passo\\s+dyatlov)\\b", dyatlov_ural_winter_context, re.IGNORECASE))
+        and bool(re.search(r"\\b(?:ural|urals|montes?\\s+urais)\\b", dyatlov_ural_winter_context, re.IGNORECASE))
+        and bool(re.search(r"\\b(?:mountain|mountains|montanha|montanhas|slope|encosta|wilderness)\\b", dyatlov_ural_winter_context, re.IGNORECASE))
+        and bool(re.search(r"\\b(?:snow|snowy|snowfall|winter|ice|icy|nevasca|neve)\\b", dyatlov_ural_winter_context, re.IGNORECASE))
+        and not bool(re.search(r"\\bkholat\\s+syakhl\\b", dyatlov_ural_winter_context, re.IGNORECASE))
+    )
+    if dyatlov_ural_winter_landscape:
+        searches = [
+            "Kholat Syakhl eastern slope snowy winter landscape photograph",
+            "Subpolar Ural Mountains winter snow covered mountain wilderness photograph",
+            "Northern Ural Mountains snowy mountain slope winter landscape",
+        ][:max_searches]
+
     # A multi-week group-dancing scene in the 1518 Strasbourg plague has a
     # known public-domain retrospective lithograph. Query the artwork by its
     # catalogue title instead of broad "crowd dancing" phrases that return
