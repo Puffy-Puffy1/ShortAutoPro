@@ -1759,10 +1759,55 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
         self.assertEqual(
             queries,
             [
-                "Kholat Syakhl eastern slope snowy winter landscape photograph",
-                "Subpolar Ural Mountains winter snow covered mountain wilderness photograph",
-                "Northern Ural Mountains snowy mountain slope winter landscape",
+                "Mountain lakes and clouds over snowy peaks in Urals.jpg",
+                "snowy mountain peaks Saranpaul Khanty Mansi Russia",
+                "Prepolar Urals snowy mountain peaks landscape",
             ],
+        )
+
+
+    def test_dyatlov_ural_winter_scene_uses_attributed_commons_geographic_context(self):
+        scene = {
+            "query": "remote Ural mountains snowy slope severe winter blizzard",
+            "segment": "O Incidente do Passo Dyatlov aconteceu ao norte dos montes Urais.",
+            "visual_mode": "environment",
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertEqual(
+            scene["query"],
+            "Mountain lakes and clouds over snowy peaks in Urals.jpg",
+        )
+        self.assertEqual(scene["location"], "Prepolar Urals near Saranpaul, Khanty-Mansi Autonomous Okrug, Russia")
+        self.assertEqual(scene["era"], "6 April 2007; modern geographic context, not a 1959 archival photograph")
+        self.assertIn("licensed CC BY 2.0", scene["visual_evidence_note"])
+        self.assertIn("not as a photograph of Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_URAL_CONTEXT_USES_ATTRIBUTED_PREPOLAR_URALS_LANDSCAPE",
+        )
+
+    def test_dyatlov_ural_winter_normalization_does_not_replace_named_site_or_unrelated_topic(self):
+        named_site = {
+            "query": "Kholat Syakhl mountain snowy slope winter",
+            "segment": "Kholat Syakhl in the northern Urals",
+            "visual_mode": "location",
+        }
+        self.assertIsNone(
+            media_engine_v2._normalize_dyatlov_ural_winter_scene(
+                named_site, "Incidente do Passo Dyatlov"
+            )
+        )
+        unrelated = {
+            "query": "remote Ural mountains snowy slope winter",
+            "segment": "A remote mountain landscape",
+            "visual_mode": "environment",
+        }
+        self.assertIsNone(
+            media_engine_v2._normalize_dyatlov_ural_winter_scene(
+                unrelated, "outro caso histórico"
+            )
         )
 
     def test_dyatlov_tent_normalization_targets_the_exact_recovery_photo(self):
