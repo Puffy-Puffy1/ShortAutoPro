@@ -768,14 +768,44 @@ def _normalize_dyatlov_tent_visual_query(
     if not (is_dyatlov and describes_cut_tent):
         return None
 
-    updated = "Dyatlov Pass incident tent found 1959 cut open from inside photograph"
-    if query.casefold() == updated.casefold():
+    # Commons indexes this documented search photograph by its exact file title.
+    # It shows the tent as found by rescuers on 26 February 1959; it is not a
+    # photograph of the cutting itself. The Commons page currently carries a
+    # deletion nomination disputing its PD-RU-exempt status, so downstream
+    # licensing checks must still decide whether it can be reused.
+    updated = "Dyatlov Pass incident 02.jpg"
+    evidence_note = (
+        "Wikimedia Commons file Dyatlov Pass incident 02.jpg. The file description "
+        "identifies it as the tent as rescuers found it on 26 February 1959, with "
+        "cuts described as made from inside. This is a photograph of the recovered "
+        "tent, not a photograph of the act of cutting. Its Commons page currently "
+        "has an open deletion nomination disputing the stated PD-RU-exempt basis; "
+        "do not treat reuse rights as cleared without a separate license review."
+    )
+    already_normalized = (
+        query.casefold() == updated.casefold()
+        and scene.get("visual_evidence_note") == evidence_note
+        and scene.get("alt_queries") == [
+            "File:Dyatlov Pass incident 02.jpg",
+            "Dyatlov Pass incident 02",
+        ]
+    )
+    if already_normalized:
         return None
     scene["query"] = updated
+    scene["alt_queries"] = [
+        "File:Dyatlov Pass incident 02.jpg",
+        "Dyatlov Pass incident 02",
+    ]
+    scene["main_subject"] = "recovered Dyatlov group tent photographed by rescuers"
+    scene["environment"] = "snow-covered eastern slope of Kholat Syakhl"
+    scene["location"] = "Dyatlov Pass, Northern Urals, Soviet Union"
+    scene["era"] = "26 February 1959"
+    scene["visual_evidence_note"] = evidence_note
     return {
         "from": query,
         "to": updated,
-        "reason": "HISTORICAL_TENT_SCENE_SEARCHES_DOCUMENTED_ARCHIVAL_EVIDENCE",
+        "reason": "DYATLOV_TENT_USES_EXACT_RECOVERY_PHOTOGRAPH_FILE_TITLE",
     }
 
 
