@@ -970,6 +970,83 @@ def _normalize_cecil_hotel_exterior_visual_query(
     }
 
 
+
+def _normalize_elisa_lam_coroner_report_visual_query(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use the identified County Coroner report for Elisa Lam document scenes."""
+    if not re.search(r"\belisa\s+lam\b", str(topic_context or ""), re.IGNORECASE):
+        return None
+
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    visual_mode = str(scene.get("visual_mode") or "").strip().casefold()
+    raw_musts = scene.get("must_have") or []
+    if isinstance(raw_musts, str):
+        raw_musts = [raw_musts]
+    musts = {
+        str(item or "").strip().casefold()
+        for item in raw_musts
+        if str(item or "").strip()
+    }
+    document_scene = (
+        visual_mode == "document"
+        or bool(re.search(r"\b(?:official\s+government\s+document|coroner|autopsy\s+report)\b", query, re.IGNORECASE))
+    )
+    ruling_context = bool(
+        re.search(r"\b(?:classif\w*|accident\w*|morte|death)\b", segment, re.IGNORECASE)
+    )
+    explicit_report_context = bool(
+        re.search(r"\b(?:autopsy|coroner|report)\b", " ".join((query, segment)), re.IGNORECASE)
+    )
+    if not document_scene or not (ruling_context or explicit_report_context):
+        return None
+    if not ({"paper", "document", "report"} & musts) and "government document" not in query.casefold():
+        return None
+
+    updated = "Autopsy Report of Elisa Lam"
+    if query.casefold() == updated.casefold() and scene.get("must_have") == ["document"]:
+        return None
+
+    scene["query"] = updated
+    scene["must_have"] = ["document"]
+    scene["visual_mode"] = "document"
+    scene["shot_type"] = "closeup"
+    scene["main_subject"] = (
+        "opening page of the official Los Angeles County Coroner autopsy report for Elisa Lam"
+    )
+    scene["environment"] = "archival official county coroner paperwork"
+    scene["location"] = "Los Angeles County, California"
+    scene["era"] = "2013"
+    scene["visual_evidence_note"] = (
+        "The Wikimedia Commons catalogue identifies this 27-page file as the County of "
+        "Los Angeles Coroner's Office autopsy report for Elisa Lam, dated 21 February 2013. "
+        "The raster thumbnail represents the opening page and identifies the case document; "
+        "it must not be treated as visual proof of a later finding or ruling elsewhere in the "
+        "report. The Commons page displays a Public Domain claim and also a 'License review "
+        "needed' flag, so licensing remains subject to human review."
+    )
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = "Use the rasterized opening page of the identified 2013 County Coroner report; retain its Commons licence-review flag"
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    scene["alt_queries"] = [
+        "Autopsy Report of Elisa Lam",
+        "Elisa Lam County of Los Angeles Coroner autopsy report 2013",
+        "County of Los Angeles Coroner Elisa Lam report 21 February 2013",
+    ]
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "ELISA_LAM_CASE_USES_IDENTIFIED_COUNTY_CORONER_REPORT",
+    }
+
 def _normalize_strasbourg_dancing_plague_group_scene(
     scene: dict[str, Any],
     topic_context: str,
@@ -1191,9 +1268,10 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
                     separators=(",", ":"),
                 )
             )
+        topic_context = _topic_context_for_scene(sid)
         cecil_visual_normalization = _normalize_cecil_hotel_exterior_visual_query(
             scene,
-            _topic_context_for_scene(sid),
+            topic_context,
         )
         if cecil_visual_normalization:
             scene_query = str(scene.get("query") or "").strip()
@@ -1201,6 +1279,20 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
                 "SCENE_CECIL_CONTEXT_NORMALIZED="
                 + json.dumps(
                     {"scene": scene_id, **cecil_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        elisa_report_visual_normalization = _normalize_elisa_lam_coroner_report_visual_query(
+            scene,
+            topic_context,
+        )
+        if elisa_report_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_ELISA_REPORT_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **elisa_report_visual_normalization},
                     ensure_ascii=False,
                     separators=(",", ":"),
                 )
@@ -2727,6 +2819,28 @@ def _targeted_visual_search_queries(
             "Mary Celeste as Amazon brigantine 1861 painting",
             "Mary Celeste merchant brigantine historical illustration 1870 1890",
         ][:max_searches]
+
+    # A named source document must take priority over generic government paperwork.
+    # This is discovery only; the pixel-level acceptance gate remains unchanged.
+    elisa_report_context = " ".join(
+        (str(query or ""), str(scene_context or ""), *must_text)
+    )
+    elisa_report_scene = (
+        bool(re.search(r"\belisa\s+lam\b", elisa_report_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:document|paper|report)\b", elisa_report_context, re.IGNORECASE))
+        and bool(re.search(
+            r"\b(?:autopsy|coroner|classif\w*|accident\w*|government\s+document)\b",
+            elisa_report_context,
+            re.IGNORECASE,
+        ))
+    )
+    if elisa_report_scene:
+        searches = [
+            "Autopsy Report of Elisa Lam",
+            "Elisa Lam County of Los Angeles Coroner autopsy report 2013",
+            "County of Los Angeles Coroner Elisa Lam report 21 February 2013",
+        ][:max_searches]
+
 
     return searches
 

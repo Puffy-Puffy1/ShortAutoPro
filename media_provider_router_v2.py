@@ -259,10 +259,34 @@ class CoverrProvider(Provider):
         except Exception as exc: note_exception(self.name,exc)
         return out
 
+WIKIMEDIA_MIN_RASTER_PREVIEW_PIXELS = 320 * 180
+_WIKIMEDIA_RASTER_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def _wikimedia_pdf_preview_is_usable(info: dict[str, Any]) -> bool:
+    """Return true only when Commons supplies a sufficiently large raster preview."""
+    thumbnail = str(info.get("thumburl") or "").strip()
+    if not thumbnail:
+        return False
+    thumb_mime = str(info.get("thumbmime") or "").split(";", 1)[0].strip().casefold()
+    thumb_extension = Path(thumbnail.split("?", 1)[0]).suffix.casefold()
+    raster_preview = thumb_mime.startswith("image/") or thumb_extension in _WIKIMEDIA_RASTER_EXTENSIONS
+    try:
+        pixels = int(info.get("thumbwidth") or 0) * int(info.get("thumbheight") or 0)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return raster_preview and pixels >= WIKIMEDIA_MIN_RASTER_PREVIEW_PIXELS
+
+
 def _wikimedia_image_url(info: dict[str, Any]) -> str:
-    """Prefer a sufficiently large thumbnail, falling back to the original when needed."""
+    """Select an image URL; PDF originals are never sent to the image pipeline."""
     thumbnail = str(info.get("thumburl") or "").strip()
     original = str(info.get("url") or "").strip()
+    source_mime = str(info.get("mime") or "").split(";", 1)[0].strip().casefold()
+
+    if source_mime == "application/pdf":
+        return thumbnail if _wikimedia_pdf_preview_is_usable(info) else ""
+
     thumb_width = int(info.get("thumbwidth") or 0)
     thumb_height = int(info.get("thumbheight") or 0)
     original_width = int(info.get("width") or 0)
@@ -364,8 +388,9 @@ class WikimediaProvider(Provider):
             for item in pages.values():
                 info=(item.get("imageinfo") or [{}])[0]
                 url=_wikimedia_image_url(info)
-                mime=str(info.get("mime") or "")
-                if not url or not mime.startswith("image/"): continue
+                mime=str(info.get("mime") or "").split(";", 1)[0].strip().casefold()
+                pdf_preview = mime == "application/pdf" and _wikimedia_pdf_preview_is_usable(info)
+                if not url or not (mime.startswith("image/") or pdf_preview): continue
                 title=str(item.get("title") or "")
                 ext=info.get("extmetadata") or {}
                 def metadata_value(key):
@@ -408,6 +433,9 @@ class WikimediaProvider(Provider):
                     credit_page=credit_page,
                     license=license_name,
                     license_url=license_url,
+                    source_file_mime=mime,
+                    preview_mime=str(info.get("thumbmime") or "") if pdf_preview else "",
+                    is_document_preview=pdf_preview,
                 ))
             _WIKIMEDIA_CACHE[cache_key] = [dict(item) for item in out]
             note_provider_event(self.name,"SUCCESS",item_count=len(out))

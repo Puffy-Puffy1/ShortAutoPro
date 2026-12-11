@@ -1624,6 +1624,64 @@ class MediaEngineV2FailureTests(unittest.TestCase):
         )
 
 
+
+class ElisaLamCoronerReportNormalizationTests(unittest.TestCase):
+    def test_elisa_lam_ruling_document_uses_named_county_coroner_report(self):
+        scene = {
+            "segment": "e classificou a morte como acidental.",
+            "query": "official government document paper form",
+            "must_have": ["paper"],
+            "avoid": ["handcuffs", "police tape"],
+            "visual_mode": "document",
+        }
+        result = media_engine_v2._normalize_elisa_lam_coroner_report_visual_query(
+            scene, "The disappearance and death of Elisa Lam at Hotel Cecil"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Autopsy Report of Elisa Lam")
+        self.assertEqual(scene["must_have"], ["document"])
+        self.assertEqual(scene["era"], "2013")
+        self.assertEqual(scene["location"], "Los Angeles County, California")
+        self.assertIn("opening page", scene["main_subject"])
+        self.assertIn("not be treated as visual proof", scene["visual_evidence_note"])
+        self.assertIn("License review needed", scene["visual_evidence_note"])
+        self.assertEqual(scene["avoid"], ["handcuffs", "police tape"])
+        self.assertEqual(result["reason"], "ELISA_LAM_CASE_USES_IDENTIFIED_COUNTY_CORONER_REPORT")
+
+    def test_elisa_lam_report_normalization_does_not_touch_generic_document_scenes(self):
+        scene = {
+            "segment": "The committee classified the result as accidental.",
+            "query": "official government document paper form",
+            "must_have": ["paper"],
+            "avoid": [],
+            "visual_mode": "document",
+        }
+        result = media_engine_v2._normalize_elisa_lam_coroner_report_visual_query(
+            scene, "History of public administration"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(scene["query"], "official government document paper form")
+        self.assertEqual(scene["must_have"], ["paper"])
+
+    def test_elisa_lam_report_targeted_search_prefers_the_identified_primary_source(self):
+        queries = media_engine_v2._targeted_visual_search_queries(
+            "Autopsy Report of Elisa Lam",
+            ["document"],
+            scene_context=(
+                "Narration: e classificou a morte como acidental. "
+                "Topic: The disappearance and death of Elisa Lam at Hotel Cecil"
+            ),
+        )
+        self.assertEqual(
+            queries,
+            [
+                "Autopsy Report of Elisa Lam",
+                "Elisa Lam County of Los Angeles Coroner autopsy report 2013",
+                "County of Los Angeles Coroner Elisa Lam report 21 February 2013",
+            ],
+        )
+
+
 class TargetedMaryCelesteSearchTests(unittest.TestCase):
     def test_named_mary_celeste_vessel_uses_identified_historical_artwork_queries(self):
         queries = media_engine_v2._targeted_visual_search_queries(

@@ -425,5 +425,94 @@ class MediaProviderV2Tests(unittest.TestCase):
         self.assertIn("pilot microphone", variants)
         self.assertIn("aircraft microphone", variants)
 
+
+    def test_wikimedia_pdf_uses_only_a_sufficient_raster_thumbnail(self):
+        info = {
+            "mime": "application/pdf",
+            "thumbmime": "image/jpeg",
+            "thumburl": "https://upload.wikimedia.org/example/report.pdf/page1-960px-report.jpg",
+            "url": "https://upload.wikimedia.org/example/report.pdf",
+            "thumbwidth": 960,
+            "thumbheight": 1242,
+            "width": 1275,
+            "height": 1650,
+        }
+        self.assertEqual(_wikimedia_image_url(info), info["thumburl"])
+
+        missing_preview = dict(info, thumburl="", thumbmime="", thumbwidth=0, thumbheight=0)
+        self.assertEqual(_wikimedia_image_url(missing_preview), "")
+
+        undersized_preview = dict(info, thumbwidth=120, thumbheight=160)
+        self.assertEqual(_wikimedia_image_url(undersized_preview), "")
+
+    def test_wikimedia_search_keeps_pdf_only_when_raster_preview_exists(self):
+        from unittest.mock import patch
+        import media_provider_router_v2 as router
+
+        query = "Autopsy Report of Elisa Lam"
+
+        class Response:
+            ok = True
+            status_code = 200
+            headers = {}
+
+            def json(self):
+                common = {
+                    "mime": "application/pdf",
+                    "thumbmime": "image/jpeg",
+                    "thumburl": "https://upload.wikimedia.org/example/report.pdf/page1-960px-report.jpg",
+                    "url": "https://upload.wikimedia.org/example/report.pdf",
+                    "thumbwidth": 960,
+                    "thumbheight": 1242,
+                    "width": 1275,
+                    "height": 1650,
+                    "descriptionurl": "https://commons.wikimedia.org/wiki/File:Autopsy_Report_of_Elisa_Lam.pdf",
+                    "extmetadata": {
+                        "ObjectName": {"value": "Autopsy Report of Elisa Lam"},
+                        "ImageDescription": {"value": "County of Los Angeles Coroner autopsy report, dated 21 February 2013."},
+                        "Artist": {"value": "County of Los Angeles Coroner's Office"},
+                        "LicenseShortName": {"value": "Public Domain"},
+                        "LicenseUrl": {"value": ""},
+                    },
+                }
+                no_preview = dict(
+                    common,
+                    thumburl="",
+                    thumbmime="",
+                    thumbwidth=0,
+                    thumbheight=0,
+                )
+                return {
+                    "query": {
+                        "pages": {
+                            "123": {
+                                "pageid": 123,
+                                "title": "File:Autopsy Report of Elisa Lam.pdf",
+                                "imageinfo": [common],
+                                "categories": [{"title": "Category:Elisa Lam"}],
+                            },
+                            "456": {
+                                "pageid": 456,
+                                "title": "File:Unrelated Report.pdf",
+                                "imageinfo": [no_preview],
+                                "categories": [],
+                            },
+                        }
+                    }
+                }
+
+        with patch.object(router, "provider_gate", return_value=(True, "", 0)), \
+             patch.object(router.requests, "get", return_value=Response()), \
+             patch.object(router, "note_response", return_value="SUCCESS"), \
+             patch.object(router, "note_provider_event"), \
+             patch.object(router, "_WIKIMEDIA_CACHE", {}):
+            candidates = router.WikimediaProvider().search(query, ["document"], [])
+
+        self.assertEqual(len(candidates), 1)
+        self.assertEqual(candidates[0]["url"], "https://upload.wikimedia.org/example/report.pdf/page1-960px-report.jpg")
+        self.assertEqual(candidates[0]["source_file_mime"], "application/pdf")
+        self.assertEqual(candidates[0]["preview_mime"], "image/jpeg")
+        self.assertTrue(candidates[0]["is_document_preview"])
+
 if __name__ == "__main__":
     unittest.main()
