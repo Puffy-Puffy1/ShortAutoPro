@@ -586,6 +586,84 @@ def _normalize_dyatlov_february_date_visual_query(
     }
 
 
+def _normalize_dyatlov_closing_resolution_scene(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use the original page of the 1959 Dyatlov case-closing resolution."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    is_dyatlov_topic = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", topic_context, re.IGNORECASE)
+    )
+    describes_official_finding = bool(
+        re.search(r"\b(?:autoridades?|determinaram|força desconhecida|unknown force|overwhelming force|case conclusion)\b", segment, re.IGNORECASE)
+    )
+    requests_document = bool(
+        re.search(r"\b(?:document|documento|arquivo|investiga[cç][aã]o|case file|records?)\b", query, re.IGNORECASE)
+    )
+    if not (is_dyatlov_topic and describes_official_finding):
+        return None
+    if scene.get("visual_mode") not in (None, "", "document", "evidence"):
+        return None
+    if scene.get("must_have") and not any(
+        re.search(r"\b(?:document|record|arquivo|documento)\b", str(item), re.IGNORECASE)
+        for item in (
+            scene.get("must_have") if isinstance(scene.get("must_have"), (list, tuple, set))
+            else [scene.get("must_have")]
+        )
+    ):
+        return None
+
+    # Wikimedia Commons file Dyatlov.Volume 1.Page 387.jpg is the fourth page
+    # of the official decision closing the 1959 criminal investigation.
+    updated = "Dyatlov.Volume 1.Page 387"
+    evidence_note = (
+        "Scan of page 4 of the official Dyatlov Pass criminal-case closing resolution, "
+        "dated 28 May 1959 and authored by prosecutor-criminologist Lev Nikitich Ivanov. "
+        "The page records the authorities' conclusion and termination of proceedings; "
+        "it documents what the investigators wrote, not independent proof of the physical "
+        "cause of death. Wikimedia Commons marks the official document public domain."
+    )
+    if (
+        query == updated
+        and scene.get("main_subject") == "page 4 of the official 1959 Dyatlov Pass case-closing resolution"
+        and scene.get("visual_evidence_note") == evidence_note
+    ):
+        return None
+
+    scene["query"] = updated
+    scene["must_have"] = ["document"]
+    scene["visual_mode"] = "document"
+    scene["shot_type"] = "closeup"
+    scene["main_subject"] = "page 4 of the official 1959 Dyatlov Pass case-closing resolution"
+    scene["environment"] = "archival paper criminal-case record"
+    scene["era"] = "28 May 1959"
+    scene["visual_evidence_note"] = evidence_note
+    scene["alt_queries"] = [
+        "Dyatlov.Volume 1.Page 387",
+        "Dyatlov Pass 1959 resolution to close criminal case page 387",
+        "Lev Nikitich Ivanov 28 May 1959 Dyatlov investigation closing resolution",
+    ]
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = (
+        "original scan of page 4 of the official 28 May 1959 case-closing resolution; "
+        "not a generic Soviet document or a later reconstruction"
+    )
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_OFFICIAL_FINDING_USES_ORIGINAL_PUBLIC_DOMAIN_CASE_CLOSURE_PAGE",
+    }
+
+
 def _normalize_dyatlov_opening_ski_scene(
     scene: dict[str, Any],
     topic_context: str,
@@ -1021,6 +1099,20 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
                     separators=(",", ":"),
                 )
             )
+        dyatlov_closing_visual_normalization = _normalize_dyatlov_closing_resolution_scene(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_closing_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_CLOSING_RESOLUTION_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_closing_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
         dyatlov_opening_visual_normalization = _normalize_dyatlov_opening_ski_scene(
             scene,
             _topic_context_for_scene(sid),
@@ -1328,6 +1420,10 @@ def _candidate_record(candidate: dict[str, Any], path: Path, probe: dict[str, An
         "path": str(path),
         "checksum_sha256": sha256(path),
         "license": str(candidate.get("license") or ""),
+        "artist": str(candidate.get("artist") or candidate.get("credit_author") or ""),
+        "author": str(candidate.get("credit_author") or candidate.get("artist") or ""),
+        "credit_page": str(candidate.get("credit_page") or ""),
+        "license_url": str(candidate.get("license_url") or ""),
         "provenance": candidate.get("provenance", {}),
         "probe": probe,
         "validated": True,

@@ -242,6 +242,13 @@ class MediaProviderV2Tests(unittest.TestCase):
         self.assertTrue(result["ok"], result)
         self.assertGreaterEqual(result["matched_count"], 2)
 
+    def test_wikimedia_rejects_unknown_and_restricted_licenses(self):
+        import media_provider_router_v2 as router
+        for name in ("", "CC BY-NC 4.0", "CC BY-ND 4.0", "Copyrighted, all rights reserved"):
+            self.assertFalse(router._wikimedia_license_is_reusable(name), name)
+        for name in ("Public domain", "PD-RU-exempt", "CC BY 4.0", "CC BY-SA 2.0", "CC0"):
+            self.assertTrue(router._wikimedia_license_is_reusable(name), name)
+
     def test_wikimedia_object_name_supports_contextual_relevance_with_generic_filename(self):
         from unittest.mock import patch
         import media_provider_router_v2 as router
@@ -268,9 +275,13 @@ class MediaProviderV2Tests(unittest.TestCase):
                                     "thumbheight": 1080,
                                     "width": 3000,
                                     "height": 2000,
+                                    "descriptionurl": "https://commons.wikimedia.org/wiki/File:scan_001.jpg",
                                     "extmetadata": {
                                         "ObjectName": {"value": "Ancient manuscript on desk"},
                                         "ImageDescription": {"value": ""},
+                                        "Artist": {"value": "Example Creator"},
+                                        "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                                        "LicenseUrl": {"value": "https://creativecommons.org/licenses/by-sa/4.0/"},
                                     },
                                 }],
                                 "categories": [
@@ -294,6 +305,9 @@ class MediaProviderV2Tests(unittest.TestCase):
 
         self.assertEqual(len(candidates), 1)
         self.assertEqual(candidates[0]["object_name"], "Ancient manuscript on desk")
+        self.assertEqual(candidates[0]["license"], "CC BY-SA 4.0")
+        self.assertEqual(candidates[0]["credit_author"], "Example Creator")
+        self.assertEqual(candidates[0]["credit_page"], "https://commons.wikimedia.org/wiki/File:scan_001.jpg")
         relevance = router.query_relevance(query, candidates[0])
         self.assertTrue(relevance["ok"], relevance)
         self.assertIn("ancient", relevance["matched_terms"])

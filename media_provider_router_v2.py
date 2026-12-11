@@ -276,6 +276,33 @@ def _wikimedia_image_url(info: dict[str, Any]) -> str:
     return thumbnail or original
 
 
+def _wikimedia_license_is_reusable(value: str) -> bool:
+    """Accept only explicitly reusable Commons licence labels."""
+    name = re.sub(r"\s+", " ", str(value or "")).strip().casefold()
+    if not name:
+        return False
+    restricted = (
+        "non-commercial",
+        "noncommercial",
+        "non commercial",
+        "no derivatives",
+        "no-derivatives",
+    )
+    if any(marker in name for marker in restricted):
+        return False
+    if re.search(r"\bcc[\s-]*by[\s-]*nd\b", name):
+        return False
+    allowed = (
+        "cc by",
+        "cc-by",
+        "cc0",
+        "public domain",
+        "public-domain",
+        "gfdl",
+    )
+    return name.startswith("pd") or any(marker in name for marker in allowed)
+
+
 class WikimediaProvider(Provider):
     name="wikimedia"
     def search(self, query, must, avoid):
@@ -353,6 +380,15 @@ class WikimediaProvider(Provider):
                     for category in (item.get("categories") or [])
                     if isinstance(category,dict) and category.get("title")
                 ]
+                license_name = metadata_value("LicenseShortName")
+                if not _wikimedia_license_is_reusable(license_name):
+                    continue
+                artist = metadata_value("Artist")
+                credit_page = str(
+                    info.get("descriptionurl")
+                    or "https://commons.wikimedia.org/wiki/" + title.replace(" ", "_")
+                ).strip()
+                license_url = metadata_value("LicenseUrl")
                 description_parts=[
                     title,
                     metadata_value("ObjectName"),
@@ -366,7 +402,12 @@ class WikimediaProvider(Provider):
                     object_name=metadata_value("ObjectName"),
                     image_description=metadata_value("ImageDescription"),
                     tags=categories,
-                    license="Wikimedia Commons",
+                    artist=artist,
+                    credit_author=artist,
+                    credit_license=license_name,
+                    credit_page=credit_page,
+                    license=license_name,
+                    license_url=license_url,
                 ))
             _WIKIMEDIA_CACHE[cache_key] = [dict(item) for item in out]
             note_provider_event(self.name,"SUCCESS",item_count=len(out))

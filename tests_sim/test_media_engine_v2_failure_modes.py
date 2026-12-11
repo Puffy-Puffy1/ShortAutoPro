@@ -158,6 +158,63 @@ class MediaEngineV2FailureTests(unittest.TestCase):
         self.assertEqual(scenes[0]["query"], "vintage calendar page october 1978 date")
         self.assertEqual(scenes[0]["must_have"], ["date calendar"])
 
+    def test_dyatlov_official_finding_uses_original_public_domain_closing_resolution(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            routes = base / "roteiros"
+            routes.mkdir()
+            (routes / "used_topic_X.txt").write_text(
+                "Incidente do Passo Dyatlov", encoding="utf-8"
+            )
+            scene_map = {
+                "scenes": [{
+                    "scene": 5,
+                    "segment": "Autoridades da época determinaram que uma força desconhecida provocara as mortes.",
+                    "query": "old soviet era investigation file with stamps and text",
+                    "must_have": ["document"],
+                    "avoid": ["smartphone", "laptop"],
+                    "visual_mode": "document",
+                }]
+            }
+            (routes / "scene_map_X.json").write_text(
+                json.dumps(scene_map), encoding="utf-8"
+            )
+            with patch.object(media_engine_v2, "BASE", base):
+                scenes = media_engine_v2.load_scene_map("X")
+
+        scene = scenes[0]
+        self.assertEqual(scene["query"], "Dyatlov.Volume 1.Page 387")
+        self.assertEqual(scene["must_have"], ["document"])
+        self.assertEqual(scene["visual_mode"], "document")
+        self.assertEqual(scene["era"], "28 May 1959")
+        self.assertEqual(scene["main_subject"], "page 4 of the official 1959 Dyatlov Pass case-closing resolution")
+        self.assertIn("not independent proof", scene["visual_evidence_note"])
+        self.assertIn("Dyatlov Pass 1959 resolution to close criminal case page 387", scene["alt_queries"])
+
+    def test_dyatlov_closing_resolution_normalization_is_scoped(self):
+        scene = {
+            "segment": "Autoridades determinaram que uma força desconhecida causou as mortes.",
+            "query": "old soviet case file",
+            "must_have": ["document"],
+            "visual_mode": "document",
+        }
+        self.assertIsNone(
+            media_engine_v2._normalize_dyatlov_closing_resolution_scene(
+                scene, "história de outro caso"
+            )
+        )
+        unrelated = {
+            "segment": "Autoridades divulgaram uma nota sobre o clima.",
+            "query": "old soviet case file",
+            "must_have": ["document"],
+            "visual_mode": "document",
+        }
+        self.assertIsNone(
+            media_engine_v2._normalize_dyatlov_closing_resolution_scene(
+                unrelated, "Incidente do Passo Dyatlov"
+            )
+        )
+
     def test_dyatlov_opening_hook_uses_attributed_january_1958_archival_photo(self):
         with tempfile.TemporaryDirectory() as td:
             base = Path(td)
