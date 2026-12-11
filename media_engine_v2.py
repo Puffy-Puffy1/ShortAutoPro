@@ -586,6 +586,83 @@ def _normalize_dyatlov_february_date_visual_query(
     }
 
 
+def _normalize_dyatlov_opening_ski_scene(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use a dated, attributed archival Ural expedition image for the opening hook."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    context = " ".join((query, segment))
+
+    is_dyatlov_topic = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", topic_context, re.IGNORECASE)
+    )
+    asks_opening_question = bool(
+        re.search(r"\b(?:why|por\s+que|porquê)\b", segment, re.IGNORECASE)
+    )
+    identifies_nine_skiers = (
+        bool(re.search(r"\b(?:nine|nove|9)\b", context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:skiers?|esquiadores?|hikers?|montanhistas?)\b", context, re.IGNORECASE))
+    )
+    if not (is_dyatlov_topic and asks_opening_question and identifies_nine_skiers):
+        return None
+
+    # Wikimedia Commons file 51906843848: January 1958 Subpolar Ural
+    # expedition photograph, described by its source as setting up a tent on skis.
+    # It is contextual archival material, not a photograph of all nine members
+    # or of the February 1959 fatal expedition.
+    updated = "51906843848"
+    normalized_musts = ["ski equipment", "tent"]
+    evidence_note = (
+        "Petr Bartolomey archival photograph from the January 1958 Subpolar Ural "
+        "expedition; shows three members preparing a tent with skis. Contextual "
+        "expedition imagery only: not a group portrait of all nine Dyatlov hikers "
+        "and not a photograph of the February 1959 fatal trek. Licensed CC BY-SA 2.0."
+    )
+    already_normalized = (
+        query == updated
+        and scene.get("must_have") == normalized_musts
+        and scene.get("era") == "January 1958"
+        and scene.get("visual_evidence_note") == evidence_note
+    )
+    if already_normalized:
+        return None
+
+    scene["query"] = updated
+    scene["must_have"] = normalized_musts
+    scene["visual_mode"] = "human_context"
+    scene["shot_type"] = "wide"
+    scene["main_subject"] = (
+        "three expedition members preparing a tent with skis in the snow"
+    )
+    scene["environment"] = "snow-covered Subpolar Ural expedition landscape"
+    scene["location"] = "Subpolar Urals, Soviet Union"
+    scene["era"] = "January 1958"
+    scene["visual_evidence_note"] = evidence_note
+    scene["alt_queries"] = [
+        "Petr Bartolomey 51906843848",
+        "January 1958 Subpolar Ural expedition tent on skis Petr Bartolomey",
+    ]
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = (
+        "January 1958 archival context: three members preparing a tent with skis; "
+        "do not present this as all nine hikers or as the February 1959 fatal expedition"
+    )
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_OPENING_USES_IDENTIFIED_JANUARY_1958_URALS_ARCHIVAL_PHOTO",
+    }
+
+
 def _normalize_dyatlov_tent_visual_query(
     scene: dict[str, Any],
     topic_context: str,
@@ -940,6 +1017,20 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
                 "SCENE_DYATLOV_DATE_CONTEXT_NORMALIZED="
                 + json.dumps(
                     {"scene": scene_id, **dyatlov_date_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dyatlov_opening_visual_normalization = _normalize_dyatlov_opening_ski_scene(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_opening_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_OPENING_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_opening_visual_normalization},
                     ensure_ascii=False,
                     separators=(",", ":"),
                 )

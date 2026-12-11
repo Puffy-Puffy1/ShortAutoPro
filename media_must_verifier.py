@@ -60,6 +60,14 @@ def asset_evidence_text(candidate: Any) -> str:
         text = str(value).strip()
         if text:
             parts.append(text)
+            folded = text.casefold()
+            # Commons descriptions for the January 1958 Ural expedition are in
+            # Russian; translate only explicit ski/tent evidence so the strict
+            # MUST gate can validate the source's own description.
+            if re.search(r"\bлыж[а-яё]*\b", folded):
+                parts.append("ski equipment skis")
+            if re.search(r"\bпалатк[а-яё]*\b", folded):
+                parts.append("tent tents")
 
     for field in fields:
         add(candidate.get(field))

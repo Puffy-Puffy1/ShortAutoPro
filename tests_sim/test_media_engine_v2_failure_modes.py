@@ -2,6 +2,7 @@ import json, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
 import media_engine_v2
+import media_must_verifier
 
 class MediaEngineV2FailureTests(unittest.TestCase):
 
@@ -156,6 +157,72 @@ class MediaEngineV2FailureTests(unittest.TestCase):
 
         self.assertEqual(scenes[0]["query"], "vintage calendar page october 1978 date")
         self.assertEqual(scenes[0]["must_have"], ["date calendar"])
+
+    def test_dyatlov_opening_hook_uses_attributed_january_1958_archival_photo(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            routes = base / "roteiros"
+            routes.mkdir()
+            (routes / "used_topic_X.txt").write_text(
+                "Incidente do Passo Dyatlov", encoding="utf-8"
+            )
+            scene_map = {
+                "scenes": [{
+                    "scene": 1,
+                    "segment": "Por que nove esquiadores experientes",
+                    "query": "group of soviet skiers wearing winter gear",
+                    "must_have": ["skiers"],
+                    "avoid": ["summer", "beach"],
+                    "visual_mode": "human_context",
+                    "shot_type": "medium",
+                }]
+            }
+            (routes / "scene_map_X.json").write_text(
+                json.dumps(scene_map), encoding="utf-8"
+            )
+            with patch.object(media_engine_v2, "BASE", base):
+                scenes = media_engine_v2.load_scene_map("X")
+
+        scene = scenes[0]
+        self.assertEqual(scene["query"], "51906843848")
+        self.assertEqual(scene["must_have"], ["ski equipment", "tent"])
+        self.assertEqual(scene["era"], "January 1958")
+        self.assertEqual(scene["location"], "Subpolar Urals, Soviet Union")
+        self.assertIn("not a group portrait of all nine", scene["visual_evidence_note"])
+        self.assertIn("CC BY-SA 2.0", scene["visual_evidence_note"])
+        self.assertIn("51906843848", scene["alt_queries"][0])
+
+        evidence = media_must_verifier.verified_must(
+            {
+                "title": "Поход на Приполярный Урал (январь 1958 года) - 51906843848.jpg",
+                "description": "Установка палатки на лыжи",
+            },
+            {"must_have": ["ski equipment", "tent"]},
+        )
+        self.assertEqual(evidence["hits"], 2)
+        self.assertEqual(evidence["missing"], [])
+
+    def test_dyatlov_opening_hook_normalization_is_scoped(self):
+        scene = {
+            "segment": "Por que nove esquiadores experientes",
+            "query": "group of soviet skiers wearing winter gear",
+            "must_have": ["skiers"],
+        }
+        self.assertIsNone(
+            media_engine_v2._normalize_dyatlov_opening_ski_scene(
+                scene, "história de outro incidente histórico"
+            )
+        )
+        unrelated_scene = {
+            "segment": "Nove esquiadores montaram uma barraca durante a expedição.",
+            "query": "skiers setting up a tent in winter",
+            "must_have": ["skiers"],
+        }
+        self.assertIsNone(
+            media_engine_v2._normalize_dyatlov_opening_ski_scene(
+                unrelated_scene, "Incidente do Passo Dyatlov"
+            )
+        )
 
     def test_dyatlov_snow_scene_uses_historical_queries(self):
         queries = media_engine_v2._targeted_visual_search_queries(
