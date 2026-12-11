@@ -1765,6 +1765,32 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
             ],
         )
 
+    def test_dyatlov_tent_normalization_targets_the_exact_recovery_photo(self):
+        scene = {
+            "query": "vintage canvas tent torn from inside in snow",
+            "segment": "Nove esquiadores rasgaram suas próprias barracas por dentro",
+        }
+        result = media_engine_v2._normalize_dyatlov_tent_visual_query(
+            scene,
+            "ASSUNTO: Caso Dyatlov",
+        )
+        self.assertEqual(
+            scene["query"],
+            "Dyatlov Pass incident 02.jpg",
+        )
+        self.assertEqual(
+            scene["alt_queries"],
+            [
+                "File:Dyatlov Pass incident 02.jpg",
+                "Dyatlov Pass incident 02",
+            ],
+        )
+        self.assertIn("open deletion nomination", scene["visual_evidence_note"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_TENT_USES_EXACT_RECOVERY_PHOTOGRAPH_FILE_TITLE",
+        )
+
 
 class TargetedShipSuppliesSearchTests(unittest.TestCase):
     def test_historical_ship_provisions_get_specific_bounded_queries(self):
