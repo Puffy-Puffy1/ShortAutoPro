@@ -597,12 +597,20 @@ def _normalize_dyatlov_closing_resolution_scene(
         re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", topic_context, re.IGNORECASE)
     )
     describes_official_finding = bool(
-        re.search(r"\b(?:autoridades?|determinaram|força desconhecida|unknown force|overwhelming force|case conclusion)\b", segment, re.IGNORECASE)
+        re.search(
+            r"\b(?:determinaram|força desconhecida|unknown force|overwhelming force|case conclusion)\b",
+            segment,
+            re.IGNORECASE,
+        )
     )
     requests_document = bool(
-        re.search(r"\b(?:document|documento|arquivo|investiga[cç][aã]o|case file|records?)\b", query, re.IGNORECASE)
+        re.search(
+            r"\b(?:document|documento|arquivo|investiga[cç][aã]o|case\s+file|files?|records?)\b",
+            query,
+            re.IGNORECASE,
+        )
     )
-    if not (is_dyatlov_topic and describes_official_finding):
+    if not (is_dyatlov_topic and describes_official_finding and requests_document):
         return None
     if scene.get("visual_mode") not in (None, "", "document", "evidence"):
         return None

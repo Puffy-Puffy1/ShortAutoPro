@@ -290,7 +290,7 @@ def _wikimedia_license_is_reusable(value: str) -> bool:
     )
     if any(marker in name for marker in restricted):
         return False
-    if re.search(r"\bcc[\s-]*by[\s-]*nd\b", name):
+    if re.search(r"\bcc[\s-]*by[\s-]*(?:nc|nd)\b", name):
         return False
     allowed = (
         "cc by",
