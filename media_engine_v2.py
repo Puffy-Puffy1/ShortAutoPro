@@ -2805,11 +2805,11 @@ def _targeted_visual_search_queries(
         (str(query or ""), str(scene_context or ""), *must_text)
     )
     dyatlov_ural_winter_landscape = (
-        bool(re.search(r"\b(?:dyatlov|passo\s+dyatlov)\\b", dyatlov_ural_winter_context, re.IGNORECASE))
-        and bool(re.search(r"\b(?:ural|urals|montes?\s+urais)\\b", dyatlov_ural_winter_context, re.IGNORECASE))
-        and bool(re.search(r"\b(?:mountain|mountains|montanha|montanhas|slope|encosta|wilderness)\\b", dyatlov_ural_winter_context, re.IGNORECASE))
-        and bool(re.search(r"\b(?:snow|snowy|snowfall|winter|ice|icy|nevasca|neve)\\b", dyatlov_ural_winter_context, re.IGNORECASE))
-        and not bool(re.search(r"\bkholat\s+syakhl\\b", dyatlov_ural_winter_context, re.IGNORECASE))
+        bool(re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", dyatlov_ural_winter_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:ural|urals|montes?\s+urais)\b", dyatlov_ural_winter_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:mountain|mountains|montanha|montanhas|slope|encosta|wilderness)\b", dyatlov_ural_winter_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:snow|snowy|snowfall|winter|ice|icy|nevasca|neve)\b", dyatlov_ural_winter_context, re.IGNORECASE))
+        and not bool(re.search(r"\bkholat\s+syakhl\b", dyatlov_ural_winter_context, re.IGNORECASE))
     )
     if dyatlov_ural_winter_landscape:
         searches = [
