@@ -249,8 +249,15 @@ def carregar_proveniencia_atual():
     return records
 
 
-def creditos_por_proveniencia(records):
-    """Build source credits from the exact selected Wikimedia assets."""
+def creditos_por_proveniencia(records, creditos_existentes=()):
+    """Build credits for selected Commons assets not already credited manually."""
+    existing_assets = {
+        (
+            int(item.get("scene", 0) or 0),
+            _wikimedia_asset_key(item.get("page", "")),
+        )
+        for item in creditos_existentes
+    }
     saida = []
     for item in records:
         provider = str(item.get("provider", "") or "").casefold()
@@ -271,6 +278,9 @@ def creditos_por_proveniencia(records):
             raise RuntimeError(
                 f"proveniência Wikimedia sem licença na cena {scene}: {page}"
             )
+        asset_key = _wikimedia_asset_key(page)
+        if (scene, asset_key) in existing_assets:
+            continue
         saida.append({
             "scene": scene,
             "source": "Wikimedia Commons",
@@ -356,7 +366,10 @@ def main():
             raise RuntimeError("SHORT_ID vazio")
         creditos_raw, arquivo_creditos_presente = carregar_creditos()
         provenance_records = carregar_proveniencia_atual()
-        provenance_credits = creditos_por_proveniencia(provenance_records)
+        provenance_credits = creditos_por_proveniencia(
+            provenance_records,
+            creditos_existentes=creditos_raw,
+        )
         creditos_raw.extend(provenance_credits)
         creditos, reconciliados = reconciliar_creditos_duplicados(
             creditos_raw,
