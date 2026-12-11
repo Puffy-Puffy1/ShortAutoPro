@@ -178,10 +178,16 @@ class AcquisitionV2Tests(unittest.TestCase):
             scene, "mistérios históricos: Dyatlov Pass, 1959"
         )
         self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Dyatlov Pass incident 02.jpg")
         self.assertEqual(
-            scene["query"],
-            "Dyatlov Pass incident tent found 1959 cut open from inside photograph",
+            scene["alt_queries"],
+            [
+                "File:Dyatlov Pass incident 02.jpg",
+                "Dyatlov Pass incident 02",
+            ],
         )
+        self.assertIn("open deletion nomination", scene["visual_evidence_note"])
+        self.assertIn("not a photograph of the act of cutting", scene["visual_evidence_note"])
         self.assertEqual(scene["must_have"], ["tent"])
         self.assertEqual(scene["avoid"], ["modern nylon tent", "futuristic gear"])
 
