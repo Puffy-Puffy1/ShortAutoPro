@@ -311,6 +311,10 @@ def _wikimedia_license_is_reusable(value: str) -> bool:
         "non commercial",
         "no derivatives",
         "no-derivatives",
+        # This Russian-exemption claim is disputed for photographic works;
+        # require a separate rights review instead of treating it as reusable.
+        "pd-ru-exempt",
+        "pd ru exempt",
     )
     if any(marker in name for marker in restricted):
         return False
