@@ -809,6 +809,77 @@ def _normalize_dyatlov_tent_visual_query(
     }
 
 
+def _normalize_dyatlov_ural_winter_scene(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use an attributed Commons landscape as clearly labelled Ural geography context."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    visual_mode = str(scene.get("visual_mode") or scene.get("modo_visual") or "").strip().casefold()
+    context = " ".join((topic_context, query, segment))
+
+    is_dyatlov = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", context, re.IGNORECASE)
+    )
+    references_urals = bool(
+        re.search(r"\b(?:ural|urals|montes?\s+urais)\b", context, re.IGNORECASE)
+    )
+    requests_winter_mountains = (
+        bool(re.search(r"\b(?:mountain|mountains|montanha|montanhas|slope|encosta|wilderness)\b", context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:snow|snowy|snowfall|winter|ice|icy|nevasca|neve)\b", context, re.IGNORECASE))
+    )
+    is_named_site = bool(
+        re.search(r"\bkholat\s+syakhl\b", context, re.IGNORECASE)
+    )
+    if not (
+        is_dyatlov
+        and references_urals
+        and requests_winter_mountains
+        and visual_mode != "map_context"
+        and not is_named_site
+    ):
+        return None
+
+    # This CC BY 2.0 Commons photograph depicts snowy peaks near Saranpaul,
+    # Khanty-Mansi, in the Prepolar Urals. It is geographic context only:
+    # it is not the exact Kholat Syakhl slope or a 1959 expedition photograph.
+    updated = "Mountain lakes and clouds over snowy peaks in Urals.jpg"
+    evidence_note = (
+        "Wikimedia Commons file Mountain lakes and clouds over snowy peaks in Urals.jpg. "
+        "The file description identifies snowy peaks near Saranpaul, Khanty-Mansi "
+        "Autonomous Okrug, Russia; it is licensed CC BY 2.0. Use as modern geographic "
+        "context from the Prepolar Urals only, not as a photograph of Kholat Syakhl "
+        "or the 1959 Dyatlov expedition."
+    )
+    alt_queries = [
+        "Mountain lakes and clouds over snowy peaks in Urals",
+        "snowy mountain peaks Saranpaul Khanty Mansi Russia",
+        "Prepolar Urals snowy mountain peaks landscape",
+    ]
+    already_normalized = (
+        query.casefold() == updated.casefold()
+        and scene.get("visual_evidence_note") == evidence_note
+        and scene.get("alt_queries") == alt_queries
+    )
+    if already_normalized:
+        return None
+
+    scene["query"] = updated
+    scene["alt_queries"] = alt_queries
+    scene["main_subject"] = "snowy mountain peaks and lakes in the Prepolar Ural region"
+    scene["environment"] = "clouds over snow-covered Ural peaks and mountain lakes"
+    scene["location"] = "Prepolar Urals near Saranpaul, Khanty-Mansi Autonomous Okrug, Russia"
+    scene["era"] = "6 April 2007; modern geographic context, not a 1959 archival photograph"
+    scene["visual_evidence_note"] = evidence_note
+    scene["shot_type"] = "wide"
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_URAL_CONTEXT_USES_ATTRIBUTED_PREPOLAR_URALS_LANDSCAPE",
+    }
+
+
 def _normalize_dyatlov_ural_map_visual_query(
     scene: dict[str, Any],
     topic_context: str,
@@ -1266,6 +1337,20 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
                 "SCENE_TENT_CONTEXT_NORMALIZED="
                 + json.dumps(
                     {"scene": scene_id, **tent_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dyatlov_ural_winter_normalization = _normalize_dyatlov_ural_winter_scene(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_ural_winter_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_URAL_WINTER_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_ural_winter_normalization},
                     ensure_ascii=False,
                     separators=(",", ":"),
                 )
@@ -2813,9 +2898,9 @@ def _targeted_visual_search_queries(
     )
     if dyatlov_ural_winter_landscape:
         searches = [
-            "Kholat Syakhl eastern slope snowy winter landscape photograph",
-            "Subpolar Ural Mountains winter snow covered mountain wilderness photograph",
-            "Northern Ural Mountains snowy mountain slope winter landscape",
+            "Mountain lakes and clouds over snowy peaks in Urals.jpg",
+            "snowy mountain peaks Saranpaul Khanty Mansi Russia",
+            "Prepolar Urals snowy mountain peaks landscape",
         ][:max_searches]
 
     # A multi-week group-dancing scene in the 1518 Strasbourg plague has a
