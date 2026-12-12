@@ -1183,7 +1183,13 @@ def _normalize_dyatlov_ural_map_visual_query(
         )
         era = "31 January 2021; retrospective incident map, not a 1959 archival record"
         reason = "DYATLOV_URAL_MAP_USES_ATTRIBUTED_INCIDENT_OVERVIEW_MAP"
-    elif re.search(r"\b(?:aerial|overview|regional|broad|region)\b", query, re.IGNORECASE):
+    elif (
+        re.search(r"\b(?:aerial|overview|regional|broad)\b", query, re.IGNORECASE)
+        or (
+            re.search(r"\bregion\b", query, re.IGNORECASE)
+            and not re.search(r"\b(?:topographic|section|close[- ]?up|detail)\b", query, re.IGNORECASE)
+        )
+    ):
         updated = "Dyatlov pass incident accurate fancy map 1.svg"
         alt_queries = [
             "File:Dyatlov pass incident accurate fancy map 1.svg",
