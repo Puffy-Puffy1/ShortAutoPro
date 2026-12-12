@@ -244,6 +244,27 @@ class AcquisitionV2Tests(unittest.TestCase):
         self.assertEqual(scene["must_have"], ["map", "dyatlov"])
         self.assertEqual(scene["avoid"], ["city", "modern cars"])
 
+    def test_dyatlov_named_kholat_scene_uses_licensed_northern_ural_regional_photo(self):
+        scene = {
+            "query": "Kholat Syakhl mountain slope under heavy snow storm",
+            "segment": "Na encosta de Kholat Syakhl durante o inverno.",
+            "visual_mode": "location",
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Зимний уральский лес.jpg")
+        self.assertEqual(scene["era"], "6 January 2022; modern regional scenery, not the 1959 expedition")
+        self.assertIn("Mount Shudya-Pendysh", scene["visual_evidence_note"])
+        self.assertIn("Dendaris", scene["visual_evidence_note"])
+        self.assertIn("CC BY 4.0", scene["visual_evidence_note"])
+        self.assertIn("not Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_KHOLAT_SCENE_USES_ATTRIBUTED_NORTHERN_URAL_REGIONAL_PHOTO",
+        )
+
     def test_dyatlov_ural_map_normalization_does_not_apply_to_other_topics(self):
         scene = {
             "query": "vintage map of the Ural mountains",
