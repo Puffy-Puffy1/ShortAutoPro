@@ -1810,6 +1810,80 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
             )
         )
 
+
+    def test_dyatlov_ural_map_overview_uses_distinct_attributed_commons_map(self):
+        scene = {
+            "query": "aerial view of Ural mountains snowy landscape winter high contrast map light background clear readable labels",
+            "segment": "Incidente do Passo Dyatlov foi um acontecimento que resultou na",
+            "visual_mode": "map_context",
+            "shot_type": "wide",
+            "must_have": [],
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_map_visual_query(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertEqual(
+            scene["query"],
+            "Dyatlov pass incident accurate fancy map 1.svg",
+        )
+        self.assertEqual(
+            scene["alt_queries"],
+            [
+                "File:Dyatlov pass incident accurate fancy map 1.svg",
+                "Dyatlov pass incident accurate fancy map 1",
+            ],
+        )
+        self.assertIn("CC BY 2.5", scene["visual_evidence_note"])
+        self.assertIn("JAXA ASTER", scene["visual_evidence_note"])
+        self.assertIn("not as independent proof", scene["visual_evidence_note"])
+        self.assertIn("map", scene["must_have"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_URAL_MAP_USES_ATTRIBUTED_OVERVIEW_COMMONS_MAP",
+        )
+
+    def test_dyatlov_ural_topographic_map_uses_distinct_detailed_commons_map(self):
+        scene = {
+            "query": "topographic map of Ural mountains Dyatlov pass region high contrast map light background clear readable labels",
+            "segment": "ocorreu é chamado de Passo Dyatlov",
+            "visual_mode": "map_context",
+            "shot_type": "overhead",
+            "must_have": [],
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_map_visual_query(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertEqual(
+            scene["query"],
+            "Dyatlov pass incident accurate fancy map 2.svg",
+        )
+        self.assertEqual(
+            scene["alt_queries"],
+            [
+                "File:Dyatlov pass incident accurate fancy map 2.svg",
+                "Dyatlov pass incident accurate fancy map 2",
+            ],
+        )
+        self.assertIn("CC BY-SA 4.0", scene["visual_evidence_note"])
+        self.assertIn("Tent", scene["visual_evidence_note"])
+        self.assertIn("Cedar", scene["visual_evidence_note"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_URAL_MAP_USES_ATTRIBUTED_DETAILED_COMMONS_MAP",
+        )
+
+    def test_dyatlov_map_normalization_does_not_apply_to_unrelated_topics(self):
+        scene = {
+            "query": "topographic map of Ural mountains and snowy slope",
+            "segment": "A remote mountain range.",
+            "visual_mode": "map_context",
+        }
+        self.assertIsNone(
+            media_engine_v2._normalize_dyatlov_ural_map_visual_query(
+                scene, "outro caso histórico"
+            )
+        )
+
     def test_dyatlov_tent_normalization_targets_the_exact_recovery_photo(self):
         scene = {
             "query": "vintage canvas tent torn from inside in snow",
