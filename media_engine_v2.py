@@ -83,9 +83,14 @@ def _relaxed_relevance_acceptable(
     return bool(contextual_matches)
 
 _NON_PHOTOGRAPHIC_METADATA = re.compile(
-    r"\b(?:icons?|logos?|pictograms?|clipart|glyphs?|pinhead|svg)\b",
+    r"\b(?:icons?|logos?|pictograms?|clipart|glyphs?|pinhead)\b",
     re.IGNORECASE,
 )
+_DYATLOV_SVG_MAP_ASSET = re.compile(
+    r"\bDyatlov pass incident accurate fancy map [12]\.svg\b",
+    re.IGNORECASE,
+)
+_SVG_METADATA = re.compile(r"(?:\bsvg\b|\.svg(?:$|[\s?#]))", re.IGNORECASE)
 _NON_PHOTOGRAPHIC_QUERY = re.compile(
     r"\b(?:icons?|logos?|pictograms?|clipart|glyphs?|vector\s+graphics?)\b",
     re.IGNORECASE,
@@ -93,7 +98,7 @@ _NON_PHOTOGRAPHIC_QUERY = re.compile(
 
 
 def _is_non_photographic_asset(candidate: dict[str, Any], query: str) -> bool:
-    """Reject icon-library artwork for ordinary documentary/photo scene requests."""
+    """Reject icon artwork; allow only the two explicitly identified Dyatlov SVG maps."""
     if _NON_PHOTOGRAPHIC_QUERY.search(str(query or "")):
         return False
     metadata = " ".join(
@@ -103,7 +108,22 @@ def _is_non_photographic_asset(candidate: dict[str, Any], query: str) -> bool:
             "image_title", "tags", "filename", "url",
         )
     )
-    return bool(_NON_PHOTOGRAPHIC_METADATA.search(metadata))
+    if _NON_PHOTOGRAPHIC_METADATA.search(metadata):
+        return True
+    if not _SVG_METADATA.search(metadata):
+        return False
+
+    # SVG remains blocked by default. These two exact Commons filenames are
+    # independently handled as maps (and still pass map/Dyatlov metadata,
+    # query relevance, download, and visual verification gates downstream).
+    is_requested_dyatlov_map = (
+        bool(_DYATLOV_SVG_MAP_ASSET.search(metadata))
+        and bool(re.search(r"\bdyatlov\b", str(query or ""), re.IGNORECASE))
+        and bool(re.search(r"\bmap\b", str(query or ""), re.IGNORECASE))
+        and bool(re.search(r"\bmap\b", metadata, re.IGNORECASE))
+        and bool(re.search(r"\bdyatlov\b", metadata, re.IGNORECASE))
+    )
+    return not is_requested_dyatlov_map
 
 
 def _asset_name_is_forbidden(path: Path) -> bool:
