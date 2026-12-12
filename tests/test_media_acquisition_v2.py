@@ -118,7 +118,7 @@ class AcquisitionV2Tests(unittest.TestCase):
         self.assertEqual(scene["must_have"], ["criminal case record"])
         self.assertEqual(scene["avoid"], ["modern", "digital"])
         self.assertEqual(scene["visual_mode"], "document")
-        self.assertEqual(scene["main_subject"], "official 1959 Dyatlov criminal case record")
+        self.assertEqual(scene["main_subject"], "official 1959 Dyatlov criminal case-opening record")
         self.assertEqual(scene["era"], "1959")
         self.assertIn(
             "not a calendar or the incident date itself",
@@ -239,7 +239,7 @@ class AcquisitionV2Tests(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertEqual(
             scene["query"],
-            "Dyatlov pass incident accurate fancy map 2.svg",
+            "Dyatlov pass incident accurate fancy map 1.svg",
         )
         self.assertEqual(scene["must_have"], ["map", "dyatlov"])
         self.assertEqual(scene["avoid"], ["city", "modern cars"])
