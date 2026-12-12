@@ -286,6 +286,29 @@ class AcquisitionV2Tests(unittest.TestCase):
             "DYATLOV_URAL_CONTEXT_USES_ATTRIBUTED_PREPOLAR_URALS_LANDSCAPE",
         )
 
+    def test_dyatlov_memorial_scene_uses_public_domain_group_grave_metadata(self):
+        scene = {
+            "query": "memorial cross in snow mountain",
+            "segment": "foi um acontecimento que resultou na morte de nove esquiadores",
+            "visual_mode": "evidence",
+            "must_have": ["cross"],
+            "avoid": ["happy people"],
+        }
+        result = media_engine_v2._normalize_dyatlov_memorial_cross_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Фото членов тургруппы Игоря Дятлова.jpg")
+        self.assertEqual(scene["must_have"], [])
+        self.assertIn("Dmitry Nikishin", scene["visual_evidence_note"])
+        self.assertIn("released by the author into the public domain", scene["visual_evidence_note"])
+        self.assertIn("not a cross", scene["visual_evidence_note"])
+        self.assertEqual(scene["avoid"], ["happy people"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_MEMORIAL_SCENE_USES_IDENTIFIED_PUBLIC_DOMAIN_GROUP_GRAVE_PHOTO",
+        )
+
     def test_dyatlov_mansi_written_language_scene_uses_licensed_wiktionary_header(self):
         scene = {
             "query": "handwritten Mansi indigenous script translation sign",
