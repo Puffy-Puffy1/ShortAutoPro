@@ -1248,6 +1248,42 @@ class MediaEngineV2FailureTests(unittest.TestCase):
                     )
             download.assert_not_called()
 
+    def test_named_dyatlov_commons_svg_map_is_not_misclassified_as_icon_artwork(self):
+        candidate = {
+            "fonte": "Wikimedia",
+            "id": "99448075",
+            "title": "Dyatlov pass incident accurate fancy map 2.svg",
+            "descricao": "Retrospective topographic map of the Dyatlov Pass incident in the Ural mountains",
+            "tags": ["Dyatlov Pass", "map", "Ural mountains"],
+            "url": "https://commons.wikimedia.org/wiki/File:Dyatlov_pass_incident_accurate_fancy_map_2.svg",
+        }
+        self.assertFalse(
+            media_engine_v2._is_non_photographic_asset(
+                candidate,
+                "Dyatlov pass incident accurate fancy map 2.svg",
+            )
+        )
+
+    def test_unrelated_svg_maps_and_svg_icons_remain_rejected(self):
+        unrelated_map = {
+            "title": "Generic Ural mountain map.svg",
+            "description": "A vector map of a mountain region",
+        }
+        icon = {
+            "title": "Dyatlov Pass location pin icon.svg",
+            "description": "Pictogram and map marker icon",
+        }
+        self.assertTrue(
+            media_engine_v2._is_non_photographic_asset(
+                unrelated_map, "Ural mountain map"
+            )
+        )
+        self.assertTrue(
+            media_engine_v2._is_non_photographic_asset(
+                icon, "Dyatlov Pass incident map",
+            )
+        )
+
     def test_icon_assets_are_allowed_when_the_scene_explicitly_requests_icons(self):
         candidate = {
             "title": "Simple black icon of a walking person",
