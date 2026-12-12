@@ -910,9 +910,10 @@ def _normalize_dyatlov_ural_map_visual_query(
     # annotated terrain overview; the second is a closer contour map with
     # labels for the tent, cedar and ravine. Both are retrospective context,
     # not independent proof of the precise 1959 sequence or disputed positions.
-    detailed_map = bool(
-        re.search(r"\b(?:topographic|topo|overhead|close[- ]?up|detail)\b", query + " " + str(scene.get("shot_type") or ""), re.IGNORECASE)
+    overview_map = bool(
+        re.search(r"\b(?:aerial|overview|regional|broad)\b", query, re.IGNORECASE)
     )
+    detailed_map = not overview_map
     if detailed_map:
         updated = "Dyatlov pass incident accurate fancy map 2.svg"
         alt_queries = [
@@ -963,6 +964,9 @@ def _normalize_dyatlov_ural_map_visual_query(
             seen_musts.add(key)
     if "map" not in seen_musts:
         normalized_musts.append("map")
+        seen_musts.add("map")
+    if "dyatlov" not in seen_musts:
+        normalized_musts.append("dyatlov")
 
     already_normalized = (
         query.casefold() == updated.casefold()
