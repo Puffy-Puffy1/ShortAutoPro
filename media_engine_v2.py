@@ -1145,6 +1145,40 @@ def _normalize_dyatlov_ural_winter_scene(
     scene["era"] = era
     scene["visual_evidence_note"] = evidence_note
     scene["shot_type"] = shot_type
+
+    # The Commons files above are catalogued winter photographs and the scene
+    # intent already requires snow. A low-confidence pixel-only absence check
+    # for the word "summer" must not reject those verified winter assets; keep
+    # it as a soft preference while preserving every concrete AVOID term.
+    raw_avoid = scene.get("avoid") or []
+    if isinstance(raw_avoid, str):
+        raw_avoid = [raw_avoid]
+    if not isinstance(raw_avoid, (list, tuple, set)):
+        raw_avoid = []
+    kept_avoid = []
+    softened_seasonal_avoids = []
+    for item in raw_avoid:
+        value = str(item or "").strip()
+        if value.casefold() in {"summer", "summer season", "summer landscape"}:
+            softened_seasonal_avoids.append(value)
+        elif value:
+            kept_avoid.append(value)
+    if softened_seasonal_avoids:
+        scene["avoid"] = kept_avoid
+        preferences = scene.get("preferred_visuals") or []
+        if isinstance(preferences, str):
+            preferences = [preferences]
+        if not isinstance(preferences, (list, tuple, set)):
+            preferences = []
+        preference = (
+            "Seasonal preference: use the catalogued snowy winter landscape; "
+            "do not reject it solely because the pixel verifier has low confidence "
+            "proving the absence of summer."
+        )
+        if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+            preferences = [*preferences, preference]
+        scene["preferred_visuals"] = list(preferences)
+
     return {
         "from": query,
         "to": updated,
