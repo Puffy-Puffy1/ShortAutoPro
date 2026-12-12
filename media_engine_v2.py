@@ -1047,19 +1047,45 @@ def _normalize_dyatlov_ural_winter_scene(
         and bool(re.search(r"\b(?:snow|snowy|snowfall|winter|ice|icy|nevasca|neve)\b", context, re.IGNORECASE))
     )
     is_named_site = bool(re.search(r"\bkholat\s+syakhl\b", context, re.IGNORECASE))
+    if is_named_site:
+        references_urals = True
     if not (
         is_dyatlov
         and references_urals
         and requests_winter_mountains
         and visual_mode != "map_context"
-        and not is_named_site
     ):
         return None
 
     pass_trail_scene = bool(
         re.search(r"\b(?:mountain\s+pass|pass\s+trail|trail|trilha|passo\s+de\s+montanha)\b", query, re.IGNORECASE)
     )
-    if pass_trail_scene:
+    if is_named_site:
+        # Commons has no clearly reusable photograph of the exact Kholat Syakhl
+        # slope. Use a CC BY 4.0 photograph from Mount Shudya-Pendysh in the
+        # Northern Urals as regional scenery only, with explicit non-identity
+        # metadata so editors do not caption it as the incident location.
+        updated = "Зимний уральский лес.jpg"
+        evidence_note = (
+            "Wikimedia Commons file Зимний уральский лес.jpg; author Dendaris; "
+            "photographed on 6 January 2022; described as trees in snow on the slope "
+            "of Mount Shudya-Pendysh in the Northern Urals; licensed CC BY 4.0. "
+            "Modern Northern Ural regional-context photograph only. It is not "
+            "Kholat Syakhl, not the Dyatlov Pass slope, and not a photograph of the "
+            "1959 expedition. Do not caption or imply it depicts the exact incident site."
+        )
+        alt_queries = [
+            "Зимний уральский лес",
+            "Winter forest in the Northern Urals",
+            "Mount Shudya-Pendysh trees in snow Northern Urals",
+        ]
+        main_subject = "snow-covered slope and winter forest on Mount Shudya-Pendysh"
+        environment = "snow-covered trees on a mountain slope in the Northern Urals"
+        location = "Mount Shudya-Pendysh, Northern Urals, Russia; regional context only, not Kholat Syakhl"
+        era = "6 January 2022; modern regional scenery, not the 1959 expedition"
+        reason = "DYATLOV_KHOLAT_SCENE_USES_ATTRIBUTED_NORTHERN_URAL_REGIONAL_PHOTO"
+        shot_type = "wide"
+    elif pass_trail_scene:
         # This photograph shows a winter landscape in Yugyd Va National Park,
         # Komi Republic, within the Prepolar Urals. It is distinct from the
         # Saranpaul landscape used for broad aerial context and is not Kholat Syakhl.
@@ -3237,9 +3263,9 @@ def _targeted_visual_search_queries(
     )
     if dyatlov_kholat_mountain_scene:
         searches = [
-            "Kholat Syakhl snow covered mountain Ural Mountains winter landscape",
-            "Dyatlov Pass Kholat Syakhl Ural Mountains historical winter photograph",
-            "Kholat Syakhl mountain ridge snowy wilderness aerial view",
+            "Зимний уральский лес.jpg",
+            "Winter forest in the Northern Urals Mount Shudya-Pendysh",
+            "Mount Shudya-Pendysh trees in snow Northern Urals",
         ][:max_searches]
 
     # Dyatlov winter-location scenes often arrive without the mountain's proper name
