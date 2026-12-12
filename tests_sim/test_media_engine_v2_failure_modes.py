@@ -1882,6 +1882,43 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
             "DYATLOV_KHOLAT_SCENE_USES_ATTRIBUTED_NORTHERN_URAL_REGIONAL_PHOTO",
         )
 
+    def test_dyatlov_memorial_scene_uses_identified_public_domain_group_grave(self):
+        scene = {
+            "query": "memorial cross in snow mountain",
+            "segment": "foi um acontecimento que resultou na morte de nove esquiadores",
+            "visual_mode": "evidence",
+            "must_have": ["cross"],
+            "avoid": ["happy people"],
+        }
+        result = media_engine_v2._normalize_dyatlov_memorial_cross_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertEqual(scene["query"], "Фото членов тургруппы Игоря Дятлова.jpg")
+        self.assertEqual(scene["must_have"], [])
+        self.assertIn("Dmitry Nikishin", scene["visual_evidence_note"])
+        self.assertIn("11 June 2012", scene["visual_evidence_note"])
+        self.assertIn("public domain", scene["visual_evidence_note"])
+        self.assertIn("nine portrait plaques", scene["visual_evidence_note"])
+        self.assertIn("not a cross", scene["visual_evidence_note"])
+        self.assertEqual(scene["avoid"], ["happy people"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_MEMORIAL_SCENE_USES_IDENTIFIED_PUBLIC_DOMAIN_GROUP_GRAVE_PHOTO",
+        )
+
+    def test_memorial_cross_normalization_is_scoped_to_dyatlov(self):
+        scene = {
+            "query": "memorial cross in snowy mountains",
+            "segment": "Nine hikers died in the mountains.",
+            "visual_mode": "evidence",
+            "must_have": ["cross"],
+        }
+        self.assertIsNone(
+            media_engine_v2._normalize_dyatlov_memorial_cross_scene(
+                scene, "another unrelated event"
+            )
+        )
+
     def test_dyatlov_mansi_written_language_scene_uses_attributed_wiktionary_header(self):
         scene = {
             "query": "handwritten Mansi indigenous script translation sign",
