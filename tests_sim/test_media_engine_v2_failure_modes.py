@@ -1926,8 +1926,8 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
         self.assertEqual(
             scene["alt_queries"],
             [
-                "File:Dyatlov pass incident accurate fancy map 2.svg",
-                "Dyatlov pass incident accurate fancy map 2",
+                "File:Dyatlov pass incident accurate fancy map 4.svg",
+                "Dyatlov pass incident accurate fancy map 4",
             ],
         )
         self.assertIn("CC BY-SA 4.0", scene["visual_evidence_note"])
