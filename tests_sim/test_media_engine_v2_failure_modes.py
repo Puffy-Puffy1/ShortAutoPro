@@ -1960,8 +1960,8 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
 
     def test_dyatlov_abandoned_tent_scene_uses_distinct_attributed_tent_location_map(self):
         scene = {
-            "query": "abandoned damaged tent in deep snow winter",
-            "segment": "O grupo rasgou as barracas de dentro para fora.",
+            "query": "torn canvas tent fabric harsh winter weather",
+            "segment": "esquiadores rasgaram suas barracas de dentro para fora fugindo",
             "visual_mode": "human_context",
         }
         result = media_engine_v2._normalize_dyatlov_tent_location_map_scene(
@@ -1978,6 +1978,45 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
         self.assertEqual(
             result["reason"],
             "DYATLOV_TENT_SCENE_USES_ATTRIBUTED_MOUNTAIN_AND_TENT_LOCATION_MAP",
+        )
+
+    def test_dyatlov_map_section_uses_distinct_licensed_map_four(self):
+        scene = {
+            "query": "topographic map section Dyatlov Pass Ural mountains high contrast map",
+            "segment": "A section of the pass map.",
+            "visual_mode": "map_context",
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_map_visual_query(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertEqual(
+            scene["query"],
+            "Dyatlov pass incident accurate fancy map 4.svg",
+        )
+        self.assertIn("CC BY-SA 4.0", scene["visual_evidence_note"])
+        self.assertIn("cedar, ravine", scene["visual_evidence_note"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_URAL_MAP_USES_ATTRIBUTED_SECTION_DETAIL_MAP",
+        )
+
+    def test_dyatlov_pass_trail_scene_uses_distinct_licensed_prepolar_urals_winter_photo(self):
+        scene = {
+            "query": "mountain pass snow trail Ural mountains",
+            "segment": "Mortos. Desde então o passo de montanha onde o incidente ocorreu",
+            "visual_mode": "location",
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertEqual(scene["query"], "Приполярный Урал зимой.jpg")
+        self.assertIn("Aysa t", scene["visual_evidence_note"])
+        self.assertIn("CC BY-SA 4.0", scene["visual_evidence_note"])
+        self.assertIn("not Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertIn("Yugyd Va National Park", scene["location"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_PASS_SCENE_USES_DISTINCT_ATTRIBUTED_PREPOLAR_URALS_WINTER_PHOTO",
         )
 
     def test_dyatlov_map_normalization_does_not_apply_to_unrelated_topics(self):
