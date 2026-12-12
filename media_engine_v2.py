@@ -884,62 +884,108 @@ def _normalize_dyatlov_ural_map_visual_query(
     scene: dict[str, Any],
     topic_context: str,
 ) -> dict[str, str] | None:
-    """Use an event-specific topographic map for the Dyatlov/Ural map scene."""
+    """Choose a licensed event map using the full scene and topic context."""
     query = str(scene.get("query") or "").strip()
     segment = str(scene.get("segment") or "").strip()
     visual_mode = str(scene.get("visual_mode") or "").strip().casefold()
+    search_context = " ".join((query, segment, topic_context))
 
     is_dyatlov_case = bool(
-        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", topic_context, re.IGNORECASE)
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", search_context, re.IGNORECASE)
     )
     references_urals = bool(
-        re.search(r"\b(?:montes?\s+urais|ural(?:\s+mountains?)?)\b", segment, re.IGNORECASE)
+        re.search(
+            r"\b(?:montes?\s+urais|ural(?:\s+mountains?)?|urals)\b",
+            search_context,
+            re.IGNORECASE,
+        )
     )
     requests_map = visual_mode == "map_context" or bool(
-        re.search(r"\bmap\b", query, re.IGNORECASE)
+        re.search(r"\b(?:map|mapa|topographic)\b", query, re.IGNORECASE)
     )
     if not (is_dyatlov_case and references_urals and requests_map):
         return None
 
-    updated = "Dyatlov pass incident accurate fancy map 2"
+    # Use two visually distinct, reusable Commons maps. The first is a broad
+    # annotated terrain overview; the second is a closer contour map with
+    # labels for the tent, cedar and ravine. Both are retrospective context,
+    # not independent proof of the precise 1959 sequence or disputed positions.
+    detailed_map = bool(
+        re.search(r"\b(?:topographic|topo|overhead|close[- ]?up|detail)\b", query + " " + str(scene.get("shot_type") or ""), re.IGNORECASE)
+    )
+    if detailed_map:
+        updated = "Dyatlov pass incident accurate fancy map 2.svg"
+        alt_queries = [
+            "File:Dyatlov pass incident accurate fancy map 2.svg",
+            "Dyatlov pass incident accurate fancy map 2",
+        ]
+        source_note = (
+            "Wikimedia Commons: Dyatlov pass incident accurate fancy map 2.svg; "
+            "author Merikanto, dated 31 January 2021; own work, licensed CC BY-SA 4.0. "
+            "Retrospective annotated terrain context with labels including Tent, Cedar "
+            "and Ravine. Treat annotations as the creator's reconstruction, not as "
+            "independent proof of the exact 1959 movements or disputed positions."
+        )
+        era = "31 January 2021; retrospective annotated terrain map, not a 1959 archival record"
+        reason = "DYATLOV_URAL_MAP_USES_ATTRIBUTED_DETAILED_COMMONS_MAP"
+    else:
+        updated = "Dyatlov pass incident accurate fancy map 1.svg"
+        alt_queries = [
+            "File:Dyatlov pass incident accurate fancy map 1.svg",
+            "Dyatlov pass incident accurate fancy map 1",
+        ]
+        source_note = (
+            "Wikimedia Commons: Dyatlov pass incident accurate fancy map 1.svg; "
+            "source data credited to JAXA ASTER and NASA Landsat 8 via USGS Earth Explorer; "
+            "dated 18 February 2019; licensed CC BY 2.5. Retrospective annotated terrain "
+            "overview. Treat event annotations as contextual interpretation, not as "
+            "independent proof of the exact 1959 movements or disputed positions."
+        )
+        era = "18 February 2019; retrospective satellite-terrain map, not a 1959 archival record"
+        reason = "DYATLOV_URAL_MAP_USES_ATTRIBUTED_OVERVIEW_COMMONS_MAP"
 
     raw_musts = scene.get("must_have") or []
     if isinstance(raw_musts, str):
         raw_musts = [raw_musts]
     if not isinstance(raw_musts, (list, tuple, set)):
         raw_musts = []
-
     normalized_musts = []
     seen_musts = set()
     for item in raw_musts:
         value = str(item or "").strip()
         if not value:
             continue
-        if value.casefold() in {"mountain", "mountains"}:
-            value = "map"
+        if value.casefold() in {"mountain", "mountains", "montanha", "montanhas"}:
+            continue
         key = value.casefold()
         if key not in seen_musts:
             normalized_musts.append(value)
             seen_musts.add(key)
     if "map" not in seen_musts:
         normalized_musts.append("map")
-        seen_musts.add("map")
-    if "dyatlov" not in seen_musts:
-        normalized_musts.append("dyatlov")
-        seen_musts.add("dyatlov")
 
-    if (
+    already_normalized = (
         query.casefold() == updated.casefold()
+        and scene.get("alt_queries") == alt_queries
         and _contract_values(scene.get("must_have") or []) == _contract_values(normalized_musts)
-    ):
+        and scene.get("visual_evidence_note") == source_note
+    )
+    if already_normalized:
         return None
 
     scene["query"] = updated
+    scene["alt_queries"] = alt_queries
     scene["must_have"] = normalized_musts
+    scene["main_subject"] = "annotated topographic map of the Dyatlov Pass incident area"
+    scene["environment"] = "shaded Ural mountain terrain with contour lines and marked geographic features"
+    scene["location"] = "Kholat Syakhl and Dyatlov Pass area, Northern Urals, Russia"
+    scene["era"] = era
+    scene["visual_evidence_note"] = source_note
+    scene["shot_type"] = "wide" if not detailed_map else "overhead"
     return {
         "from": query,
         "to": updated,
-        "reason": "DYATLOV_URAL_MAP_SEARCHES_EVENT_SPECIFIC_TOPOGRAPHIC_MAP",
+        "reason": reason,
     }
 
 
