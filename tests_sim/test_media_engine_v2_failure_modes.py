@@ -2010,7 +2010,7 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
         self.assertIn("does not document the skis or boots", scene["visual_evidence_note"])
         self.assertEqual(
             result["reason"],
-            "DYATLOV_SKI_EQUIPMENT_SCENE_USES_ATTRIBUTED_JANUARY_1958_PORTRAIT_CONTEXT",
+            "DYATLOV_SKI_SCENE_USES_ATTRIBUTED_JANUARY_1958_PORTRAIT_CONTEXT",
         )
 
     def test_dyatlov_ski_equipment_portrait_normalization_is_scoped(self):
