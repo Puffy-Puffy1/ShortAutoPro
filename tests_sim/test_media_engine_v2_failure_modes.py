@@ -1882,7 +1882,30 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
             "DYATLOV_KHOLAT_SCENE_USES_ATTRIBUTED_NORTHERN_URAL_REGIONAL_PHOTO",
         )
 
-    def test_dyatlov_ural_winter_normalization_does_not_apply_to_unrelated_topic(self):
+    def test_dyatlov_mansi_mountain_of_dead_scene_uses_distinct_prepolar_urals_photo(self):
+        scene = {
+            "query": "bleak desolate snowy Ural mountain peak winter wind",
+            "segment": "mansi significa Montanha dos Mortos O passo de montanha",
+            "visual_mode": "abstract_context",
+            "avoid": ["wrong person", "unrelated event", "summer"],
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertEqual(scene["query"], "Приполярный Урал зимой.jpg")
+        self.assertEqual(scene["location"], "Yugyd Va National Park, Komi Republic, Russia; regional context only, not Kholat Syakhl")
+        self.assertEqual(scene["era"], "20 March 2021; modern regional winter scenery, not the 1959 expedition")
+        self.assertIn("Aysa t", scene["visual_evidence_note"])
+        self.assertIn("CC BY-SA 4.0", scene["visual_evidence_note"])
+        self.assertIn("not Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertEqual(scene["avoid"], ["wrong person", "unrelated event"])
+        self.assertTrue(any("seasonal preference" in x.casefold() for x in scene["preferred_visuals"]))
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_MANSI_MOUNTAIN_OF_DEAD_SCENE_USES_ATTRIBUTED_PREPOLAR_URAL_PHOTO",
+        )
+
+
         unrelated = {
             "query": "remote Ural mountains snowy slope winter",
             "segment": "A remote mountain landscape",
