@@ -1882,6 +1882,46 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
             "DYATLOV_KHOLAT_SCENE_USES_ATTRIBUTED_NORTHERN_URAL_REGIONAL_PHOTO",
         )
 
+    def test_dyatlov_mansi_written_language_scene_uses_attributed_wiktionary_header(self):
+        scene = {
+            "query": "handwritten Mansi indigenous script translation sign",
+            "segment": "Syakhl Холат Сяхл cujo nome em mansi significa Montanha dos",
+            "visual_mode": "abstract_context",
+        }
+        result = media_engine_v2._normalize_dyatlov_mansi_language_text_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertEqual(scene["query"], "Mansi Wiktionary.png")
+        self.assertEqual(
+            scene["alt_queries"],
+            [
+                "Mansi Wiktionary page header",
+                "Mansi written language Cyrillic text sample",
+                "Mansi language dictionary header",
+            ],
+        )
+        self.assertIn("Ewithu", scene["visual_evidence_note"])
+        self.assertIn("CC BY 4.0", scene["visual_evidence_note"])
+        self.assertIn("not a sign at Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertIn("does not prove the etymology", scene["visual_evidence_note"])
+        self.assertEqual(scene["visual_mode"], "document_context")
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_MANSI_SCENE_USES_ATTRIBUTED_CONTEMPORARY_WRITTEN_LANGUAGE_SAMPLE",
+        )
+
+    def test_mansi_written_language_normalization_does_not_apply_to_unrelated_topic(self):
+        scene = {
+            "query": "handwritten Mansi indigenous script translation sign",
+            "segment": "A sign in Mansi language.",
+            "visual_mode": "abstract_context",
+        }
+        self.assertIsNone(
+            media_engine_v2._normalize_dyatlov_mansi_language_text_scene(
+                scene, "outro caso histórico"
+            )
+        )
+
     def test_dyatlov_mansi_mountain_of_dead_scene_uses_distinct_prepolar_urals_photo(self):
         scene = {
             "query": "bleak desolate snowy Ural mountain peak winter wind",
