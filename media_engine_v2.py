@@ -769,6 +769,80 @@ def _normalize_dyatlov_opening_ski_scene(
     }
 
 
+def _normalize_dyatlov_historic_ski_equipment_scene(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use an attributed 1958 Dyatlov portrait instead of unrelated ski-equipment stock."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    context = " ".join((query, segment, topic_context))
+    is_dyatlov = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", context, re.IGNORECASE)
+    )
+    asks_for_ski_equipment = (
+        bool(re.search(r"\b(?:ski|skis|esqui|esquis)\b", query, re.IGNORECASE))
+        and bool(re.search(r"\b(?:boot|boots|bota|botas)\b", query, re.IGNORECASE))
+    )
+    if not (is_dyatlov and asks_for_ski_equipment):
+        return None
+
+    # Commons file 51906749096 is a Petr Bartolomey portrait depicting
+    # Igor Dyatlov, dated January 1958 and licensed CC BY-SA 2.0.
+    # Use it as an attributed historical portrait only, not as evidence
+    # of the actual skis/boots or the February 1959 fatal expedition.
+    updated = "51906749096"
+    alt_queries = [
+        "Igor Dyatlov 51906749096",
+        "File:Поход на Приполярный Урал (январь 1958 года) - 51906749096.jpg",
+    ]
+    evidence_note = (
+        "Wikimedia Commons file Поход на Приполярный Урал (январь 1958 года) - "
+        "51906749096.jpg; portrait identified as Igor Dyatlov, dated January 1958, "
+        "photographed by Petr Bartolomey; licensed CC BY-SA 2.0. Use only as a "
+        "historical portrait from the earlier Subpolar Ural expedition. It does "
+        "not document the skis or boots mentioned in the narration and is not "
+        "a photograph of the fatal February 1959 expedition."
+    )
+    normalized_musts = ["person"]
+    if (
+        query == updated
+        and scene.get("alt_queries") == alt_queries
+        and scene.get("must_have") == normalized_musts
+        and scene.get("era") == "January 1958"
+        and scene.get("visual_evidence_note") == evidence_note
+    ):
+        return None
+
+    scene["query"] = updated
+    scene["alt_queries"] = alt_queries
+    scene["must_have"] = normalized_musts
+    scene["visual_mode"] = "human_context"
+    scene["shot_type"] = "medium"
+    scene["main_subject"] = "archival portrait of Igor Dyatlov in winter expedition clothing"
+    scene["environment"] = "snowy winter landscape of the Subpolar Urals"
+    scene["location"] = "Subpolar Urals, Soviet Union"
+    scene["era"] = "January 1958"
+    scene["visual_evidence_note"] = evidence_note
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = (
+        "January 1958 contextual portrait of Igor Dyatlov; not a photograph "
+        "of the ski equipment or the February 1959 fatal expedition"
+    )
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_SKI_EQUIPMENT_SCENE_USES_ATTRIBUTED_JANUARY_1958_PORTRAIT_CONTEXT",
+    }
+
+
 def _normalize_dyatlov_tent_visual_query(
     scene: dict[str, Any],
     topic_context: str,
@@ -1422,6 +1496,20 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
                 "SCENE_MARY_CELESTE_CONTEXT_NORMALIZED="
                 + json.dumps(
                     {"scene": scene_id, **mary_celeste_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dyatlov_ski_equipment_visual_normalization = _normalize_dyatlov_historic_ski_equipment_scene(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_ski_equipment_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_SKI_EQUIPMENT_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_ski_equipment_visual_normalization},
                     ensure_ascii=False,
                     separators=(",", ":"),
                 )
