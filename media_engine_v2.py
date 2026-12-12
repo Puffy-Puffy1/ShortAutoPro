@@ -559,42 +559,58 @@ def _normalize_dyatlov_february_date_visual_query(
     scene: dict[str, Any],
     topic_context: str,
 ) -> dict[str, str] | None:
-    """Use the incident's official 1959 case-opening record, not an unrelated calendar."""
+    """Use the official 1959 case-opening record for a split February 2 date cue."""
     query = str(scene.get("query") or "").strip()
     segment = str(scene.get("segment") or "").strip()
     is_dyatlov_case = bool(
         re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", topic_context, re.IGNORECASE)
     )
-    narrates_february_second_1959 = bool(
+    date_context = " ".join((segment, query))
+    has_february_second = bool(
         re.search(
-            r"\b(?:2\s+de\s+fevereiro\s+de\s+1959|february\s+2(?:nd)?[,]?\s+1959|2\s+february\s+1959)\b",
-            segment,
+            r"\b(?:2|02)\s+(?:de\s+)?fevereiro\b|\bfebruary\s+(?:2|2nd)\b|\b2\s+february\b",
+            date_context,
             re.IGNORECASE,
         )
     )
+    has_1959_year = bool(re.search(r"\b1959\b", date_context))
+    narrates_february_second_1959 = has_february_second and has_1959_year
     asks_for_calendar = bool(
         re.search(r"\b(?:calendar|calend[aá]rio)\b", query, re.IGNORECASE)
     )
     if not (is_dyatlov_case and narrates_february_second_1959 and asks_for_calendar):
         return None
 
+    # The file is the decision initiating a criminal investigation, not a
+    # calendar page and not a contemporaneous record of the night itself.
     updated = "Dyatlov.Volume 1.Page 1"
+    evidence_note = (
+        "Wikimedia Commons scan Dyatlov.Volume 1.Page 1.jpg. This is the official "
+        "decision initiating the criminal case about the Dyatlov Pass incident, "
+        "not a contemporaneous calendar page and not proof of the exact night "
+        "or cause of the incident. It is an investigation record from 1959."
+    )
     scene["query"] = updated
+    scene["alt_queries"] = [
+        "Dyatlov.Volume 1.Page 1",
+        "Dyatlov Pass 1959 decision to initiate criminal case first page",
+    ]
     scene["must_have"] = ["criminal case record"]
     scene["visual_mode"] = "document"
     scene["shot_type"] = "closeup"
-    scene["main_subject"] = "official 1959 Dyatlov criminal case record"
+    scene["main_subject"] = "official 1959 Dyatlov criminal case-opening record"
     scene["environment"] = "archival paper document"
     scene["location"] = "Ivdel Prosecutor's Office, Sverdlovsk Oblast, USSR"
     scene["era"] = "1959"
+    scene["visual_evidence_note"] = evidence_note
     preferences = scene.get("preferred_visuals") or []
     if isinstance(preferences, str):
         preferences = [preferences]
     if not isinstance(preferences, (list, tuple, set)):
         preferences = []
     preference = (
-        "official case-opening decision dated 26 February 1959; "
-        "investigation context, not a calendar or the incident date itself"
+        "official case-opening decision from 1959; investigation context, "
+        "not a calendar or the incident date itself"
     )
     if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
         preferences = [*preferences, preference]
@@ -604,6 +620,7 @@ def _normalize_dyatlov_february_date_visual_query(
         "to": updated,
         "reason": "DYATLOV_DATE_SCENE_USES_OFFICIAL_1959_CASE_RECORD_NOT_INACCURATE_CALENDAR",
     }
+
 
 
 def _normalize_dyatlov_closing_resolution_scene(
@@ -949,10 +966,15 @@ def _normalize_dyatlov_tent_location_map_scene(
     is_dyatlov = bool(
         re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", context, re.IGNORECASE)
     )
+    combined_scene = " ".join((query, segment))
     describes_abandoned_tent = (
-        bool(re.search(r"\b(?:abandoned|damaged|abandonad[ao]|danificad[ao])\b", query, re.IGNORECASE))
-        and bool(re.search(r"\b(?:tent|barraca)\w*\b", query, re.IGNORECASE))
-        and bool(re.search(r"\b(?:rasg\w*|cut|cort\w*|inside\s+out|por\s+dentro)\b", segment, re.IGNORECASE))
+        bool(re.search(r"\b(?:tent|barraca)\w*\b", combined_scene, re.IGNORECASE))
+        and bool(re.search(
+            r"\b(?:abandoned|damaged|abandonad[ao]|danificad[ao]|rasg\w*|cut|cort\w*|torn|ripped|inside\s+out|por\s+dentro)\b",
+            combined_scene,
+            re.IGNORECASE,
+        ))
+        and str(scene.get("visual_mode") or "").strip().casefold() != "map_context"
     )
     if not (is_dyatlov and describes_abandoned_tent):
         return None
@@ -1008,7 +1030,7 @@ def _normalize_dyatlov_ural_winter_scene(
     scene: dict[str, Any],
     topic_context: str,
 ) -> dict[str, str] | None:
-    """Use an attributed Commons landscape as clearly labelled Ural geography context."""
+    """Choose distinct, attributed winter landscapes for separate Dyatlov geography scenes."""
     query = str(scene.get("query") or "").strip()
     segment = str(scene.get("segment") or "").strip()
     visual_mode = str(scene.get("visual_mode") or scene.get("modo_visual") or "").strip().casefold()
@@ -1021,12 +1043,10 @@ def _normalize_dyatlov_ural_winter_scene(
         re.search(r"\b(?:ural|urals|montes?\s+urais)\b", context, re.IGNORECASE)
     )
     requests_winter_mountains = (
-        bool(re.search(r"\b(?:mountain|mountains|montanha|montanhas|slope|encosta|wilderness)\b", context, re.IGNORECASE))
+        bool(re.search(r"\b(?:mountain|mountains|montanha|montanhas|slope|encosta|wilderness|trail|trilha|pass|passo)\b", context, re.IGNORECASE))
         and bool(re.search(r"\b(?:snow|snowy|snowfall|winter|ice|icy|nevasca|neve)\b", context, re.IGNORECASE))
     )
-    is_named_site = bool(
-        re.search(r"\bkholat\s+syakhl\b", context, re.IGNORECASE)
-    )
+    is_named_site = bool(re.search(r"\bkholat\s+syakhl\b", context, re.IGNORECASE))
     if not (
         is_dyatlov
         and references_urals
@@ -1036,22 +1056,53 @@ def _normalize_dyatlov_ural_winter_scene(
     ):
         return None
 
-    # This CC BY 2.0 Commons photograph depicts snowy peaks near Saranpaul,
-    # Khanty-Mansi, in the Prepolar Urals. It is geographic context only:
-    # it is not the exact Kholat Syakhl slope or a 1959 expedition photograph.
-    updated = "Mountain lakes and clouds over snowy peaks in Urals.jpg"
-    evidence_note = (
-        "Wikimedia Commons file Mountain lakes and clouds over snowy peaks in Urals.jpg. "
-        "The file description identifies snowy peaks near Saranpaul, Khanty-Mansi "
-        "Autonomous Okrug, Russia; it is licensed CC BY 2.0. Use as modern geographic "
-        "context from the Prepolar Urals only, not as a photograph of Kholat Syakhl "
-        "or the 1959 Dyatlov expedition."
+    pass_trail_scene = bool(
+        re.search(r"\b(?:mountain\s+pass|pass\s+trail|trail|trilha|passo\s+de\s+montanha)\b", query, re.IGNORECASE)
     )
-    alt_queries = [
-        "Mountain lakes and clouds over snowy peaks in Urals",
-        "snowy mountain peaks Saranpaul Khanty Mansi Russia",
-        "Prepolar Urals snowy mountain peaks landscape",
-    ]
+    if pass_trail_scene:
+        # This photograph shows a winter landscape in Yugyd Va National Park,
+        # Komi Republic, within the Prepolar Urals. It is distinct from the
+        # Saranpaul landscape used for broad aerial context and is not Kholat Syakhl.
+        updated = "Приполярный Урал зимой.jpg"
+        evidence_note = (
+            "Wikimedia Commons file Приполярный Урал зимой.jpg; photographed by Aysa t "
+            "on 20 March 2021 in Yugyd Va National Park, Komi Republic, Russia; licensed "
+            "CC BY-SA 4.0. Modern regional winter landscape from the Prepolar Urals only; "
+            "not a photograph of Kholat Syakhl, the Dyatlov Pass route, or the 1959 expedition."
+        )
+        alt_queries = [
+            "Приполярный Урал зимой",
+            "Prepolar Urals winter Yugyd Va National Park Komi Russia",
+        ]
+        main_subject = "snow-covered winter landscape in Yugyd Va National Park"
+        environment = "winter mountains and snow in the Prepolar Urals"
+        location = "Yugyd Va National Park, Komi Republic, Russia; regional context, not Kholat Syakhl"
+        era = "20 March 2021; modern regional winter landscape, not 1959 archival imagery"
+        reason = "DYATLOV_PASS_SCENE_USES_DISTINCT_ATTRIBUTED_PREPOLAR_URALS_WINTER_PHOTO"
+        shot_type = "wide"
+    else:
+        # This CC BY 2.0 Commons photograph depicts snowy peaks near Saranpaul,
+        # Khanty-Mansi, in the Prepolar Urals. It is broad geographic context only.
+        updated = "Mountain lakes and clouds over snowy peaks in Urals.jpg"
+        evidence_note = (
+            "Wikimedia Commons file Mountain lakes and clouds over snowy peaks in Urals.jpg. "
+            "The file description identifies snowy peaks near Saranpaul, Khanty-Mansi "
+            "Autonomous Okrug, Russia; it is licensed CC BY 2.0. Use as modern geographic "
+            "context from the Prepolar Urals only, not as a photograph of Kholat Syakhl "
+            "or the 1959 Dyatlov expedition."
+        )
+        alt_queries = [
+            "Mountain lakes and clouds over snowy peaks in Urals",
+            "snowy mountain peaks Saranpaul Khanty Mansi Russia",
+            "Prepolar Urals snowy mountain peaks landscape",
+        ]
+        main_subject = "snowy mountain peaks and lakes in the Prepolar Ural region"
+        environment = "clouds over snow-covered Ural peaks and mountain lakes"
+        location = "Prepolar Urals near Saranpaul, Khanty-Mansi Autonomous Okrug, Russia"
+        era = "6 April 2007; modern geographic context, not a 1959 archival photograph"
+        reason = "DYATLOV_URAL_CONTEXT_USES_ATTRIBUTED_PREPOLAR_URALS_LANDSCAPE"
+        shot_type = "wide"
+
     already_normalized = (
         query.casefold() == updated.casefold()
         and scene.get("visual_evidence_note") == evidence_note
@@ -1062,24 +1113,25 @@ def _normalize_dyatlov_ural_winter_scene(
 
     scene["query"] = updated
     scene["alt_queries"] = alt_queries
-    scene["main_subject"] = "snowy mountain peaks and lakes in the Prepolar Ural region"
-    scene["environment"] = "clouds over snow-covered Ural peaks and mountain lakes"
-    scene["location"] = "Prepolar Urals near Saranpaul, Khanty-Mansi Autonomous Okrug, Russia"
-    scene["era"] = "6 April 2007; modern geographic context, not a 1959 archival photograph"
+    scene["main_subject"] = main_subject
+    scene["environment"] = environment
+    scene["location"] = location
+    scene["era"] = era
     scene["visual_evidence_note"] = evidence_note
-    scene["shot_type"] = "wide"
+    scene["shot_type"] = shot_type
     return {
         "from": query,
         "to": updated,
-        "reason": "DYATLOV_URAL_CONTEXT_USES_ATTRIBUTED_PREPOLAR_URALS_LANDSCAPE",
+        "reason": reason,
     }
+
 
 
 def _normalize_dyatlov_ural_map_visual_query(
     scene: dict[str, Any],
     topic_context: str,
 ) -> dict[str, str] | None:
-    """Select distinct, licensed Commons maps for overview, terrain, and incident context."""
+    """Select distinct, licensed Commons maps for overview, section and incident context."""
     query = str(scene.get("query") or "").strip()
     segment = str(scene.get("segment") or "").strip()
     visual_mode = str(scene.get("visual_mode") or "").strip().casefold()
@@ -1101,7 +1153,22 @@ def _normalize_dyatlov_ural_map_visual_query(
     if not (is_dyatlov_case and references_urals and requests_map):
         return None
 
-    if re.search(r"\b(?:marker|pass\s+location|mountain\s+pass)\b", query, re.IGNORECASE):
+    if re.search(r"\b(?:section|se[cç][aã]o|close[- ]?up|detail|detalhe)\b", query, re.IGNORECASE):
+        updated = "Dyatlov pass incident accurate fancy map 4.svg"
+        alt_queries = [
+            "File:Dyatlov pass incident accurate fancy map 4.svg",
+            "Dyatlov pass incident accurate fancy map 4",
+        ]
+        source_note = (
+            "Wikimedia Commons: Dyatlov pass incident accurate fancy map 4.svg; "
+            "author Merikanto, dated 31 January 2021; own work, licensed CC BY-SA 4.0. "
+            "Retrospective location diagram of the cedar, ravine and some body positions. "
+            "Use as a reconstruction/context map only, not as independent proof of the "
+            "exact 1959 sequence or disputed positions."
+        )
+        era = "31 January 2021; retrospective location map, not a 1959 archival record"
+        reason = "DYATLOV_URAL_MAP_USES_ATTRIBUTED_SECTION_DETAIL_MAP"
+    elif re.search(r"\b(?:marker|pass\s+location|mountain\s+pass)\b", query, re.IGNORECASE):
         updated = "Dyatlov pass incident accurate fancy map 3.svg"
         alt_queries = [
             "File:Dyatlov pass incident accurate fancy map 3.svg",
@@ -1116,7 +1183,7 @@ def _normalize_dyatlov_ural_map_visual_query(
         )
         era = "31 January 2021; retrospective incident map, not a 1959 archival record"
         reason = "DYATLOV_URAL_MAP_USES_ATTRIBUTED_INCIDENT_OVERVIEW_MAP"
-    elif re.search(r"\b(?:aerial|overview|regional|broad)\b", query, re.IGNORECASE):
+    elif re.search(r"\b(?:aerial|overview|regional|broad|region)\b", query, re.IGNORECASE):
         updated = "Dyatlov pass incident accurate fancy map 1.svg"
         alt_queries = [
             "File:Dyatlov pass incident accurate fancy map 1.svg",
