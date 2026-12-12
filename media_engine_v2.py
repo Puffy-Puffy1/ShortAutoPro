@@ -1131,7 +1131,7 @@ def _normalize_dyatlov_ural_map_visual_query(
     scene: dict[str, Any],
     topic_context: str,
 ) -> dict[str, str] | None:
-    """Select distinct, licensed Commons maps for overview, section and incident context."""
+    """Select distinct licensed Commons maps from named Dyatlov location context."""
     query = str(scene.get("query") or "").strip()
     segment = str(scene.get("segment") or "").strip()
     visual_mode = str(scene.get("visual_mode") or "").strip().casefold()
@@ -1142,7 +1142,7 @@ def _normalize_dyatlov_ural_map_visual_query(
     )
     references_urals = bool(
         re.search(
-            r"\b(?:montes?\s+urais|ural(?:\s+mountains?)?|urals)\b",
+            r"\b(?:montes?\s+urais|ural(?:\s+mountains?)?|urals|kholat\s+syakhl|dyatlov\s+pass)\b",
             search_context,
             re.IGNORECASE,
         )
@@ -1153,7 +1153,14 @@ def _normalize_dyatlov_ural_map_visual_query(
     if not (is_dyatlov_case and references_urals and requests_map):
         return None
 
-    if re.search(r"\b(?:section|se[cç][aã]o|close[- ]?up|detail|detalhe)\b", query, re.IGNORECASE):
+    is_section_detail = bool(
+        re.search(r"\b(?:section|se[cç][aã]o|close[- ]?up|detail|detalhe)\b", query, re.IGNORECASE)
+        or (
+            re.search(r"\btopographic\b", query, re.IGNORECASE)
+            and re.search(r"\b(?:region|regional|pass)\b", query, re.IGNORECASE)
+        )
+    )
+    if is_section_detail:
         updated = "Dyatlov pass incident accurate fancy map 4.svg"
         alt_queries = [
             "File:Dyatlov pass incident accurate fancy map 4.svg",
@@ -1187,7 +1194,7 @@ def _normalize_dyatlov_ural_map_visual_query(
         re.search(r"\b(?:aerial|overview|regional|broad)\b", query, re.IGNORECASE)
         or (
             re.search(r"\bregion\b", query, re.IGNORECASE)
-            and not re.search(r"\b(?:topographic|section|close[- ]?up|detail)\b", query, re.IGNORECASE)
+            and not re.search(r"\btopographic\b", query, re.IGNORECASE)
         )
     ):
         updated = "Dyatlov pass incident accurate fancy map 1.svg"
