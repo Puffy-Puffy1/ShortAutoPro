@@ -865,6 +865,87 @@ def _normalize_dyatlov_historic_ski_equipment_scene(
 
 
 
+def _normalize_dyatlov_memorial_cross_scene(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Replace a non-existent snowy cross visual with the documented group grave memorial."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    context = " ".join((topic_context, query, segment))
+    is_dyatlov = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", context, re.IGNORECASE)
+    )
+    requests_memorial = bool(
+        re.search(r"\b(?:memorial|monument|cross|cruz|memorial\s+cross|cruz\s+memorial)\b", query, re.IGNORECASE)
+    )
+    describes_incident_or_group = bool(
+        re.search(r"\b(?:nine|nove|hikers|skiers|esquiadores|grupo|group|morte|died|death)\b", context, re.IGNORECASE)
+    )
+    if not (is_dyatlov and requests_memorial and describes_incident_or_group):
+        return None
+
+    updated = "Фото членов тургруппы Игоря Дятлова.jpg"
+    alt_queries = [
+        "File:Фото членов тургруппы Игоря Дятлова.jpg",
+        "Фото членов тургруппы Игоря Дятлова",
+        "Mikhaylov Cemetery Yekaterinburg Dyatlov group grave 2012",
+    ]
+    evidence_note = (
+        "Wikimedia Commons file Фото членов тургруппы Игоря Дятлова.jpg; "
+        "photographed by Dmitry Nikishin on 11 June 2012 at Mikhaylov Cemetery, "
+        "Yekaterinburg; released by the author into the public domain. The image "
+        "shows the grave memorial with nine portrait plaques for the Dyatlov group. "
+        "Use as a cemetery memorial context only: it is not a cross, not a mountain "
+        "memorial, and not a photograph of Kholat Syakhl or the 1959 expedition."
+    )
+    raw_musts = scene.get("must_have") or []
+    if isinstance(raw_musts, str):
+        raw_musts = [raw_musts]
+    if not isinstance(raw_musts, (list, tuple, set)):
+        raw_musts = []
+    normalized_musts = [
+        str(item).strip() for item in raw_musts
+        if str(item or "").strip().casefold() not in {"cross", "crosses", "cruz", "cruzes"}
+    ]
+    already_normalized = (
+        query.casefold() == updated.casefold()
+        and scene.get("visual_evidence_note") == evidence_note
+        and scene.get("alt_queries") == alt_queries
+        and scene.get("must_have") == normalized_musts
+    )
+    if already_normalized:
+        return None
+
+    scene["query"] = updated
+    scene["alt_queries"] = alt_queries
+    scene["must_have"] = normalized_musts
+    scene["main_subject"] = "grave memorial with nine portrait plaques for the Dyatlov group"
+    scene["environment"] = "Mikhaylov Cemetery in Yekaterinburg"
+    scene["location"] = "Mikhaylov Cemetery, Yekaterinburg, Russia; cemetery memorial, not the mountain incident site"
+    scene["era"] = "11 June 2012; photograph of a later cemetery memorial, not 1959 archival evidence"
+    scene["visual_evidence_note"] = evidence_note
+    scene["visual_mode"] = "memorial_context"
+    scene["shot_type"] = "medium"
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = (
+        "Show the cemetery grave memorial with nine portrait plaques; do not depict "
+        "or caption it as a cross, mountain memorial, or Kholat Syakhl scene."
+    )
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_MEMORIAL_SCENE_USES_IDENTIFIED_PUBLIC_DOMAIN_GROUP_GRAVE_PHOTO",
+    }
+
+
 def _normalize_dyatlov_mansi_language_text_scene(
     scene: dict[str, Any],
     topic_context: str,
@@ -1847,6 +1928,20 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
                 "SCENE_DYATLOV_TENT_MAP_CONTEXT_NORMALIZED="
                 + json.dumps(
                     {"scene": scene_id, **tent_location_map_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dyatlov_memorial_visual_normalization = _normalize_dyatlov_memorial_cross_scene(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_memorial_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_MEMORIAL_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_memorial_visual_normalization},
                     ensure_ascii=False,
                     separators=(",", ":"),
                 )
