@@ -1248,6 +1248,36 @@ class MediaEngineV2FailureTests(unittest.TestCase):
                     )
             download.assert_not_called()
 
+    def test_named_dyatlov_tent_maps_and_incident_maps_are_allowed_but_other_svgs_are_not(self):
+        allowed = [
+            "Dyatlov pass incident accurate fancy map 3.svg",
+            "Dyatlov pass incident accurate fancy map 4.svg",
+            "Dyatlov pass incident accurate mountain and tent map 1.svg",
+            "Dyatlov pass incident accurate mountain and tent map 2.svg",
+        ]
+        for title in allowed:
+            candidate = {
+                "title": title,
+                "description": "Dyatlov Pass incident topographic map of the Ural mountains and tent location",
+                "tags": ["Dyatlov Pass", "map", "Ural mountains"],
+            }
+            with self.subTest(title=title):
+                self.assertFalse(
+                    media_engine_v2._is_non_photographic_asset(
+                        candidate, "Dyatlov Pass incident map",
+                    )
+                )
+
+        unrelated = {
+            "title": "Generic Dyatlov map marker icon.svg",
+            "description": "Map pin pictogram and location icon",
+        }
+        self.assertTrue(
+            media_engine_v2._is_non_photographic_asset(
+                unrelated, "Dyatlov Pass incident map",
+            )
+        )
+
     def test_named_dyatlov_commons_svg_map_is_not_misclassified_as_icon_artwork(self):
         candidate = {
             "fonte": "Wikimedia",
@@ -1908,6 +1938,48 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
             "DYATLOV_URAL_MAP_USES_ATTRIBUTED_DETAILED_COMMONS_MAP",
         )
 
+    def test_dyatlov_pass_marker_uses_a_distinct_attributed_incident_map(self):
+        scene = {
+            "query": "mountain pass marker Dyatlov Pass Ural mountains high contrast map",
+            "segment": "A montanha ganhou o nome de Passo Dyatlov.",
+            "visual_mode": "map_context",
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_map_visual_query(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertEqual(
+            scene["query"],
+            "Dyatlov pass incident accurate fancy map 3.svg",
+        )
+        self.assertIn("CC BY-SA 4.0", scene["visual_evidence_note"])
+        self.assertIn("map of the Dyatlov Pass incident", scene["visual_evidence_note"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_URAL_MAP_USES_ATTRIBUTED_INCIDENT_OVERVIEW_MAP",
+        )
+
+    def test_dyatlov_abandoned_tent_scene_uses_distinct_attributed_tent_location_map(self):
+        scene = {
+            "query": "abandoned damaged tent in deep snow winter",
+            "segment": "O grupo rasgou as barracas de dentro para fora.",
+            "visual_mode": "human_context",
+        }
+        result = media_engine_v2._normalize_dyatlov_tent_location_map_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertEqual(
+            scene["query"],
+            "Dyatlov pass incident accurate mountain and tent map 1.svg",
+        )
+        self.assertEqual(scene["must_have"], ["map", "dyatlov"])
+        self.assertEqual(scene["visual_mode"], "map_context")
+        self.assertIn("CC BY-SA 4.0", scene["visual_evidence_note"])
+        self.assertIn("not a photograph of the recovered tent", scene["visual_evidence_note"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_TENT_SCENE_USES_ATTRIBUTED_MOUNTAIN_AND_TENT_LOCATION_MAP",
+        )
+
     def test_dyatlov_map_normalization_does_not_apply_to_unrelated_topics(self):
         scene = {
             "query": "topographic map of Ural mountains and snowy slope",
@@ -1922,7 +1994,7 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
 
     def test_dyatlov_ski_equipment_scene_uses_attributed_january_1958_portrait(self):
         scene = {
-            "query": "historic mountaineering skis and boots vintage equipment",
+            "query": "vintage 1950s Soviet skiers resting winter camp",
             "segment": "The group prepared for the harsh winter route.",
             "visual_mode": "object_detail",
         }
@@ -1963,8 +2035,8 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
 
     def test_dyatlov_tent_normalization_uses_licensed_1958_ural_context(self):
         scene = {
-            "query": "vintage canvas tent torn from inside in snow",
-            "segment": "Nove esquiadores rasgaram suas próprias barracas por dentro",
+            "query": "vintage torn canvas tent fabric in snow",
+            "segment": "Eles fugiram para a neve sem sapatos após rasgarem",
         }
         result = media_engine_v2._normalize_dyatlov_tent_visual_query(
             scene,
