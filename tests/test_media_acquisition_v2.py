@@ -178,16 +178,19 @@ class AcquisitionV2Tests(unittest.TestCase):
             scene, "mistérios históricos: Dyatlov Pass, 1959"
         )
         self.assertIsNotNone(result)
-        self.assertEqual(scene["query"], "Dyatlov Pass incident 02.jpg")
+        self.assertEqual(scene["query"], "51906843848")
         self.assertEqual(
             scene["alt_queries"],
             [
-                "File:Dyatlov Pass incident 02.jpg",
-                "Dyatlov Pass incident 02",
+                "Petr Bartolomey 51906843848",
+                "January 1958 Subpolar Ural expedition tent on skis Petr Bartolomey",
             ],
         )
-        self.assertIn("open deletion nomination", scene["visual_evidence_note"])
+        self.assertIn("CC BY-SA 2.0", scene["visual_evidence_note"])
+        self.assertIn("not the recovered Dyatlov tent", scene["visual_evidence_note"])
         self.assertIn("not a photograph of the act of cutting", scene["visual_evidence_note"])
+        self.assertEqual(scene["era"], "January 1958")
+        self.assertEqual(scene["visual_mode"], "human_context")
         self.assertEqual(scene["must_have"], ["tent"])
         self.assertEqual(scene["avoid"], ["modern nylon tent", "futuristic gear"])
 
