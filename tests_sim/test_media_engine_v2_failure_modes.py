@@ -1921,7 +1921,7 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
         )
         self.assertEqual(
             scene["query"],
-            "Dyatlov pass incident accurate fancy map 2.svg",
+            "Dyatlov pass incident accurate fancy map 4.svg",
         )
         self.assertEqual(
             scene["alt_queries"],
@@ -1931,11 +1931,11 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
             ],
         )
         self.assertIn("CC BY-SA 4.0", scene["visual_evidence_note"])
-        self.assertIn("Tent", scene["visual_evidence_note"])
-        self.assertIn("Cedar", scene["visual_evidence_note"])
+        self.assertIn("cedar", scene["visual_evidence_note"])
+        self.assertIn("ravine", scene["visual_evidence_note"])
         self.assertEqual(
             result["reason"],
-            "DYATLOV_URAL_MAP_USES_ATTRIBUTED_DETAILED_COMMONS_MAP",
+            "DYATLOV_URAL_MAP_USES_ATTRIBUTED_SECTION_DETAIL_MAP",
         )
 
     def test_dyatlov_pass_marker_uses_a_distinct_attributed_incident_map(self):
@@ -2017,6 +2017,26 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
         self.assertEqual(
             result["reason"],
             "DYATLOV_PASS_SCENE_USES_DISTINCT_ATTRIBUTED_PREPOLAR_URALS_WINTER_PHOTO",
+        )
+
+    def test_dyatlov_named_pass_map_does_not_require_ural_word_in_query(self):
+        scene = {
+            "query": "topographic map of Dyatlov Pass region winter high contrast map light background clear readable labels",
+            "segment": "Topographic map of the pass region.",
+            "visual_mode": "map_context",
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_map_visual_query(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertEqual(
+            scene["query"],
+            "Dyatlov pass incident accurate fancy map 4.svg",
+        )
+        self.assertEqual(scene["must_have"], ["map", "dyatlov"])
+        self.assertIn("CC BY-SA 4.0", scene["visual_evidence_note"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_URAL_MAP_USES_ATTRIBUTED_SECTION_DETAIL_MAP",
         )
 
     def test_dyatlov_map_normalization_does_not_apply_to_unrelated_topics(self):
