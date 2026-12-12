@@ -158,6 +158,9 @@ jobs:
           test -s "$PIPER_MODEL_PATH"
           export PIPER_MODEL="$PIPER_MODEL_PATH"
           export SHORT_TEMA="$TOPIC"
+          # Keep the live proof on the requested topic; do not let the selector randomize it.
+          export SHORT_TOPIC_EXACT="$TOPIC"
+          export SHORT_ALLOW_REPEAT_TOPIC=1
           export SHORTAUTOPRO_BASE="$GITHUB_WORKSPACE"
           export FIRST_VIDEO_LIVE=1
           echo "FIRST_VIDEO_ENTRYPOINT=main.py"
