@@ -217,7 +217,7 @@ class AcquisitionV2Tests(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertEqual(
             scene["query"],
-            "Dyatlov pass incident accurate fancy map 2",
+            "Dyatlov pass incident accurate fancy map 2.svg",
         )
         self.assertEqual(scene["must_have"], ["map", "dyatlov"])
         self.assertEqual(scene["avoid"], ["city", "modern cars"])
