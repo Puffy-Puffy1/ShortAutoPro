@@ -94,6 +94,27 @@ class FirstVideoRunContractTests(unittest.TestCase):
             workflow,
         )
 
+
+    def test_live_workflow_passes_explicit_topic_to_verified_topic_engine(self):
+        workflow_path = (
+            Path(__file__).resolve().parents[1]
+            / ".github"
+            / "workflows"
+            / "first-video-live.yml"
+        )
+        workflow = workflow_path.read_text(encoding="utf-8")
+        self.assertIn(
+            "TOPIC: ${{ inputs.topic || 'Incidente do Passo Dyatlov' }}",
+            workflow,
+        )
+        self.assertIn('export SHORT_TEMA="$TOPIC"', workflow)
+        self.assertIn('export SHORT_TOPIC_EXACT="$TOPIC"', workflow)
+        self.assertIn("export SHORT_ALLOW_REPEAT_TOPIC=1", workflow)
+        self.assertLess(
+            workflow.index('export SHORT_TEMA="$TOPIC"'),
+            workflow.index('export SHORT_TOPIC_EXACT="$TOPIC"'),
+        )
+
     def test_invalid_short_id_is_rejected(self):
         accepted, reason = evaluate_run_result(self.base, "../unsafe", 1)
         self.assertFalse(accepted)
