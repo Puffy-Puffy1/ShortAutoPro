@@ -125,6 +125,25 @@ class AcquisitionV2Tests(unittest.TestCase):
             scene["preferred_visuals"][0],
         )
 
+    def test_dyatlov_february_date_scene_handles_date_split_between_query_and_narration(self):
+        scene = {
+            "query": "soviet calendar page february 1959 vintage document",
+            "segment": "antiga União Soviética na noite de 2 de fevereiro de",
+            "visual_mode": "document",
+            "must_have": ["calendar"],
+        }
+        result = media_engine_v2._normalize_dyatlov_february_date_visual_query(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertEqual(scene["query"], "Dyatlov.Volume 1.Page 1")
+        self.assertEqual(scene["must_have"], ["criminal case record"])
+        self.assertIn("Wikimedia Commons scan", scene["visual_evidence_note"])
+        self.assertIn("not a contemporaneous calendar page", scene["visual_evidence_note"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_DATE_SCENE_USES_OFFICIAL_1959_CASE_RECORD_NOT_INACCURATE_CALENDAR",
+        )
+
     def test_dyatlov_february_date_normalization_is_scoped_to_topic_and_date(self):
         scene = {
             "query": "vintage 1959 calendar page showing February",
