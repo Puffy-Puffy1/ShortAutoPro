@@ -1920,6 +1920,47 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
             )
         )
 
+    def test_dyatlov_ski_equipment_scene_uses_attributed_january_1958_portrait(self):
+        scene = {
+            "query": "historic mountaineering skis and boots vintage equipment",
+            "segment": "The group prepared for the harsh winter route.",
+            "visual_mode": "object_detail",
+        }
+        result = media_engine_v2._normalize_dyatlov_historic_ski_equipment_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertEqual(scene["query"], "51906749096")
+        self.assertEqual(scene["alt_queries"][0], "Igor Dyatlov 51906749096")
+        self.assertEqual(scene["must_have"], ["person"])
+        self.assertEqual(scene["visual_mode"], "human_context")
+        self.assertEqual(scene["era"], "January 1958")
+        self.assertIn("CC BY-SA 2.0", scene["visual_evidence_note"])
+        self.assertIn("does not document the skis or boots", scene["visual_evidence_note"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_SKI_EQUIPMENT_SCENE_USES_ATTRIBUTED_JANUARY_1958_PORTRAIT_CONTEXT",
+        )
+
+    def test_dyatlov_ski_equipment_portrait_normalization_is_scoped(self):
+        unrelated = {
+            "query": "historic mountaineering skis and boots vintage equipment",
+            "segment": "A winter expedition.",
+        }
+        self.assertIsNone(
+            media_engine_v2._normalize_dyatlov_historic_ski_equipment_scene(
+                unrelated, "history of mountaineering"
+            )
+        )
+        non_equipment_scene = {
+            "query": "winter expedition group walking through snowy mountains",
+            "segment": "A Dyatlov winter trek.",
+        }
+        self.assertIsNone(
+            media_engine_v2._normalize_dyatlov_historic_ski_equipment_scene(
+                non_equipment_scene, "Incidente do Passo Dyatlov"
+            )
+        )
+
     def test_dyatlov_tent_normalization_uses_licensed_1958_ural_context(self):
         scene = {
             "query": "vintage canvas tent torn from inside in snow",
