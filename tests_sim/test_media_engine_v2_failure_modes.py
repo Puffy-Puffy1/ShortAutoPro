@@ -1836,7 +1836,7 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
         self.assertIn("CC BY 2.5", scene["visual_evidence_note"])
         self.assertIn("JAXA ASTER", scene["visual_evidence_note"])
         self.assertIn("not as independent proof", scene["visual_evidence_note"])
-        self.assertIn("map", scene["must_have"])
+        self.assertEqual(scene["must_have"], ["map", "dyatlov"])
         self.assertEqual(
             result["reason"],
             "DYATLOV_URAL_MAP_USES_ATTRIBUTED_OVERVIEW_COMMONS_MAP",
