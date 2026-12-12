@@ -1809,9 +1809,9 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
         self.assertEqual(
             queries,
             [
-                "Kholat Syakhl snow covered mountain Ural Mountains winter landscape",
-                "Dyatlov Pass Kholat Syakhl Ural Mountains historical winter photograph",
-                "Kholat Syakhl mountain ridge snowy wilderness aerial view",
+                "Зимний уральский лес.jpg",
+                "Winter forest in the Northern Urals Mount Shudya-Pendysh",
+                "Mount Shudya-Pendysh trees in snow Northern Urals",
             ],
         )
 
@@ -1854,17 +1854,32 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
             "DYATLOV_URAL_CONTEXT_USES_ATTRIBUTED_PREPOLAR_URALS_LANDSCAPE",
         )
 
-    def test_dyatlov_ural_winter_normalization_does_not_replace_named_site_or_unrelated_topic(self):
-        named_site = {
+    def test_dyatlov_kholat_scene_uses_attributed_northern_ural_regional_context(self):
+        scene = {
             "query": "Kholat Syakhl mountain snowy slope winter",
             "segment": "Kholat Syakhl in the northern Urals",
             "visual_mode": "location",
         }
-        self.assertIsNone(
-            media_engine_v2._normalize_dyatlov_ural_winter_scene(
-                named_site, "Incidente do Passo Dyatlov"
-            )
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "Incidente do Passo Dyatlov"
         )
+        self.assertEqual(scene["query"], "Зимний уральский лес.jpg")
+        self.assertEqual(scene["alt_queries"], [
+            "Зимний уральский лес",
+            "Winter forest in the Northern Urals",
+            "Mount Shudya-Pendysh trees in snow Northern Urals",
+        ])
+        self.assertEqual(scene["location"], "Mount Shudya-Pendysh, Northern Urals, Russia; regional context only, not Kholat Syakhl")
+        self.assertEqual(scene["era"], "6 January 2022; modern regional scenery, not the 1959 expedition")
+        self.assertIn("Dendaris", scene["visual_evidence_note"])
+        self.assertIn("CC BY 4.0", scene["visual_evidence_note"])
+        self.assertIn("not Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_KHOLAT_SCENE_USES_ATTRIBUTED_NORTHERN_URAL_REGIONAL_PHOTO",
+        )
+
+    def test_dyatlov_ural_winter_normalization_does_not_apply_to_unrelated_topic(self):
         unrelated = {
             "query": "remote Ural mountains snowy slope winter",
             "segment": "A remote mountain landscape",
