@@ -286,6 +286,26 @@ class AcquisitionV2Tests(unittest.TestCase):
             "DYATLOV_URAL_CONTEXT_USES_ATTRIBUTED_PREPOLAR_URALS_LANDSCAPE",
         )
 
+    def test_dyatlov_mansi_written_language_scene_uses_licensed_wiktionary_header(self):
+        scene = {
+            "query": "handwritten Mansi indigenous script translation sign",
+            "segment": "Syakhl Холат Сяхл cujo nome em mansi significa Montanha dos",
+            "visual_mode": "abstract_context",
+        }
+        result = media_engine_v2._normalize_dyatlov_mansi_language_text_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Mansi Wiktionary.png")
+        self.assertIn("Ewithu", scene["visual_evidence_note"])
+        self.assertIn("CC BY 4.0", scene["visual_evidence_note"])
+        self.assertIn("not a sign at Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertIn("does not prove the etymology", scene["visual_evidence_note"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_MANSI_SCENE_USES_ATTRIBUTED_CONTEMPORARY_WRITTEN_LANGUAGE_SAMPLE",
+        )
+
     def test_dyatlov_mansi_mountain_of_dead_scene_uses_licensed_prepolar_ural_context(self):
         scene = {
             "query": "bleak desolate snowy Ural mountain peak winter wind",
