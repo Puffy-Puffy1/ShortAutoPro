@@ -1036,9 +1036,14 @@ def _normalize_dyatlov_ural_winter_scene(
     visual_mode = str(scene.get("visual_mode") or scene.get("modo_visual") or "").strip().casefold()
     context = " ".join((topic_context, query, segment))
 
+    has_mansi_mountain_of_dead_context = (
+        bool(re.search(r"\bmansi\b", context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:mountain\s+of\s+the\s+dead|montanha\s+dos\s+mortos)\b", context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:ural|urals|montes?\s+urais)\b", context, re.IGNORECASE))
+    )
     is_dyatlov = bool(
         re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", context, re.IGNORECASE)
-    )
+    ) or has_mansi_mountain_of_dead_context
     references_urals = bool(
         re.search(r"\b(?:ural|urals|montes?\s+urais)\b", context, re.IGNORECASE)
     )
@@ -1060,7 +1065,29 @@ def _normalize_dyatlov_ural_winter_scene(
     pass_trail_scene = bool(
         re.search(r"\b(?:mountain\s+pass|pass\s+trail|trail|trilha|passo\s+de\s+montanha)\b", query, re.IGNORECASE)
     )
-    if is_named_site:
+    if has_mansi_mountain_of_dead_context and not is_named_site:
+        # The narration uses the Mansi name "Mountain of the Dead" without
+        # repeating Dyatlov. Use a third, distinct CC BY-SA 4.0 Commons winter
+        # landscape from the Prepolar Urals as regional context only.
+        updated = "Приполярный Урал зимой.jpg"
+        evidence_note = (
+            "Wikimedia Commons file Приполярный Урал зимой.jpg; photographed by Aysa t "
+            "on 20 March 2021 in Yugyd Va National Park, Komi Republic, Russia; licensed "
+            "CC BY-SA 4.0. Modern regional winter landscape from the Prepolar Urals only; "
+            "not Kholat Syakhl, not the Dyatlov Pass slope, and not the 1959 expedition."
+        )
+        alt_queries = [
+            "Приполярный Урал зимой",
+            "Prepolar Urals winter Yugyd Va National Park Komi Russia",
+            "snow-covered Prepolar Ural mountain landscape in winter",
+        ]
+        main_subject = "snow-covered winter mountain landscape in Yugyd Va National Park"
+        environment = "snowy peaks and mountain forest in the Prepolar Urals"
+        location = "Yugyd Va National Park, Komi Republic, Russia; regional context only, not Kholat Syakhl"
+        era = "20 March 2021; modern regional winter scenery, not the 1959 expedition"
+        reason = "DYATLOV_MANSI_MOUNTAIN_OF_DEAD_SCENE_USES_ATTRIBUTED_PREPOLAR_URAL_PHOTO"
+        shot_type = "wide"
+    elif is_named_site:
         # Commons has no clearly reusable photograph of the exact Kholat Syakhl
         # slope. Use a CC BY 4.0 photograph from Mount Shudya-Pendysh in the
         # Northern Urals as regional scenery only, with explicit non-identity
@@ -3309,8 +3336,20 @@ def _targeted_visual_search_queries(
     dyatlov_ural_winter_context = " ".join(
         (str(query or ""), str(scene_context or ""), *must_text)
     )
+    mansi_mountain_of_dead_context = (
+        bool(re.search(r"\bmansi\b", dyatlov_ural_winter_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:mountain\s+of\s+the\s+dead|montanha\s+dos\s+mortos)\b", dyatlov_ural_winter_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:ural|urals|montes?\s+urais)\b", dyatlov_ural_winter_context, re.IGNORECASE))
+    )
+    if mansi_mountain_of_dead_context:
+        searches = [
+            "Приполярный Урал зимой.jpg",
+            "Prepolar Urals winter Yugyd Va National Park Komi Russia",
+            "snow-covered Prepolar Ural mountain landscape in winter",
+        ][:max_searches]
+
     dyatlov_ural_winter_landscape = (
-        bool(re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", dyatlov_ural_winter_context, re.IGNORECASE))
+        (bool(re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", dyatlov_ural_winter_context, re.IGNORECASE)) or mansi_mountain_of_dead_context)
         and bool(re.search(r"\b(?:ural|urals|montes?\s+urais)\b", dyatlov_ural_winter_context, re.IGNORECASE))
         and bool(re.search(r"\b(?:mountain|mountains|montanha|montanhas|slope|encosta|wilderness)\b", dyatlov_ural_winter_context, re.IGNORECASE))
         and bool(re.search(r"\b(?:snow|snowy|snowfall|winter|ice|icy|nevasca|neve)\b", dyatlov_ural_winter_context, re.IGNORECASE))
