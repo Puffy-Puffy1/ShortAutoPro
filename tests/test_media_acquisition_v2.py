@@ -37,6 +37,468 @@ def write_cached_asset_sidecar(sidecar, asset, scene, short_id, scene_number):
     sidecar.write_text(json.dumps(record), encoding="utf-8")
 
 class AcquisitionV2Tests(unittest.TestCase):
+    def test_mary_celeste_discovery_scene_targets_documented_commons_engraving(self):
+        scene = {
+            "query": "abandoned nineteenth century sailing brig ship drifting at sea",
+            "segment": "Um navio foi encontrado perfeitamente navegável no oceano mas sem",
+            "visual_mode": "transport",
+            "shot_type": "wide",
+            "must_have": [],
+            "avoid": ["wrong person", "unrelated event"],
+        }
+        result = media_engine_v2._normalize_mary_celeste_abandoned_ship_visual_query(
+            scene, "O mistério do navio Mary Celeste"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Mary Celeste engraving")
+        self.assertEqual(scene["must_have"], ["ship", "Mary Celeste"])
+        self.assertEqual(scene["avoid"], ["wrong person", "unrelated event"])
+        self.assertEqual(scene["visual_mode"], "transport")
+        self.assertEqual(scene["shot_type"], "wide")
+        self.assertEqual(
+            scene["main_subject"],
+            "Mary Celeste brigantine (historical engraving)",
+        )
+        self.assertEqual(
+            scene["era"],
+            "1870–1890 retrospective engraving related to the 1872 Mary Celeste case",
+        )
+        self.assertIn("1870–1890", scene["visual_evidence_note"])
+        self.assertIn("not a photograph", scene["visual_evidence_note"])
+        self.assertIn("not a photograph", scene["visual_evidence_note"])
+        self.assertIn(
+            "public-domain historical engraving of the Mary Celeste",
+            scene["preferred_visuals"],
+        )
+
+    def test_mary_celeste_discovery_normalization_is_scoped_to_topic_and_scene(self):
+        scene = {
+            "query": "abandoned nineteenth century sailing brig ship drifting at sea",
+            "segment": "O capitão e sua família desapareceram sem deixar vestígios.",
+            "visual_mode": "transport",
+            "must_have": [],
+        }
+        result = media_engine_v2._normalize_mary_celeste_abandoned_ship_visual_query(
+            scene, "histórias de navios abandonados"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(
+            scene["query"],
+            "abandoned nineteenth century sailing brig ship drifting at sea",
+        )
+        self.assertEqual(scene["must_have"], [])
+
+    def test_mary_celeste_ship_requirement_is_proved_by_commons_asset_metadata(self):
+        result = verified_must(
+            {
+                "title": "Mary Celeste engraving.jpg",
+                "description": "Engraving of the Mary Celeste.",
+                "tags": ["Mary Celeste (ship, 1861)"],
+            },
+            {"must_have": ["ship", "Mary Celeste"]},
+        )
+        self.assertEqual(result["hits"], 2)
+        self.assertEqual(result["missing"], [])
+
+    def test_dyatlov_february_1959_date_scene_targets_official_case_record(self):
+        scene = {
+            "query": "vintage 1959 calendar page showing February",
+            "segment": "na noite de 2 de fevereiro de 1959.",
+            "visual_mode": "document",
+            "shot_type": "closeup",
+            "main_subject": "vintage calendar",
+            "must_have": ["calendar"],
+            "avoid": ["modern", "digital"],
+        }
+        result = media_engine_v2._normalize_dyatlov_february_date_visual_query(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Dyatlov.Volume 1.Page 1")
+        self.assertEqual(scene["must_have"], ["criminal case record"])
+        self.assertEqual(scene["avoid"], ["modern", "digital"])
+        self.assertEqual(scene["visual_mode"], "document")
+        self.assertEqual(scene["main_subject"], "official 1959 Dyatlov criminal case-opening record")
+        self.assertEqual(scene["era"], "1959")
+        self.assertIn(
+            "not a calendar or the incident date itself",
+            scene["preferred_visuals"][0],
+        )
+
+    def test_dyatlov_february_date_scene_handles_date_split_between_query_and_narration(self):
+        scene = {
+            "query": "soviet calendar page february 1959 vintage document",
+            "segment": "antiga União Soviética na noite de 2 de fevereiro de",
+            "visual_mode": "document",
+            "must_have": ["calendar"],
+        }
+        result = media_engine_v2._normalize_dyatlov_february_date_visual_query(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertEqual(scene["query"], "Dyatlov.Volume 1.Page 1")
+        self.assertEqual(scene["must_have"], ["criminal case record"])
+        self.assertIn("Wikimedia Commons scan", scene["visual_evidence_note"])
+        self.assertIn("not a contemporaneous calendar page", scene["visual_evidence_note"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_DATE_SCENE_USES_OFFICIAL_1959_CASE_RECORD_NOT_INACCURATE_CALENDAR",
+        )
+
+    def test_dyatlov_february_date_normalization_is_scoped_to_topic_and_date(self):
+        scene = {
+            "query": "vintage 1959 calendar page showing February",
+            "segment": "na noite de 2 de fevereiro de 1959.",
+            "visual_mode": "document",
+            "must_have": ["calendar"],
+        }
+        result = media_engine_v2._normalize_dyatlov_february_date_visual_query(
+            scene, "história de outro incidente histórico"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(scene["query"], "vintage 1959 calendar page showing February")
+        self.assertEqual(scene["must_have"], ["calendar"])
+
+        other_date = {
+            "query": "vintage 1959 calendar page showing February",
+            "segment": "No início de 1959, os investigadores abriram o arquivo.",
+            "visual_mode": "document",
+            "must_have": ["calendar"],
+        }
+        self.assertIsNone(
+            media_engine_v2._normalize_dyatlov_february_date_visual_query(
+                other_date, "Incidente do Passo Dyatlov"
+            )
+        )
+        self.assertEqual(other_date["must_have"], ["calendar"])
+
+    def test_dyatlov_case_record_must_is_proved_by_commons_asset_metadata(self):
+        result = verified_must(
+            {
+                "title": "Dyatlov.Volume 1.Page 1.jpg",
+                "description": (
+                    "Decision on the initiation of a criminal case on the occasion "
+                    "of the Dyatlov Pass incident"
+                ),
+                "tags": ["Dyatlov Pass incident"],
+            },
+            {"must_have": ["criminal case record"]},
+        )
+        self.assertEqual(result["hits"], 1)
+        self.assertEqual(result["missing"], [])
+
+    def test_dyatlov_cut_tent_search_targets_documented_archival_photo(self):
+        scene = {
+            "query": "group of skiers inside old canvas tent",
+            "segment": "Nove esquiadores rasgaram suas próprias barracas por dentro",
+            "must_have": ["tent"],
+            "avoid": ["modern nylon tent", "futuristic gear"],
+        }
+        result = media_engine_v2._normalize_dyatlov_tent_visual_query(
+            scene, "mistérios históricos: Dyatlov Pass, 1959"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "51906843848")
+        self.assertEqual(
+            scene["alt_queries"],
+            [
+                "Petr Bartolomey 51906843848",
+                "January 1958 Subpolar Ural expedition tent on skis Petr Bartolomey",
+            ],
+        )
+        self.assertIn("CC BY-SA 2.0", scene["visual_evidence_note"])
+        self.assertIn("not the recovered Dyatlov tent", scene["visual_evidence_note"])
+        self.assertIn("not a photograph of the act of cutting", scene["visual_evidence_note"])
+        self.assertEqual(scene["era"], "January 1958")
+        self.assertEqual(scene["visual_mode"], "human_context")
+        self.assertEqual(scene["must_have"], ["ski equipment", "tent"])
+        self.assertEqual(scene["avoid"], ["modern nylon tent", "futuristic gear"])
+
+    def test_dyatlov_tent_search_normalization_does_not_apply_to_other_topics(self):
+        scene = {
+            "query": "group of skiers inside old canvas tent",
+            "segment": "Nove esquiadores rasgaram suas próprias barracas por dentro",
+            "must_have": ["tent"],
+        }
+        result = media_engine_v2._normalize_dyatlov_tent_visual_query(
+            scene, "winter camping history"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(scene["query"], "group of skiers inside old canvas tent")
+
+    def test_dyatlov_ural_map_targets_event_specific_topographic_map(self):
+        scene = {
+            "query": "vintage 1959 map of ural mountains region high contrast map",
+            "segment": "Montanha dos Mortos nos Montes Urais em 1959",
+            "visual_mode": "map_context",
+            "must_have": ["mountain"],
+            "avoid": ["city", "modern cars"],
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_map_visual_query(
+            scene, "O Caso Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(
+            scene["query"],
+            "Dyatlov pass incident accurate fancy map 1.svg",
+        )
+        self.assertEqual(scene["must_have"], ["map", "dyatlov"])
+        self.assertEqual(scene["avoid"], ["city", "modern cars"])
+
+    def test_dyatlov_named_kholat_scene_uses_licensed_northern_ural_regional_photo(self):
+        scene = {
+            "query": "Kholat Syakhl mountain slope under heavy snow storm",
+            "segment": "Na encosta de Kholat Syakhl durante o inverno.",
+            "visual_mode": "location",
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Зимний уральский лес.jpg")
+        self.assertEqual(scene["era"], "6 January 2022; modern regional scenery, not the 1959 expedition")
+        self.assertIn("Mount Shudya-Pendysh", scene["visual_evidence_note"])
+        self.assertIn("Dendaris", scene["visual_evidence_note"])
+        self.assertIn("CC BY 4.0", scene["visual_evidence_note"])
+        self.assertIn("not Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_KHOLAT_SCENE_USES_ATTRIBUTED_NORTHERN_URAL_REGIONAL_PHOTO",
+        )
+
+    def test_dyatlov_winter_photo_softens_only_low_confidence_summer_avoid(self):
+        scene = {
+            "query": "remote Ural mountains snowy slope winter",
+            "segment": "A região norte dos Urais tem encostas cobertas de neve.",
+            "visual_mode": "environment",
+            "avoid": ["city", "summer"],
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["avoid"], ["city"])
+        self.assertTrue(
+            any("seasonal preference" in item.casefold() for item in scene["preferred_visuals"])
+        )
+        self.assertIn("CC BY 2.0", scene["visual_evidence_note"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_URAL_CONTEXT_USES_ATTRIBUTED_PREPOLAR_URALS_LANDSCAPE",
+        )
+
+    def test_dyatlov_memorial_scene_uses_public_domain_group_grave_metadata(self):
+        scene = {
+            "query": "memorial cross in snow mountain",
+            "segment": "foi um acontecimento que resultou na morte de nove esquiadores",
+            "visual_mode": "evidence",
+            "must_have": ["cross"],
+            "avoid": ["happy people"],
+        }
+        result = media_engine_v2._normalize_dyatlov_memorial_cross_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Фото членов тургруппы Игоря Дятлова.jpg")
+        self.assertEqual(scene["must_have"], [])
+        self.assertIn("Dmitry Nikishin", scene["visual_evidence_note"])
+        self.assertIn("released by the author into the public domain", scene["visual_evidence_note"])
+        self.assertIn("not a cross", scene["visual_evidence_note"])
+        self.assertEqual(scene["avoid"], ["happy people"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_MEMORIAL_SCENE_USES_IDENTIFIED_PUBLIC_DOMAIN_GROUP_GRAVE_PHOTO",
+        )
+
+    def test_dyatlov_mansi_written_language_scene_uses_licensed_wiktionary_header(self):
+        scene = {
+            "query": "handwritten Mansi indigenous script translation sign",
+            "segment": "Syakhl Холат Сяхл cujo nome em mansi significa Montanha dos",
+            "visual_mode": "abstract_context",
+        }
+        result = media_engine_v2._normalize_dyatlov_mansi_language_text_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Mansi Wiktionary.png")
+        self.assertIn("Ewithu", scene["visual_evidence_note"])
+        self.assertIn("CC BY 4.0", scene["visual_evidence_note"])
+        self.assertIn("not a sign at Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertIn("does not prove the etymology", scene["visual_evidence_note"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_MANSI_SCENE_USES_ATTRIBUTED_CONTEMPORARY_WRITTEN_LANGUAGE_SAMPLE",
+        )
+
+    def test_dyatlov_mansi_mountain_of_dead_scene_uses_licensed_prepolar_ural_context(self):
+        scene = {
+            "query": "bleak desolate snowy Ural mountain peak winter wind",
+            "segment": "mansi significa Montanha dos Mortos O passo de montanha",
+            "visual_mode": "abstract_context",
+            "avoid": ["wrong person", "unrelated event", "summer"],
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Приполярный Урал зимой.jpg")
+        self.assertIn("Aysa t", scene["visual_evidence_note"])
+        self.assertIn("CC BY-SA 4.0", scene["visual_evidence_note"])
+        self.assertIn("not Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertEqual(scene["avoid"], ["wrong person", "unrelated event"])
+        self.assertTrue(any("seasonal preference" in x.casefold() for x in scene["preferred_visuals"]))
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_MANSI_MOUNTAIN_OF_DEAD_SCENE_USES_ATTRIBUTED_PREPOLAR_URAL_PHOTO",
+        )
+
+
+        scene = {
+            "query": "vintage map of the Ural mountains",
+            "segment": "A map of the Ural region",
+            "visual_mode": "map_context",
+            "must_have": ["mountain"],
+            "avoid": ["city"],
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_map_visual_query(
+            scene, "geography of Russia"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(scene["query"], "vintage map of the Ural mountains")
+        self.assertEqual(scene["must_have"], ["mountain"])
+        self.assertEqual(scene["avoid"], ["city"])
+
+    def test_dyatlov_map_requirement_is_proved_by_commons_asset_metadata(self):
+        scene = {
+            "query": "vintage map of northern Ural mountains Soviet Union",
+            "segment": "de nove pessoas ao norte dos montes Urais",
+            "visual_mode": "map_context",
+            "must_have": [],
+            "avoid": [],
+        }
+        media_engine_v2._normalize_dyatlov_ural_map_visual_query(
+            scene, "O Caso Dyatlov"
+        )
+        expected_musts = scene["must_have"]
+        self.assertEqual(expected_musts, ["map", "dyatlov"])
+        result = verified_must(
+            {
+                "title": "Dyatlov pass incident accurate fancy map 2.svg",
+                "description": "Map of Dyatlov pass incident 1959 in the Ural mountains",
+                "tags": ["Dyatlov Pass incident"],
+            },
+            {"must_have": expected_musts},
+        )
+        self.assertEqual(result["hits"], 2)
+        self.assertEqual(result["missing"], [])
+
+        unrelated_map = verified_must(
+            {
+                "title": "Antique Map of Classical City of Sparta.jpg",
+                "description": "Historical map of the ancient Greek city of Sparta",
+            },
+            {"must_have": expected_musts},
+        )
+        self.assertEqual(unrelated_map["hits"], 1)
+        self.assertEqual(unrelated_map["missing"], ["dyatlov"])
+
+    def test_dyatlov_speculation_scene_targets_local_winter_river_context(self):
+        scene = {
+            "query": "mysterious dark shadows Ural mountain snow winter night",
+            "segment": "O caso gera intensas especulações.",
+            "visual_mode": "abstract_context",
+            "shot_type": "closeup",
+            "must_have": [],
+            "avoid": ["bright colors"],
+        }
+        result = media_engine_v2._normalize_dyatlov_speculation_visual_query(
+            scene, "O mistério dos corpos do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Ауспия 2015")
+        self.assertEqual(scene["must_have"], ["river"])
+        self.assertEqual(scene["avoid"], ["bright colors"])
+        self.assertEqual(scene["visual_mode"], "location")
+        self.assertEqual(scene["shot_type"], "wide")
+        self.assertIn("Auspiya River", scene["location"])
+        self.assertIn(
+            "2015 contextual location photograph, not archival evidence of the 1959 event",
+            scene["preferred_visuals"],
+        )
+
+    def test_dyatlov_speculation_visual_normalization_is_scoped_to_dyatlov(self):
+        scene = {
+            "query": "mysterious dark shadows Ural mountain snow winter night",
+            "segment": "O caso gera intensas especulações.",
+            "visual_mode": "abstract_context",
+            "must_have": [],
+        }
+        result = media_engine_v2._normalize_dyatlov_speculation_visual_query(
+            scene, "mistérios das montanhas do Himalaia"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(
+            scene["query"],
+            "mysterious dark shadows Ural mountain snow winter night",
+        )
+        self.assertEqual(scene["must_have"], [])
+
+    def test_dyatlov_river_requirement_is_proved_by_commons_asset_metadata(self):
+        result = verified_must(
+            {
+                "title": "Ауспия 2015.JPG",
+                "description": "Auspiya River in the Dyatlov Pass area, winter location photograph",
+                "tags": ["Auspiya River", "Dyatlov Pass incident"],
+            },
+            {"must_have": ["river"]},
+        )
+        self.assertEqual(result["hits"], 1)
+        self.assertEqual(result["missing"], [])
+
+    def test_elisa_lam_cecil_facade_targets_identified_commons_photo(self):
+        scene = {
+            "query": "Cecil Hotel building facade Los Angeles street view",
+            "segment": "após reclamações.",
+            "must_have": ["building"],
+            "avoid": ["person"],
+        }
+        result = media_engine_v2._normalize_cecil_hotel_exterior_visual_query(
+            scene, "A estranha morte de Elisa Lam no Hotel Cecil"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Hotel Cecil Room Rate Sign by Alvarenga")
+        self.assertEqual(scene["must_have"], ["hotel"])
+        self.assertEqual(scene["avoid"], ["person"])
+
+    def test_cecil_facade_normalization_is_scoped_to_elisa_lam_case(self):
+        scene = {
+            "query": "Cecil Hotel building facade Los Angeles street view",
+            "segment": "hotel exterior street view",
+            "must_have": ["building"],
+            "avoid": ["person"],
+        }
+        result = media_engine_v2._normalize_cecil_hotel_exterior_visual_query(
+            scene, "historic hotels in downtown Los Angeles"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(
+            scene["query"],
+            "Cecil Hotel building facade Los Angeles street view",
+        )
+        self.assertEqual(scene["must_have"], ["building"])
+        self.assertEqual(scene["avoid"], ["person"])
+
+    def test_cecil_hotel_must_is_supported_by_named_commons_asset_metadata(self):
+        result = verified_must(
+            {
+                "title": "Hotel Cecil Room Rate Sign by Alvarenga.jpg",
+                "description": "Photograph of the Los Angeles Cecil Hotel. Historic room rate advertisement visible.",
+                "tags": ["Cecil Hotel (Los Angeles)"],
+            },
+            {"must_have": ["hotel"]},
+        )
+        self.assertEqual(result["hits"], 1)
+        self.assertEqual(result["missing"], [])
+
     def test_canvas_tent_must_accepts_asset_metadata_for_tent(self):
         result = verified_must(
             {"title": "A damaged camping tent in a snowy field", "description": "snowfall"},
@@ -532,6 +994,80 @@ class AcquisitionV2Tests(unittest.TestCase):
                     with patch.object(render_engine_v2.sys, "argv", ["render_engine_v2.py", "--short-id", sid]):
                         self.assertNotEqual(render_engine_v2.main(), 0)
 
+    def test_scene_verification_intent_preserves_editorial_context(self):
+        intent = media_engine_v2._scene_verification_intent(
+            "O caso aconteceu nos montes Urais.",
+            "remote snowy mountain slope",
+            {
+                "main_subject": "Kholat Syakhl mountain slope",
+                "environment": "winter mountain terrain",
+                "location": "Kholat Syakhl",
+                "era": "1959",
+            },
+            "O Caso Dyatlov",
+        )
+        for expected in (
+            "Topic: O Caso Dyatlov",
+            "Narration: O caso aconteceu nos montes Urais.",
+            "Main subject: Kholat Syakhl mountain slope",
+            "Environment: winter mountain terrain",
+            "Location: Kholat Syakhl",
+            "Historical period: 1959",
+            "Visual direction: remote snowy mountain slope",
+        ):
+            self.assertIn(expected, intent)
+
+    def test_scene_context_gate_blocks_explicit_foreign_location(self):
+        scene = {"location": "Kholat Syakhl", "era": "1959"}
+        candidate = {
+            "title": "Juneau Icefield and Taku Glacier",
+            "description": "Aerial photograph of Alaska, United States.",
+        }
+        result = media_engine_v2._candidate_context_conflict(
+            scene, candidate, "O Caso Dyatlov"
+        )
+        self.assertIn("geographic_context_conflict", result)
+
+    def test_scene_context_gate_blocks_explicit_wrong_historical_period(self):
+        scene = {
+            "location": "Soviet Union",
+            "era": "1959",
+            "visual_mode": "document",
+            "main_subject": "archival document",
+        }
+        candidate = {
+            "title": "Soviet decree dated 8 February 1970",
+            "description": "Government decree dated 8 February 1970, Soviet archival document.",
+        }
+        result = media_engine_v2._candidate_context_conflict(
+            scene, candidate, "O Caso Dyatlov"
+        )
+        self.assertIn("historical_period_conflict", result)
+
+    def test_scene_context_gate_uses_topic_location_when_director_omits_it(self):
+        scene = {"location": "", "era": "1950s", "main_subject": "archival case files"}
+        candidate = {
+            "title": "National Archives and Records Administration photograph",
+            "description": "Two children in a United States archival photograph.",
+        }
+        result = media_engine_v2._candidate_context_conflict(
+            scene, candidate, "O Caso Dyatlov"
+        )
+        self.assertIn("geographic_context_conflict", result)
+
+    def test_scene_context_gate_does_not_reject_missing_geography_or_date_metadata(self):
+        scene = {"location": "Kholat Syakhl", "era": "1959"}
+        candidate = {
+            "title": "Snowy mountain landscape",
+            "description": "Snow-covered mountain slope.",
+        }
+        self.assertIsNone(
+            media_engine_v2._candidate_context_conflict(
+                scene, candidate, "O Caso Dyatlov"
+            )
+        )
+
+
     def test_historical_aviator_scene_intent_uses_observable_composition(self):
         intent = media_engine_v2._visual_scene_intent(
             "early female aviator standing outdoors",
@@ -571,6 +1107,74 @@ class AcquisitionV2Tests(unittest.TestCase):
         )
         self.assertEqual(intent, "person standing beside a red bicycle outdoors")
 
+    def test_scene_context_gate_allows_current_location_broll_for_historical_setting(self):
+        scene = {
+            "location": "Ural mountains",
+            "era": "1959",
+            "visual_mode": "location",
+            "main_subject": "snowy mountain slope",
+        }
+        candidate = {
+            "title": "Ural mountain winter landscape",
+            "description": "Photograph of a snowy Ural mountain slope taken in 2021.",
+        }
+        self.assertIsNone(
+            media_engine_v2._candidate_context_conflict(
+                scene, candidate, "O Caso Dyatlov"
+            )
+        )
+
+    def test_live_mary_celeste_hero_scene_targets_named_historical_engraving(self):
+        scene = {
+            "query": "abandoned sailing ship drifting on ocean",
+            "segment": (
+                "Provisões intocadas, velas içadas e zero tripulantes: "
+                "o bizarro mistério do navio encontrado à deriva."
+            ),
+            "visual_mode": "location",
+            "must_have": ["ship"],
+            "avoid": ["modern boat"],
+        }
+        result = media_engine_v2._normalize_mary_celeste_abandoned_ship_visual_query(
+            scene, "O mistério do navio Mary Celeste"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Mary Celeste engraving")
+        self.assertEqual(scene["must_have"], ["ship", "Mary Celeste"])
+        self.assertEqual(scene["main_subject"], "Mary Celeste brigantine (historical engraving)")
+
+    def test_mary_celeste_topic_does_not_turn_atlantic_map_into_ship_image(self):
+        scene = {
+            "query": "vintage nautical map of the atlantic ocean high contrast map",
+            "segment": (
+                "Em quatro de dezembro de mil oitocentos e setenta e dois, "
+                "um navio foi encontrado no Oceano Atlântico."
+            ),
+            "visual_mode": "map_context",
+            "must_have": ["ocean"],
+        }
+        result = media_engine_v2._normalize_mary_celeste_abandoned_ship_visual_query(
+            scene, "O mistério do navio Mary Celeste"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(
+            scene["query"],
+            "vintage nautical map of the atlantic ocean high contrast map",
+        )
+        self.assertEqual(scene["must_have"], ["ocean"])
+
+    def test_mary_celeste_two_ship_scene_keeps_both_vessels_in_visual_query(self):
+        scene = {
+            "query": "two vintage sailing ships meeting at sea",
+            "segment": "O Mary Celeste foi encontrado pelo bergantim Dei Gratia.",
+            "visual_mode": "location",
+            "must_have": ["ship"],
+        }
+        result = media_engine_v2._normalize_mary_celeste_abandoned_ship_visual_query(
+            scene, "O mistério do navio Mary Celeste"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(scene["query"], "two vintage sailing ships meeting at sea")
 
 if __name__ == "__main__":
     unittest.main()

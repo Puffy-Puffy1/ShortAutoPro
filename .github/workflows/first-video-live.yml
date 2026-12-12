@@ -3,58 +3,24 @@ name: ShortAutoPro FIRST_VIDEO Live Proof
 on:
   push:
     branches:
-      - fix/first-video-canonical-entrypoint-20261014
+      - fix/canonical-integrated-pipeline-20261102
     paths:
       - ".github/workflows/first-video-live.yml"
-      - ".github/actions/setup-ffmpeg/action.yml"
-      - "main.py"
-      - "roteiro.py"
-      - "script_claim_traceability.py"
-      - "audio.py"
-      - "audio_finalizer.py"
-      - "tests_sim/test_audio_finalizer.py"
-      - "tests_sim/test_audio_base.py"
-      - "scene_lossless_repair.py"
-      - "scene_director.py"
-      - "scene_must_policy.py"
-      - "semantic_integrity_gate.py"
-      - "media_engine_v2.py"
-      - "media_visual_verifier.py"
-      - "gemini_runtime.py"
-      - "tests_sim/test_media_visual_verifier.py"
-      - "tests_sim/test_gemini_runtime_unification.py"
-      - "tests_sim/test_media_engine_v2_failure_modes.py"
-      - "tests_sim/test_scene_must_policy.py"
-      - "tests_sim/test_media_engine_v2_contract.py"
-      - "media_must_verifier.py"
-      - "media_provider_router_v2.py"
-      - "profile_runtime.py"
-      - "config/channel_profiles.json"
-      - "preflight_check.sh"
-      - "health_check.sh"
-      - "visual_pipeline_bridge_v42.py"
-      - "visual_selection_engine_v4.py"
-      - "visual_qa.py"
-      - "tests_sim/test_rendered_visual_diversity.py"
-      - "tests_sim/test_media_provider_v2.py"
-      - "production_manifest.py"
-      - "render_engine_v2.py"
-      - "tests/test_media_acquisition_v2.py"
-      - "tests_sim/test_render_engine_v2_contract.py"
-      - "tests_sim/test_render_engine_v2_manifest_e2e.py"
-      - "release_gate.py"
-      - "shortauto_brain.py"
-      - "shortauto_intelligence_layer.py"
-      - "tests_sim/test_shortauto_intelligence_layer.py"
-      - "tests_sim/test_script_claim_traceability.py"
-      - "tests_sim/test_media_must_verifier.py"
-      - "tests_sim/test_shortauto_brain_integration.py"
-      - "tests_sim/test_shortauto_brain_evidence_map.py"
-      - "tests_sim/test_pipeline_gates.py"
-      - "docs/ARCHITECTURE_CONSOLIDATION_HISTORY.md"
       - "tests_sim/test_first_video_validation_contract.py"
-      - "first_video_run_contract.py"
-      - "tests_sim/test_first_video_run_contract.py"
+      - "media_engine_v2.py"
+      - "media_provider_router_v2.py"
+      - "tests_sim/test_media_provider_v2.py"
+      - "tests_sim/test_media_engine_v2_failure_modes.py"
+      - "source_ledger.py"
+      - "media_provenance_capture_v1.py"
+      - "tests_sim/test_source_ledger.py"
+      - "tests_sim/test_media_external_resilience.py"
+      - "visual_query_guard.py"
+      - "tests_sim/test_visual_query_guard.py"
+      - "tests/test_media_acquisition_v2.py"
+      - "scene_director.py"
+      - "scene_segment_integrity.py"
+      - "tests_sim/test_scene_segment_integrity.py"
   workflow_dispatch:
     inputs:
       topic:
@@ -67,8 +33,8 @@ on:
         type: string
 
 concurrency:
-  group: shortautopro-first-video-${{ github.ref }}
-  # A proof must match the current branch head; replace obsolete in-progress runs.
+  group: shortautopro-first-video-live
+  # Only the newest commit on this PR branch needs a costly live proof.
   cancel-in-progress: true
 
 permissions:
@@ -149,6 +115,12 @@ jobs:
       - name: Verify source-traceable script fallback
         run: python -m unittest tests_sim.test_script_claim_traceability -v
 
+      - name: Verify exact scene narration coverage
+        run: python -m unittest tests_sim.test_scene_segment_integrity -v
+
+      - name: Verify local visual-query named landmark fallback
+        run: python -m unittest tests_sim.test_visual_query_guard -v
+
       - name: Verify narration-only factual evidence
         run: python -m unittest tests_sim.test_shortauto_brain_evidence_map -v
 
@@ -164,44 +136,36 @@ jobs:
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: "gemini-3.5-flash-lite"
+          GEMINI_MODEL_CHAIN: "gemini-3.5-flash-lite,gemini-3.1-flash-lite"
           SAP_BRAIN_ENFORCE: "1"
-          TOPIC: ${{ inputs.topic || 'mistérios históricos e casos inexplicáveis' }}
+          TOPIC: ${{ inputs.topic || 'Incidente do Passo Dyatlov' }}
           SHORT_ID: ${{ inputs.short_id }}
           WHISPER_CLI: ${{ runner.temp }}/whisper.cpp/build/bin/whisper-cli
           WHISPER_MODEL: ${{ runner.temp }}/whisper.cpp/models/ggml-base.bin
         shell: bash
         run: |
           set -euo pipefail
-
-          # main.py is the repository's canonical production entrypoint.
-          # config.sh is machine-local and intentionally not committed; an empty
-          # runner-local shim lets the workflow rely on injected Actions env vars.
           if [ ! -f config.sh ]; then
             echo '# Ephemeral GitHub Actions config shim; secrets are injected via env.' > config.sh
           fi
-
-          # Give each workflow attempt a fresh, isolated production ID.
           RUN_SHORT_ID="${SHORT_ID:-gha_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}}"
           export SHORT_ID="$RUN_SHORT_ID"
           echo "short_id=$RUN_SHORT_ID" >> "$GITHUB_OUTPUT"
-
           PROFILE_EXPORTS="$(python profile_runtime.py --profile default --shell)"
           eval "$PROFILE_EXPORTS"
-          # Pin TTS to the exact model downloaded and checked by this workflow.
-          # This avoids runtime voice-name lookup differences across Piper CLI versions.
           PIPER_MODEL_PATH="$GITHUB_WORKSPACE/piper/voice/pt_BR-faber-medium.onnx"
           test -s "$PIPER_MODEL_PATH"
           export PIPER_MODEL="$PIPER_MODEL_PATH"
           export SHORT_TEMA="$TOPIC"
+          # Keep the live proof on the requested topic; do not let the selector randomize it.
+          export SHORT_TOPIC_EXACT="$TOPIC"
+          export SHORT_ALLOW_REPEAT_TOPIC=1
           export SHORTAUTOPRO_BASE="$GITHUB_WORKSPACE"
           export FIRST_VIDEO_LIVE=1
-
           echo "FIRST_VIDEO_ENTRYPOINT=main.py"
           echo "FIRST_VIDEO_PROFILE=$SAP_CHANNEL_PROFILE"
           echo "FIRST_VIDEO_THEME=$SHORT_TEMA"
-          # A publish approval block is not a render failure. Capture the canonical
-          # pipeline status, then accept only the exact human-approval-only block
-          # when this run has a non-empty MP4 and a matching release report.
           set +e
           python main.py run
           run_status=$?
@@ -230,7 +194,7 @@ jobs:
           assert float(d["format"].get("duration") or 0)>0
           print("FIRST_VIDEO_FFPROBE=PASS")
           PY
-          
+
       - name: Upload FIRST_VIDEO evidence
         if: always()
         uses: actions/upload-artifact@v4

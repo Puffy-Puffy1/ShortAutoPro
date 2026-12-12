@@ -104,6 +104,48 @@ class MediaProviderV2Tests(unittest.TestCase):
             variants,
         )
 
+    def test_night_water_search_keeps_expanding_after_metadata_match(self):
+        from media_provider_router_v2 import MediaProviderRouterV2
+
+        query = "dark eerie ocean horizon at night Bass Strait Australia"
+
+        class RecordingProvider:
+            def __init__(self):
+                self.queries = []
+
+            def search(self, variant, _must, _avoid):
+                self.queries.append(variant)
+                if len(self.queries) == 1:
+                    return [{
+                        "id": "first-catalog-hit",
+                        "fonte": "Fixture",
+                        "title": "Bass Strait dark ocean horizon at night",
+                        "avoid_hits": 0,
+                        "must_hits": 0,
+                    }]
+                return []
+
+        provider = RecordingProvider()
+        result = MediaProviderRouterV2(providers=[provider]).search(query, [], [])
+        self.assertEqual(len(result), 1)
+        self.assertEqual(len(provider.queries), len(_query_variants(query, [])))
+        self.assertGreater(len(provider.queries), 1)
+
+    def test_night_ocean_search_expands_context_without_relaxing_acceptance(self):
+        query = "dark eerie ocean horizon at night Bass Strait Australia"
+        variants = _query_variants(query, [])
+        self.assertLessEqual(len(variants), 8)
+        self.assertIn(query, variants)
+        self.assertTrue(
+            any(
+                ("ocean" in item.casefold() or "sea" in item.casefold() or "water" in item.casefold())
+                and ("night" in item.casefold() or "moonlit" in item.casefold())
+                for item in variants
+            ),
+            variants,
+        )
+        self.assertTrue(any("Bass Strait" in item for item in variants), variants)
+
     def test_car_must_uses_bounded_vehicle_retrieval_aliases(self):
         variants = _query_variants(
             "archival photograph of a car on a city street",
@@ -200,6 +242,20 @@ class MediaProviderV2Tests(unittest.TestCase):
         self.assertTrue(result["ok"], result)
         self.assertGreaterEqual(result["matched_count"], 2)
 
+    def test_wikimedia_rejects_unknown_restricted_and_disputed_licenses(self):
+        import media_provider_router_v2 as router
+        for name in (
+            "",
+            "CC BY-NC 4.0",
+            "CC BY-ND 4.0",
+            "PD-RU-exempt",
+            "PD RU exempt",
+            "Copyrighted, all rights reserved",
+        ):
+            self.assertFalse(router._wikimedia_license_is_reusable(name), name)
+        for name in ("Public domain", "CC BY 4.0", "CC BY-SA 2.0", "CC0"):
+            self.assertTrue(router._wikimedia_license_is_reusable(name), name)
+
     def test_wikimedia_object_name_supports_contextual_relevance_with_generic_filename(self):
         from unittest.mock import patch
         import media_provider_router_v2 as router
@@ -226,9 +282,13 @@ class MediaProviderV2Tests(unittest.TestCase):
                                     "thumbheight": 1080,
                                     "width": 3000,
                                     "height": 2000,
+                                    "descriptionurl": "https://commons.wikimedia.org/wiki/File:scan_001.jpg",
                                     "extmetadata": {
                                         "ObjectName": {"value": "Ancient manuscript on desk"},
                                         "ImageDescription": {"value": ""},
+                                        "Artist": {"value": "Example Creator"},
+                                        "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                                        "LicenseUrl": {"value": "https://creativecommons.org/licenses/by-sa/4.0/"},
                                     },
                                 }],
                                 "categories": [
@@ -252,6 +312,9 @@ class MediaProviderV2Tests(unittest.TestCase):
 
         self.assertEqual(len(candidates), 1)
         self.assertEqual(candidates[0]["object_name"], "Ancient manuscript on desk")
+        self.assertEqual(candidates[0]["license"], "CC BY-SA 4.0")
+        self.assertEqual(candidates[0]["credit_author"], "Example Creator")
+        self.assertEqual(candidates[0]["credit_page"], "https://commons.wikimedia.org/wiki/File:scan_001.jpg")
         relevance = router.query_relevance(query, candidates[0])
         self.assertTrue(relevance["ok"], relevance)
         self.assertIn("ancient", relevance["matched_terms"])
@@ -368,6 +431,95 @@ class MediaProviderV2Tests(unittest.TestCase):
         )
         self.assertIn("pilot microphone", variants)
         self.assertIn("aircraft microphone", variants)
+
+
+    def test_wikimedia_pdf_uses_only_a_sufficient_raster_thumbnail(self):
+        info = {
+            "mime": "application/pdf",
+            "thumbmime": "image/jpeg",
+            "thumburl": "https://upload.wikimedia.org/example/report.pdf/page1-960px-report.jpg",
+            "url": "https://upload.wikimedia.org/example/report.pdf",
+            "thumbwidth": 960,
+            "thumbheight": 1242,
+            "width": 1275,
+            "height": 1650,
+        }
+        self.assertEqual(_wikimedia_image_url(info), info["thumburl"])
+
+        missing_preview = dict(info, thumburl="", thumbmime="", thumbwidth=0, thumbheight=0)
+        self.assertEqual(_wikimedia_image_url(missing_preview), "")
+
+        undersized_preview = dict(info, thumbwidth=120, thumbheight=160)
+        self.assertEqual(_wikimedia_image_url(undersized_preview), "")
+
+    def test_wikimedia_search_keeps_pdf_only_when_raster_preview_exists(self):
+        from unittest.mock import patch
+        import media_provider_router_v2 as router
+
+        query = "Autopsy Report of Elisa Lam"
+
+        class Response:
+            ok = True
+            status_code = 200
+            headers = {}
+
+            def json(self):
+                common = {
+                    "mime": "application/pdf",
+                    "thumbmime": "image/jpeg",
+                    "thumburl": "https://upload.wikimedia.org/example/report.pdf/page1-960px-report.jpg",
+                    "url": "https://upload.wikimedia.org/example/report.pdf",
+                    "thumbwidth": 960,
+                    "thumbheight": 1242,
+                    "width": 1275,
+                    "height": 1650,
+                    "descriptionurl": "https://commons.wikimedia.org/wiki/File:Autopsy_Report_of_Elisa_Lam.pdf",
+                    "extmetadata": {
+                        "ObjectName": {"value": "Autopsy Report of Elisa Lam"},
+                        "ImageDescription": {"value": "County of Los Angeles Coroner autopsy report, dated 21 February 2013."},
+                        "Artist": {"value": "County of Los Angeles Coroner's Office"},
+                        "LicenseShortName": {"value": "Public Domain"},
+                        "LicenseUrl": {"value": ""},
+                    },
+                }
+                no_preview = dict(
+                    common,
+                    thumburl="",
+                    thumbmime="",
+                    thumbwidth=0,
+                    thumbheight=0,
+                )
+                return {
+                    "query": {
+                        "pages": {
+                            "123": {
+                                "pageid": 123,
+                                "title": "File:Autopsy Report of Elisa Lam.pdf",
+                                "imageinfo": [common],
+                                "categories": [{"title": "Category:Elisa Lam"}],
+                            },
+                            "456": {
+                                "pageid": 456,
+                                "title": "File:Unrelated Report.pdf",
+                                "imageinfo": [no_preview],
+                                "categories": [],
+                            },
+                        }
+                    }
+                }
+
+        with patch.object(router, "provider_gate", return_value=(True, "", 0)), \
+             patch.object(router.requests, "get", return_value=Response()), \
+             patch.object(router, "note_response", return_value="SUCCESS"), \
+             patch.object(router, "note_provider_event"), \
+             patch.object(router, "_WIKIMEDIA_CACHE", {}):
+            candidates = router.WikimediaProvider().search(query, ["document"], [])
+
+        self.assertEqual(len(candidates), 1)
+        self.assertEqual(candidates[0]["url"], "https://upload.wikimedia.org/example/report.pdf/page1-960px-report.jpg")
+        self.assertEqual(candidates[0]["source_file_mime"], "application/pdf")
+        self.assertEqual(candidates[0]["preview_mime"], "image/jpeg")
+        self.assertTrue(candidates[0]["is_document_preview"])
 
 if __name__ == "__main__":
     unittest.main()

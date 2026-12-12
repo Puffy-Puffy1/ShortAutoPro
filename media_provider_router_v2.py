@@ -259,10 +259,34 @@ class CoverrProvider(Provider):
         except Exception as exc: note_exception(self.name,exc)
         return out
 
+WIKIMEDIA_MIN_RASTER_PREVIEW_PIXELS = 320 * 180
+_WIKIMEDIA_RASTER_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def _wikimedia_pdf_preview_is_usable(info: dict[str, Any]) -> bool:
+    """Return true only when Commons supplies a sufficiently large raster preview."""
+    thumbnail = str(info.get("thumburl") or "").strip()
+    if not thumbnail:
+        return False
+    thumb_mime = str(info.get("thumbmime") or "").split(";", 1)[0].strip().casefold()
+    thumb_extension = Path(thumbnail.split("?", 1)[0]).suffix.casefold()
+    raster_preview = thumb_mime.startswith("image/") or thumb_extension in _WIKIMEDIA_RASTER_EXTENSIONS
+    try:
+        pixels = int(info.get("thumbwidth") or 0) * int(info.get("thumbheight") or 0)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return raster_preview and pixels >= WIKIMEDIA_MIN_RASTER_PREVIEW_PIXELS
+
+
 def _wikimedia_image_url(info: dict[str, Any]) -> str:
-    """Prefer a sufficiently large thumbnail, falling back to the original when needed."""
+    """Select an image URL; PDF originals are never sent to the image pipeline."""
     thumbnail = str(info.get("thumburl") or "").strip()
     original = str(info.get("url") or "").strip()
+    source_mime = str(info.get("mime") or "").split(";", 1)[0].strip().casefold()
+
+    if source_mime == "application/pdf":
+        return thumbnail if _wikimedia_pdf_preview_is_usable(info) else ""
+
     thumb_width = int(info.get("thumbwidth") or 0)
     thumb_height = int(info.get("thumbheight") or 0)
     original_width = int(info.get("width") or 0)
@@ -274,6 +298,37 @@ def _wikimedia_image_url(info: dict[str, Any]) -> str:
     if original and original_width * original_height >= min_pixels:
         return original
     return thumbnail or original
+
+
+def _wikimedia_license_is_reusable(value: str) -> bool:
+    """Accept only explicitly reusable Commons licence labels."""
+    name = re.sub(r"\s+", " ", str(value or "")).strip().casefold()
+    if not name:
+        return False
+    restricted = (
+        "non-commercial",
+        "noncommercial",
+        "non commercial",
+        "no derivatives",
+        "no-derivatives",
+        # This Russian-exemption claim is disputed for photographic works;
+        # require a separate rights review instead of treating it as reusable.
+        "pd-ru-exempt",
+        "pd ru exempt",
+    )
+    if any(marker in name for marker in restricted):
+        return False
+    if re.search(r"\bcc[\s-]*by[\s-]*(?:nc|nd)\b", name):
+        return False
+    allowed = (
+        "cc by",
+        "cc-by",
+        "cc0",
+        "public domain",
+        "public-domain",
+        "gfdl",
+    )
+    return name.startswith("pd") or any(marker in name for marker in allowed)
 
 
 class WikimediaProvider(Provider):
@@ -337,8 +392,9 @@ class WikimediaProvider(Provider):
             for item in pages.values():
                 info=(item.get("imageinfo") or [{}])[0]
                 url=_wikimedia_image_url(info)
-                mime=str(info.get("mime") or "")
-                if not url or not mime.startswith("image/"): continue
+                mime=str(info.get("mime") or "").split(";", 1)[0].strip().casefold()
+                pdf_preview = mime == "application/pdf" and _wikimedia_pdf_preview_is_usable(info)
+                if not url or not (mime.startswith("image/") or pdf_preview): continue
                 title=str(item.get("title") or "")
                 ext=info.get("extmetadata") or {}
                 def metadata_value(key):
@@ -353,6 +409,15 @@ class WikimediaProvider(Provider):
                     for category in (item.get("categories") or [])
                     if isinstance(category,dict) and category.get("title")
                 ]
+                license_name = metadata_value("LicenseShortName")
+                if not _wikimedia_license_is_reusable(license_name):
+                    continue
+                artist = metadata_value("Artist")
+                credit_page = str(
+                    info.get("descriptionurl")
+                    or "https://commons.wikimedia.org/wiki/" + title.replace(" ", "_")
+                ).strip()
+                license_url = metadata_value("LicenseUrl")
                 description_parts=[
                     title,
                     metadata_value("ObjectName"),
@@ -366,7 +431,15 @@ class WikimediaProvider(Provider):
                     object_name=metadata_value("ObjectName"),
                     image_description=metadata_value("ImageDescription"),
                     tags=categories,
-                    license="Wikimedia Commons",
+                    artist=artist,
+                    credit_author=artist,
+                    credit_license=license_name,
+                    credit_page=credit_page,
+                    license=license_name,
+                    license_url=license_url,
+                    source_file_mime=mime,
+                    preview_mime=str(info.get("thumbmime") or "") if pdf_preview else "",
+                    is_document_preview=pdf_preview,
                 ))
             _WIKIMEDIA_CACHE[cache_key] = [dict(item) for item in out]
             note_provider_event(self.name,"SUCCESS",item_count=len(out))
@@ -385,6 +458,15 @@ class LocalLibraryProvider(Provider):
             return search_candidates(query,must,avoid,limit=12)
         except Exception:
             return []
+
+def _is_night_water_context(query: str) -> bool:
+    """Identify night-time water scenes needing broader catalog discovery."""
+    raw = str(query or "")
+    return bool(
+        re.search(r"\b(?:ocean|sea|water|strait|coast)\b", raw, re.IGNORECASE)
+        and re.search(r"\b(?:night|nighttime|dark|moonlit|eerie)\b", raw, re.IGNORECASE)
+    )
+
 
 def _query_variants(query: str, must: list[str] | None = None) -> list[str]:
     """Build a small, deterministic set of retrieval fallbacks.
@@ -431,6 +513,34 @@ def _query_variants(query: str, must: list[str] | None = None) -> list[str]:
     if normalized and normalized.casefold() != raw.casefold():
         candidates.append(normalized)
 
+    # Night-water scenes are often indexed by broad maritime labels rather than
+    # the full editorial phrase. Add a few contextual alternatives while keeping
+    # the same night/water setting and location wording where available. These
+    # variants only affect discovery; the scene-intent pixel verifier stays strict.
+    night_water_context = _is_night_water_context(raw)
+    if night_water_context:
+        water_variant = re.sub(
+            r"\b(?:ocean|sea)\b", "open water", raw, count=1, flags=re.IGNORECASE
+        )
+        night_variant = re.sub(
+            r"\bnight\b", "nighttime", raw, count=1, flags=re.IGNORECASE
+        )
+        candidates.extend((
+            water_variant,
+            night_variant,
+            re.sub(r"\bdark\b", "moonlit", raw, count=1, flags=re.IGNORECASE),
+        ))
+        if re.search(r"\bhorizon\b", raw, re.IGNORECASE):
+            candidates.extend((
+                "dark open ocean horizon at night",
+                "nighttime open sea horizon beneath a dark sky",
+            ))
+        if re.search(r"\b(?:island lights|lights?\s+of\s+(?:a\s+)?island)\b", raw, re.IGNORECASE):
+            candidates.extend((
+                "distant island lights across dark open water at night",
+                "island lights on a dark ocean horizon at night",
+            ))
+
     # Keep the combined editorial anchors early for multi-anchor scenes.
     if must_terms:
         candidates.append(" ".join(must_terms))
@@ -453,6 +563,18 @@ def _query_variants(query: str, must: list[str] | None = None) -> list[str]:
     # sentence. Add these contextual searches before generic aliases so the
     # bounded query budget does not discard them. MUST/AVOID verification stays strict.
     must_set = {term.casefold() for term in must_terms}
+
+    # Multi-anchor railway scenes need train, snow and tracks together.
+    # Add these before generic aliases so the eight-query budget preserves them.
+    if {"train", "snow", "tracks"} <= must_set and re.search(
+        r"\b(?:train|locomotive|railway)\b", raw, re.IGNORECASE
+    ):
+        candidates.extend((
+            "train on snowy railway tracks",
+            "steam locomotive on snow-covered tracks",
+            "vintage train traveling on snow-covered railway tracks",
+            "railway tracks in snow with train",
+        ))
     if "ship" in must_set and re.search(
         r"\b(?:ocean|sea|sailing|vintage|abandoned|drifting|ghost|alone|open water)\b",
         raw,
@@ -702,7 +824,7 @@ def _query_variants(query: str, must: list[str] | None = None) -> list[str]:
         {"wooden deck", "rigging"} <= {term.casefold() for term in must_terms}
         and re.search(r"\b(?:ship|sailing|vessel|deck|rigging)\b", raw, re.IGNORECASE)
     )
-    max_variants = 8 if contextual_search or any(
+    max_variants = 8 if contextual_search or night_water_context or any(
         term.casefold() in aliases for term in must_terms
     ) else 4
     for candidate in candidates:
@@ -724,6 +846,10 @@ class MediaProviderRouterV2:
     def search(self, query, must, avoid, **_: Any):
         candidates = []
         variants = _query_variants(query, must)
+        # A catalog match for a night-water scene may be a map or a daylight
+        # image. Gather the small, bounded contextual cohort before stopping;
+        # pixel-level scene verification remains the only acceptance gate.
+        expand_night_water_context = _is_night_water_context(query)
         for provider in self.providers:
             provider_candidates = []
             # Query variants are bounded retrieval fallbacks. Do not stop at the
@@ -740,7 +866,7 @@ class MediaProviderRouterV2:
                     # Stop expanding once this provider has a safe result set
                     # with explicit metadata hits for every MUST term. This
                     # reduces repeated calls to rate-limited public providers.
-                    if any(
+                    if not expand_night_water_context and any(
                         query_relevance(query, item)["ok"]
                         and (not must or int(item.get("must_hits", 0) or 0) >= len(must))
                         and int(item.get("avoid_hits", 0) or 0) == 0

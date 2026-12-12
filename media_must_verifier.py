@@ -60,6 +60,14 @@ def asset_evidence_text(candidate: Any) -> str:
         text = str(value).strip()
         if text:
             parts.append(text)
+            folded = text.casefold()
+            # Commons descriptions for the January 1958 Ural expedition are in
+            # Russian; translate only explicit ski/tent evidence so the strict
+            # MUST gate can validate the source's own description.
+            if re.search(r"\bлыж[а-яё]*\b", folded):
+                parts.append("ski equipment skis")
+            if re.search(r"\bпалатк[а-яё]*\b", folded):
+                parts.append("tent tents")
 
     for field in fields:
         add(candidate.get(field))
@@ -117,6 +125,15 @@ STRICT_VISUAL_ALIASES = {
     "folder": (
         "folder", "file folder", "manila folder", "case file folder",
         "archive folder", "document folder", "filing folder", "paper folder",
+    ),
+    # Require explicit official-case wording in the asset's own metadata.
+    # A query or a generic sheet of paper is never sufficient.
+    "criminal case record": (
+        "criminal case",
+        "criminal case file",
+        "decision on the initiation of a criminal case",
+        "decision to initiate a criminal case",
+        "decision on the opening of a criminal case",
     ),
     # A tent is the core visible object; archival catalogs rarely record its fabric.
     # This is a narrow visual equivalence, not acceptance of the search query.

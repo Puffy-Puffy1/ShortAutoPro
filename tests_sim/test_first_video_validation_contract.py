@@ -22,11 +22,22 @@ class FirstVideoValidationContractTests(unittest.TestCase):
         self.assertIn('codec_type")=="audio"', block)
         self.assertIn('codec_type")=="video"', block)
 
-    def test_new_commit_replaces_stale_first_video_proof_run(self):
+    def test_first_video_proof_has_only_manual_or_scoped_validation_triggers(self):
         content = WORKFLOW.read_text(encoding="utf-8")
-        self.assertIn("group: shortautopro-first-video-${{ github.ref }}", content)
+        triggers = content.split("concurrency:", 1)[0]
+
+        self.assertIn("workflow_dispatch:", triggers)
+        self.assertIn("  push:", triggers)
+        self.assertIn("      - fix/canonical-integrated-pipeline-20261102", triggers)
+        self.assertIn('      - ".github/workflows/first-video-live.yml"', triggers)
+        self.assertIn('      - "tests_sim/test_first_video_validation_contract.py"', triggers)
+        self.assertNotIn("      - main", triggers)
+        self.assertNotIn("      - termux-stable", triggers)
+
+    def test_new_commit_cancels_obsolete_live_proof(self):
+        content = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("group: shortautopro-first-video-live", content)
         self.assertIn("cancel-in-progress: true", content)
-        self.assertIn("proof must match the current branch head", content)
 
     def test_ffprobe_does_not_override_pipeline_failure(self):
         content = WORKFLOW.read_text(encoding="utf-8")
