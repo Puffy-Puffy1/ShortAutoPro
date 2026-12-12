@@ -286,7 +286,29 @@ class AcquisitionV2Tests(unittest.TestCase):
             "DYATLOV_URAL_CONTEXT_USES_ATTRIBUTED_PREPOLAR_URALS_LANDSCAPE",
         )
 
-    def test_dyatlov_ural_map_normalization_does_not_apply_to_other_topics(self):
+    def test_dyatlov_mansi_mountain_of_dead_scene_uses_licensed_prepolar_ural_context(self):
+        scene = {
+            "query": "bleak desolate snowy Ural mountain peak winter wind",
+            "segment": "mansi significa Montanha dos Mortos O passo de montanha",
+            "visual_mode": "abstract_context",
+            "avoid": ["wrong person", "unrelated event", "summer"],
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Приполярный Урал зимой.jpg")
+        self.assertIn("Aysa t", scene["visual_evidence_note"])
+        self.assertIn("CC BY-SA 4.0", scene["visual_evidence_note"])
+        self.assertIn("not Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertEqual(scene["avoid"], ["wrong person", "unrelated event"])
+        self.assertTrue(any("seasonal preference" in x.casefold() for x in scene["preferred_visuals"]))
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_MANSI_MOUNTAIN_OF_DEAD_SCENE_USES_ATTRIBUTED_PREPOLAR_URAL_PHOTO",
+        )
+
+
         scene = {
             "query": "vintage map of the Ural mountains",
             "segment": "A map of the Ural region",
