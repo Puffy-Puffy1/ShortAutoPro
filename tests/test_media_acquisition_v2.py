@@ -265,6 +265,27 @@ class AcquisitionV2Tests(unittest.TestCase):
             "DYATLOV_KHOLAT_SCENE_USES_ATTRIBUTED_NORTHERN_URAL_REGIONAL_PHOTO",
         )
 
+    def test_dyatlov_winter_photo_softens_only_low_confidence_summer_avoid(self):
+        scene = {
+            "query": "remote Ural mountains snowy slope winter",
+            "segment": "A região norte dos Urais tem encostas cobertas de neve.",
+            "visual_mode": "environment",
+            "avoid": ["city", "summer"],
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["avoid"], ["city"])
+        self.assertTrue(
+            any("seasonal preference" in item.casefold() for item in scene["preferred_visuals"])
+        )
+        self.assertIn("CC BY 2.0", scene["visual_evidence_note"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_URAL_CONTEXT_USES_ATTRIBUTED_PREPOLAR_URALS_LANDSCAPE",
+        )
+
     def test_dyatlov_ural_map_normalization_does_not_apply_to_other_topics(self):
         scene = {
             "query": "vintage map of the Ural mountains",
