@@ -1837,6 +1837,7 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
             "query": "remote Ural mountains snowy slope severe winter blizzard",
             "segment": "O Incidente do Passo Dyatlov aconteceu ao norte dos montes Urais.",
             "visual_mode": "environment",
+            "avoid": ["city", "summer"],
         }
         result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
             scene, "Incidente do Passo Dyatlov"
@@ -1849,6 +1850,8 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
         self.assertEqual(scene["era"], "6 April 2007; modern geographic context, not a 1959 archival photograph")
         self.assertIn("licensed CC BY 2.0", scene["visual_evidence_note"])
         self.assertIn("not as a photograph of Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertEqual(scene["avoid"], ["city"])
+        self.assertTrue(any("seasonal preference" in item.casefold() for item in scene["preferred_visuals"]))
         self.assertEqual(
             result["reason"],
             "DYATLOV_URAL_CONTEXT_USES_ATTRIBUTED_PREPOLAR_URALS_LANDSCAPE",
