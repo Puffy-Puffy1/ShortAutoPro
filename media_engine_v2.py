@@ -753,11 +753,13 @@ def _normalize_dyatlov_tent_visual_query(
     scene: dict[str, Any],
     topic_context: str,
 ) -> dict[str, str] | None:
-    """Search for the documented tent evidence, not an unavailable interior scene."""
+    """Use licensed earlier Ural expedition imagery as labelled historical context."""
     query = str(scene.get("query") or "").strip()
     segment = str(scene.get("segment") or "").strip()
     context = " ".join((topic_context, query, segment))
-    is_dyatlov = bool(re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", context, re.IGNORECASE))
+    is_dyatlov = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", context, re.IGNORECASE)
+    )
     describes_cut_tent = bool(
         re.search(r"\b(?:por\s+dentro|from\s+inside|inside\s+out)\b", segment, re.IGNORECASE)
         and re.search(r"\b(?:barraca|tent)\w*\b", segment, re.IGNORECASE)
@@ -768,44 +770,71 @@ def _normalize_dyatlov_tent_visual_query(
     if not (is_dyatlov and describes_cut_tent):
         return None
 
-    # Commons indexes this documented search photograph by its exact file title.
-    # It shows the tent as found by rescuers on 26 February 1959; it is not a
-    # photograph of the cutting itself. The Commons page currently carries a
-    # deletion nomination disputing its PD-RU-exempt status, so downstream
-    # licensing checks must still decide whether it can be reused.
-    updated = "Dyatlov Pass incident 02.jpg"
+    # Wikimedia Commons file 51906843848: Petr Bartolomey's January 1958
+    # Subpolar Ural expedition photograph, described as three people setting
+    # up a tent with skis. CC BY-SA 2.0. It is contextual expedition imagery,
+    # not the nine-person February 1959 fatal trek, not the recovered Dyatlov
+    # tent, and not a photograph of cutting.
+    updated = "51906843848"
+    normalized_musts = ["ski equipment", "tent"]
     evidence_note = (
-        "Wikimedia Commons file Dyatlov Pass incident 02.jpg. The file description "
-        "identifies it as the tent as rescuers found it on 26 February 1959, with "
-        "cuts described as made from inside. This is a photograph of the recovered "
-        "tent, not a photograph of the act of cutting. Its Commons page currently "
-        "has an open deletion nomination disputing the stated PD-RU-exempt basis; "
-        "do not treat reuse rights as cleared without a separate license review."
+        "Petr Bartolomey archival photograph from the January 1958 Subpolar Ural "
+        "expedition; shows three members preparing a tent with skis. Licensed "
+        "Wikimedia Commons CC BY-SA 2.0. Contextual expedition imagery only: "
+        "not a group portrait of all nine Dyatlov hikers, not the February 1959 "
+        "fatal expedition, not the recovered Dyatlov tent, and not a photograph "
+        "of the act of cutting."
     )
+    alt_queries = [
+        "Petr Bartolomey 51906843848",
+        "January 1958 Subpolar Ural expedition tent on skis Petr Bartolomey",
+    ]
     already_normalized = (
-        query.casefold() == updated.casefold()
+        query == updated
+        and scene.get("must_have") == normalized_musts
+        and scene.get("era") == "January 1958"
         and scene.get("visual_evidence_note") == evidence_note
-        and scene.get("alt_queries") == [
-            "File:Dyatlov Pass incident 02.jpg",
-            "Dyatlov Pass incident 02",
-        ]
+        and scene.get("alt_queries") == alt_queries
     )
     if already_normalized:
         return None
+
     scene["query"] = updated
-    scene["alt_queries"] = [
-        "File:Dyatlov Pass incident 02.jpg",
-        "Dyatlov Pass incident 02",
-    ]
-    scene["main_subject"] = "recovered Dyatlov group tent photographed by rescuers"
-    scene["environment"] = "snow-covered eastern slope of Kholat Syakhl"
-    scene["location"] = "Dyatlov Pass, Northern Urals, Soviet Union"
-    scene["era"] = "26 February 1959"
+    scene["must_have"] = normalized_musts
+    scene["visual_mode"] = "human_context"
+    scene["shot_type"] = "wide"
+    scene["main_subject"] = "three expedition members preparing a tent with skis in the snow"
+    scene["environment"] = "snow-covered Subpolar Ural expedition landscape"
+    scene["location"] = "Subpolar Urals, Soviet Union"
+    scene["era"] = "January 1958"
     scene["visual_evidence_note"] = evidence_note
+    scene["alt_queries"] = alt_queries
+
+    raw_avoid = scene.get("avoid") or []
+    if isinstance(raw_avoid, str):
+        raw_avoid = [raw_avoid]
+    if isinstance(raw_avoid, (list, tuple, set)):
+        scene["avoid"] = [
+            item for item in raw_avoid
+            if str(item or "").strip().casefold() not in {"person", "people", "human"}
+        ]
+
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = (
+        "January 1958 contextual photograph: three members preparing a tent with skis; "
+        "do not present as the fatal February 1959 trek or as the recovered cut tent"
+    )
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
     return {
         "from": query,
         "to": updated,
-        "reason": "DYATLOV_TENT_USES_EXACT_RECOVERY_PHOTOGRAPH_FILE_TITLE",
+        "reason": "DYATLOV_TENT_HOOK_USES_ATTRIBUTED_JANUARY_1958_URAL_EXPEDITION_CONTEXT",
     }
 
 
