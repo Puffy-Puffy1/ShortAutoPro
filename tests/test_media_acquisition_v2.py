@@ -191,7 +191,7 @@ class AcquisitionV2Tests(unittest.TestCase):
         self.assertIn("not a photograph of the act of cutting", scene["visual_evidence_note"])
         self.assertEqual(scene["era"], "January 1958")
         self.assertEqual(scene["visual_mode"], "human_context")
-        self.assertEqual(scene["must_have"], ["tent"])
+        self.assertEqual(scene["must_have"], ["ski equipment", "tent"])
         self.assertEqual(scene["avoid"], ["modern nylon tent", "futuristic gear"])
 
     def test_dyatlov_tent_search_normalization_does_not_apply_to_other_topics(self):
