@@ -865,6 +865,83 @@ def _normalize_dyatlov_historic_ski_equipment_scene(
 
 
 
+def _normalize_dyatlov_mansi_language_text_scene(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use a freely licensed contemporary Mansi-language text sample, not a fake historic sign."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    context = " ".join((topic_context, query, segment))
+    names_mansi = bool(
+        re.search(r"\b(?:mansi|манси)\b", context, re.IGNORECASE)
+    )
+    describes_written_language = bool(
+        re.search(
+            r"\b(?:script|writing|written|text|sign|alphabet|translation|"
+            r"texto|escrita|escrito|letreiro|alfabeto|tradu[cç][aã]o|"
+            r"idioma|língua|lingua)\b",
+            context,
+            re.IGNORECASE,
+        )
+    )
+    is_dyatlov_context = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov|kholat|syakhl|холат|сяхл)\b", context, re.IGNORECASE)
+        or re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", topic_context, re.IGNORECASE)
+    )
+    if not (names_mansi and describes_written_language and is_dyatlov_context):
+        return None
+
+    updated = "Mansi Wiktionary.png"
+    evidence_note = (
+        "Wikimedia Commons file Mansi Wiktionary.png; contemporary Mansi-language "
+        "Wiktionary page header created by Ewithu on 28 October 2024; licensed CC BY 4.0. "
+        "Use only as a contemporary sample of written Mansi language. It is not a "
+        "historic handwritten manuscript, not a sign at Kholat Syakhl, and does not "
+        "prove the etymology or exact translation of the name Kholat Syakhl."
+    )
+    alt_queries = [
+        "Mansi Wiktionary page header",
+        "Mansi written language Cyrillic text sample",
+        "Mansi language dictionary header",
+    ]
+    already_normalized = (
+        query.casefold() == updated.casefold()
+        and scene.get("visual_evidence_note") == evidence_note
+        and scene.get("alt_queries") == alt_queries
+        and scene.get("era") == "28 October 2024"
+    )
+    if already_normalized:
+        return None
+
+    scene["query"] = updated
+    scene["alt_queries"] = alt_queries
+    scene["main_subject"] = "contemporary written Mansi language title and lettering"
+    scene["environment"] = "Mansi-language Wiktionary page header; contemporary digital reference"
+    scene["location"] = "online Mansi-language reference; not a physical site"
+    scene["era"] = "28 October 2024; contemporary written-language context, not a historical inscription"
+    scene["visual_evidence_note"] = evidence_note
+    scene["visual_mode"] = "document_context"
+    scene["shot_type"] = "medium"
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = (
+        "Contemporary Mansi written-language page header only; never present as an "
+        "historical sign, handwritten record, or proof of the Kholat Syakhl translation."
+    )
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_MANSI_SCENE_USES_ATTRIBUTED_CONTEMPORARY_WRITTEN_LANGUAGE_SAMPLE",
+    }
+
+
 def _normalize_dyatlov_tent_visual_query(
     scene: dict[str, Any],
     topic_context: str,
@@ -1770,6 +1847,20 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
                 "SCENE_DYATLOV_TENT_MAP_CONTEXT_NORMALIZED="
                 + json.dumps(
                     {"scene": scene_id, **tent_location_map_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        mansi_text_visual_normalization = _normalize_dyatlov_mansi_language_text_scene(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if mansi_text_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_MANSI_TEXT_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **mansi_text_visual_normalization},
                     ensure_ascii=False,
                     separators=(",", ":"),
                 )
