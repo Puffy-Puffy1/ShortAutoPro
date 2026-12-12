@@ -2012,7 +2012,7 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
         self.assertEqual(scene["query"], "Приполярный Урал зимой.jpg")
         self.assertIn("Aysa t", scene["visual_evidence_note"])
         self.assertIn("CC BY-SA 4.0", scene["visual_evidence_note"])
-        self.assertIn("not Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertIn("not a photograph of Kholat Syakhl", scene["visual_evidence_note"])
         self.assertIn("Yugyd Va National Park", scene["location"])
         self.assertEqual(
             result["reason"],
