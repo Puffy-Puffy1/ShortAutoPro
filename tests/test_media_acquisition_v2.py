@@ -225,6 +225,54 @@ class AcquisitionV2Tests(unittest.TestCase):
         self.assertIsNone(result)
         self.assertEqual(scene["query"], "group of skiers inside old canvas tent")
 
+    def test_dyatlov_named_leader_scene_uses_archival_igor_dyatlov_portrait(self):
+        scene = {
+            "query": "vintage mountaineering expedition equipment 1950s compass notebook",
+            "segment": "nome do líder do grupo Igor Dyatlov A ausência de",
+            "visual_mode": "evidence",
+            "must_have": [],
+            "avoid": ["wrong person", "unrelated event"],
+        }
+        result = media_engine_v2._normalize_dyatlov_leader_portrait(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(
+            scene["query"],
+            "Поход на Приполярный Урал (январь 1958 года) - 51906749096.jpg",
+        )
+        self.assertEqual(
+            scene["alt_queries"][0],
+            "File:Поход на Приполярный Урал (январь 1958 года) - 51906749096.jpg",
+        )
+        self.assertIn("Igor Dyatlov", scene["visual_evidence_note"])
+        self.assertIn("Petr Bartolomey", scene["visual_evidence_note"])
+        self.assertIn("January 1958", scene["visual_evidence_note"])
+        self.assertIn("CC BY-SA 2.0", scene["visual_evidence_note"])
+        self.assertIn("not a group photograph", scene["visual_evidence_note"])
+        self.assertIn("not a photograph taken during the January–February 1959 expedition", scene["visual_evidence_note"])
+        self.assertEqual(scene["shot_type"], "portrait")
+        self.assertEqual(scene["avoid"], ["wrong person", "unrelated event"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_NAMED_LEADER_SCENE_USES_ATTRIBUTED_JANUARY_1958_PORTRAIT",
+        )
+
+    def test_named_dyatlov_portrait_normalization_is_scoped_to_the_dyatlov_topic(self):
+        scene = {
+            "query": "vintage mountaineering expedition equipment 1950s compass notebook",
+            "segment": "nome do líder do grupo Igor Dyatlov A ausência de",
+            "visual_mode": "evidence",
+        }
+        result = media_engine_v2._normalize_dyatlov_leader_portrait(
+            scene, "generic mountaineering documentary"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(
+            scene["query"],
+            "vintage mountaineering expedition equipment 1950s compass notebook",
+        )
+
     def test_dyatlov_skiers_scene_uses_near_period_attributed_soviet_skiing_photo(self):
         scene = {
             "query": "vintage soviet ski equipment wood skis and poles",
