@@ -27,7 +27,7 @@ class DyatlovWinterSceneRecoveryTests(unittest.TestCase):
             "Prepolar Urals near Saranpaul, Khanty-Mansi Autonomous Okrug, Russia",
         )
         self.assertIn("modern geographic context", scene["era"])
-        self.assertIn("not a photograph of Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertIn("not as a photograph of Kholat Syakhl", scene["visual_evidence_note"])
         self.assertEqual(scene["avoid"], ["wrong person", "unrelated event"])
 
         searches = media_engine_v2._targeted_visual_search_queries(
