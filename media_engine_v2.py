@@ -1192,11 +1192,7 @@ def _normalize_dyatlov_ural_winter_scene(
     query = str(scene.get("query") or "").strip()
     segment = str(scene.get("segment") or "").strip()
     visual_mode = str(scene.get("visual_mode") or scene.get("modo_visual") or "").strip().casefold()
-    scene_metadata_context = " ".join(
-        str(scene.get(key) or "").strip()
-        for key in ("main_subject", "environment", "location", "era")
-    )
-    context = " ".join((topic_context, query, segment, scene_metadata_context))
+    context = " ".join((topic_context, query, segment))
 
     has_mansi_mountain_of_dead_context = (
         bool(re.search(r"\bmansi\b", context, re.IGNORECASE))
@@ -1258,7 +1254,8 @@ def _normalize_dyatlov_ural_winter_scene(
         bool(re.search(r"\b(?:mountain|mountains|montanha|montanhas|slope|encosta|wilderness|trail|trilha|pass|passo)\b", context, re.IGNORECASE))
         and bool(re.search(r"\b(?:snow|snowy|snowfall|winter|ice|icy|nevasca|neve)\b", context, re.IGNORECASE))
     )
-    is_named_site = bool(re.search(r"\bkholat\s+syakhl\b", context, re.IGNORECASE))
+    site_context = " ".join((context, str(scene.get("location") or "")))
+    is_named_site = bool(re.search(r"\bkholat\s+syakhl\b", site_context, re.IGNORECASE))
     if is_named_site:
         references_urals = True
     if not (
