@@ -1228,6 +1228,15 @@ def _normalize_dyatlov_ural_winter_scene(
         site_context,
         re.IGNORECASE,
     ))
+    # In the actual FIRST_VIDEO map, scene 05 carries a split, mixed-script
+    # place name ("Syakhl Холат Сяхл") after scene 04 already covers the full
+    # Latin spelling. Give this distinct scene a separate Commons photograph
+    # so consecutive location shots do not reuse the same modern forest image.
+    has_truncated_cyrillic_site_name = bool(re.search(
+        r"\bsyakhl\b.*холат\s+сяхл",
+        scene_visual_context,
+        re.IGNORECASE,
+    ))
     requests_night_context = bool(
         re.search(r"\b(?:night|nighttime|noite|noturno|noturna)\b", scene_visual_context, re.IGNORECASE)
     )
@@ -1329,6 +1338,33 @@ def _normalize_dyatlov_ural_winter_scene(
         location = "Near Baysakalovo, Republic of Bashkortostan, Southern Urals, Russia; regional context only, not Kholat Syakhl"
         era = "4 January 2017; modern winter scenery, not a 1959 archival photograph"
         reason = "DYATLOV_FROSTED_PINE_CONTEXT_USES_DISTINCT_ATTRIBUTED_SOUTHERN_URAL_WINTER_WOODS_PHOTO"
+        shot_type = "wide"
+    elif is_named_site and has_truncated_cyrillic_site_name:
+        # Scene 05 follows the full Kholat Syakhl location shot and describes
+        # the Mansi name. Use a byte-distinct, catalogued Southern Ural winter
+        # woods photograph as broad regional scenery—not as the exact site,
+        # an indigenous symbol, or a record of the 1959 expedition.
+        updated = "Ural Mountains Winter woods (31809134610).jpg"
+        evidence_note = (
+            "Wikimedia Commons file Ural Mountains Winter woods (31809134610).jpg; "
+            "photographed by Alex Alishevskikh on 4 January 2017 near Baysakalovo, "
+            "Republic of Bashkortostan, Russia (54.522675, 58.834191); licensed "
+            "CC BY-SA 2.0. Commons source: "
+            "https://commons.wikimedia.org/wiki/File:Ural_Mountains_Winter_woods_(31809134610).jpg. "
+            "Modern Southern Ural winter-woods photograph for broad regional context "
+            "only; it is not Kholat Syakhl, not the Dyatlov Pass slope, not an image "
+            "of Mansi carved symbols, and not the 1959 expedition."
+        )
+        alt_queries = [
+            "File:Ural Mountains Winter woods (31809134610).jpg",
+            "Ural Mountains Winter woods 31809134610 Alex Alishevskikh",
+            "Winter woods Baysakalovo Southern Urals Bashkortostan Russia 4 January 2017",
+        ]
+        main_subject = "snow-covered winter woods in the Southern Ural Mountains"
+        environment = "modern winter forest landscape; broad regional context only, not a depiction of the incident site"
+        location = "Near Baysakalovo, Republic of Bashkortostan, Southern Urals, Russia; regional context only, not Kholat Syakhl"
+        era = "4 January 2017; modern Southern Ural winter scenery, not a 1959 archival photograph"
+        reason = "DYATLOV_TRUNCATED_KHOLAT_SCENE_USES_DISTINCT_ATTRIBUTED_SOUTHERN_URAL_PHOTO"
         shot_type = "wide"
     elif is_named_site:
         # Commons has no clearly reusable photograph of the exact Kholat Syakhl
