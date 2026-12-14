@@ -7,7 +7,7 @@ name: ShortAutoPro Portable Validation
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main]
+    branches: [main, termux-stable]
     paths:
       - "**.py"
       - "**.sh"
