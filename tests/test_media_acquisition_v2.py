@@ -225,6 +225,52 @@ class AcquisitionV2Tests(unittest.TestCase):
         self.assertIsNone(result)
         self.assertEqual(scene["query"], "group of skiers inside old canvas tent")
 
+    def test_dyatlov_skiers_scene_uses_near_period_attributed_soviet_skiing_photo(self):
+        scene = {
+            "query": "vintage soviet ski equipment wood skis and poles",
+            "segment": "morte de nove esquiadores ao norte dos montes Urais na",
+            "visual_mode": "object",
+            "must_have": [],
+            "avoid": ["wrong person", "unrelated event"],
+        }
+        result = media_engine_v2._normalize_dyatlov_soviet_ski_context(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Skiing 1960.jpg")
+        self.assertEqual(
+            scene["alt_queries"][0],
+            "File:Skiing 1960.jpg",
+        )
+        self.assertIn("vovatula", scene["visual_evidence_note"])
+        self.assertIn("CC0 1.0", scene["visual_evidence_note"])
+        self.assertIn("4 May 2022", scene["visual_evidence_note"])
+        self.assertIn("circa 1960", scene["visual_evidence_note"])
+        self.assertIn("not a photograph of the Dyatlov group", scene["visual_evidence_note"])
+        self.assertIn("not a photograph of the 1959 expedition", scene["visual_evidence_note"])
+        self.assertIn("Soviet Union", scene["location"])
+        self.assertIn("not an image of the 1959 expedition", scene["era"])
+        self.assertEqual(scene["avoid"], ["wrong person", "unrelated event"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_SKI_SCENE_USES_ATTRIBUTED_1960_SOVIET_SKIING_PHOTO",
+        )
+
+    def test_ski_equipment_scene_does_not_inherit_dyatlov_context_for_other_topics(self):
+        scene = {
+            "query": "vintage soviet ski equipment wood skis and poles",
+            "segment": "morte de nove esquiadores ao norte dos montes Urais na",
+            "visual_mode": "object",
+        }
+        result = media_engine_v2._normalize_dyatlov_soviet_ski_context(
+            scene, "generic winter sports documentary"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(
+            scene["query"],
+            "vintage soviet ski equipment wood skis and poles",
+        )
+
     def test_dyatlov_soviet_union_scene_uses_documented_republics_map(self):
         scene = {
             "query": "historical soviet winter landscape photography 1950s high contrast map light background clear readable labels",
