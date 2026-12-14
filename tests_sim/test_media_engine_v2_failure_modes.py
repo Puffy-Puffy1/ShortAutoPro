@@ -1914,19 +1914,24 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
         result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
             scene, "Incidente do Passo Dyatlov"
         )
-        self.assertEqual(scene["query"], "Зимний уральский лес.jpg")
-        self.assertEqual(scene["alt_queries"][0], "Зимний уральский лес")
-        self.assertIn("Dendaris", scene["visual_evidence_note"])
-        self.assertIn("CC BY 4.0", scene["visual_evidence_note"])
+        self.assertEqual(scene["query"], "Ural Mountains Winter woods (31809134610).jpg")
+        self.assertEqual(
+            scene["alt_queries"][0],
+            "File:Ural Mountains Winter woods (31809134610).jpg",
+        )
+        self.assertIn("Alex Alishevskikh", scene["visual_evidence_note"])
+        self.assertIn("CC BY-SA 2.0", scene["visual_evidence_note"])
+        self.assertIn("54.522675, 58.834191", scene["visual_evidence_note"])
         self.assertIn("not Kholat Syakhl", scene["visual_evidence_note"])
-        self.assertIn("not a photograph of the 1959 expedition", scene["visual_evidence_note"])
-        self.assertIn("Mount Shudya-Pendysh", scene["location"])
+        self.assertIn("not a photograph of Mansi carved symbols", scene["visual_evidence_note"])
+        self.assertIn("not the 1959 expedition", scene["visual_evidence_note"])
+        self.assertIn("Baysakalovo", scene["location"])
         self.assertEqual(
             result["reason"],
-            "DYATLOV_KHOLAT_SCENE_USES_ATTRIBUTED_NORTHERN_URAL_REGIONAL_PHOTO",
+            "DYATLOV_TRUNCATED_KHOLAT_SCENE_USES_DISTINCT_ATTRIBUTED_SOUTHERN_URAL_PHOTO",
         )
         self.assertEqual(scene["shot_type"], "wide")
-        self.assertEqual(scene["main_subject"], "snow-covered slope and winter forest on Mount Shudya-Pendysh")
+        self.assertEqual(scene["main_subject"], "snow-covered winter woods in the Southern Ural Mountains")
 
     def test_truncated_kholat_syakh_text_does_not_trigger_for_unrelated_topic(self):
         scene = {
