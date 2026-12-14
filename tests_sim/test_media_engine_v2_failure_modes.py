@@ -2137,6 +2137,26 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
             "DYATLOV_PASS_SCENE_USES_DISTINCT_ATTRIBUTED_PREPOLAR_URALS_WINTER_PHOTO",
         )
 
+    def test_dyatlov_pass_trail_scene_inherits_ural_context_from_topic(self):
+        scene = {
+            "query": "remote mountain pass covered in deep winter snow",
+            "segment": "Desde então o passo de montanha onde o incidente ocorreu",
+            "visual_mode": "location",
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Приполярный Урал зимой.jpg")
+        self.assertIn("CC BY-SA 4.0", scene["visual_evidence_note"])
+        self.assertIn("regional winter landscape", scene["visual_evidence_note"])
+        self.assertIn("not a photograph of Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertIn("not the 1959 expedition", scene["visual_evidence_note"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_PASS_SCENE_USES_DISTINCT_ATTRIBUTED_PREPOLAR_URALS_WINTER_PHOTO",
+        )
+
     def test_dyatlov_named_pass_map_does_not_require_ural_word_in_query(self):
         scene = {
             "query": "topographic map of Dyatlov Pass region winter high contrast map light background clear readable labels",
