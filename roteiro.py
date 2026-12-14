@@ -14,6 +14,7 @@ from gemini_runtime import (
 )
 
 from script_fallback import build_extractive_script, build_scene_queries
+from script_geography_guard import normalize_dyatlov_geographic_terms
 from script_claim_traceability import (
     ScriptClaimTraceabilityError,
     enforce_script_claim_traceability,
@@ -305,6 +306,7 @@ ROTEIRO:
 - Prefira os termos factuais, nomes, datas e verbos presentes na fonte; evite paráfrases distantes.
 - Não una fatos de trechos diferentes em uma frase longa. Cada frase deve ser rastreável a uma ou poucas frases da fonte.
 - Atribua explicitamente teorias, hipóteses e conclusões posteriores; não as apresente como consenso.
+- Para o relevo de Kholat Syakhl, use “encosta leste”; não use “costa leste” (costa significa litoral).
 
 Depois escreva exatamente:
 CENAS:
@@ -621,6 +623,13 @@ REGRAS:
     roteiro = corrigido_final
     print("Language Guard: PASS")
 
+
+roteiro, geographic_term_fixes = normalize_dyatlov_geographic_terms(roteiro, assunto)
+if geographic_term_fixes:
+    print(
+        "SAP_SCRIPT_GEOGRAPHIC_TERMS="
+        + json.dumps(geographic_term_fixes, ensure_ascii=False, sort_keys=True)
+    )
 
 try:
     roteiro, claim_traceability = enforce_script_claim_traceability(roteiro, fonte, topic=assunto)
