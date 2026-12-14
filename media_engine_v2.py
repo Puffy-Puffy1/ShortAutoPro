@@ -1562,6 +1562,77 @@ def _normalize_dyatlov_ural_winter_scene(
 
 
 
+def _normalize_dyatlov_leader_portrait(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use an attributed 1958 expedition photograph when narration names Igor Dyatlov."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    visual_mode = str(scene.get("visual_mode") or "").strip().casefold()
+    context = " ".join((topic_context, segment))
+    is_dyatlov_case = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", context, re.IGNORECASE)
+    )
+    names_leader = bool(
+        re.search(r"\bigor\s+dyatlov\b", segment, re.IGNORECASE)
+    )
+    if not (is_dyatlov_case and names_leader and visual_mode == "evidence"):
+        return None
+
+    updated = "Поход на Приполярный Урал (январь 1958 года) - 51906749096.jpg"
+    alt_queries = [
+        "File:Поход на Приполярный Урал (январь 1958 года) - 51906749096.jpg",
+        "Igor Dyatlov January 1958 Prepolar Urals expedition Petr Bartolomey",
+        "Igor Dyatlov archival snowy expedition portrait 1958",
+    ]
+    evidence_note = (
+        "Wikimedia Commons file Поход на Приполярный Урал (январь 1958 года) - "
+        "51906749096.jpg; the Commons description identifies the person as Igor "
+        "Dyatlov and dates the photograph to January 1958, during an expedition "
+        "to the Prepolar Urals. Author: Petr Bartolomey; source: Flickr "
+        "https://www.flickr.com/photos/195106135@N04/51906749096/; Commons "
+        "FlickrReviewR 2 confirmed the CC BY-SA 2.0 license on 27 February 2022. "
+        "Use as an attributed archival portrait of the expedition leader. It is "
+        "not a group photograph, not evidence of the 1959 route or events, and "
+        "not a photograph taken during the January–February 1959 expedition. "
+        "Source: https://commons.wikimedia.org/wiki/File:Поход_на_Приполярный_Урал_(январь_1958_года)_-_51906749096.jpg."
+    )
+    if (
+        query.casefold() == updated.casefold()
+        and scene.get("alt_queries") == alt_queries
+        and scene.get("visual_evidence_note") == evidence_note
+    ):
+        return None
+
+    scene["query"] = updated
+    scene["alt_queries"] = alt_queries
+    scene["visual_mode"] = "evidence"
+    scene["shot_type"] = "portrait"
+    scene["main_subject"] = "archival portrait of Igor Dyatlov, leader of the 1959 expedition"
+    scene["environment"] = "snowy outdoor setting during a January 1958 expedition to the Prepolar Urals"
+    scene["location"] = "Prepolar Urals, Soviet Union; January 1958 expedition photograph"
+    scene["era"] = "January 1958; one year before the Dyatlov Pass incident"
+    scene["visual_evidence_note"] = evidence_note
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = (
+        "Use only as an archival portrait identified by Commons as Igor Dyatlov; "
+        "do not imply the image depicts the 1959 incident or the full expedition group."
+    )
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_NAMED_LEADER_SCENE_USES_ATTRIBUTED_JANUARY_1958_PORTRAIT",
+    }
+
+
 def _normalize_dyatlov_soviet_ski_context(
     scene: dict[str, Any],
     topic_context: str,
@@ -2331,6 +2402,20 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
                 "SCENE_DYATLOV_URAL_WINTER_CONTEXT_NORMALIZED="
                 + json.dumps(
                     {"scene": scene_id, **dyatlov_ural_winter_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dyatlov_leader_portrait_normalization = _normalize_dyatlov_leader_portrait(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_leader_portrait_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_LEADER_PORTRAIT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_leader_portrait_normalization},
                     ensure_ascii=False,
                     separators=(",", ":"),
                 )
