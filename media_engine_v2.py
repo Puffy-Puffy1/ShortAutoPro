@@ -1609,7 +1609,6 @@ def _normalize_dyatlov_soviet_ski_context(
         "of the 1959 expedition. Source: "
         "https://commons.wikimedia.org/wiki/File:Skiing_1960.jpg."
     )
-    normalized_musts = _contract_values(scene.get("must_have") or [])
     if (
         query.casefold() == updated.casefold()
         and scene.get("alt_queries") == alt_queries
