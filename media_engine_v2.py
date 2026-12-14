@@ -1570,9 +1570,9 @@ def _normalize_dyatlov_leader_portrait(
     query = str(scene.get("query") or "").strip()
     segment = str(scene.get("segment") or "").strip()
     visual_mode = str(scene.get("visual_mode") or "").strip().casefold()
-    context = " ".join((topic_context, segment))
+    topic = str(topic_context or "").strip()
     is_dyatlov_case = bool(
-        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", context, re.IGNORECASE)
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", topic, re.IGNORECASE)
     )
     names_leader = bool(
         re.search(r"\bigor\s+dyatlov\b", segment, re.IGNORECASE)
