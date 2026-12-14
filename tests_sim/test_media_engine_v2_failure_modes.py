@@ -1857,6 +1857,59 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
             "DYATLOV_URAL_CONTEXT_USES_ATTRIBUTED_PREPOLAR_URALS_LANDSCAPE",
         )
 
+    def test_dyatlov_frosted_pine_scene_uses_distinct_attributed_southern_ural_photo(self):
+        scene = {
+            "query": "frost covered dead pine tree branches in winter storm",
+            "segment": "Syakhl Холат Сяхл cujo nome em mansi significa Montanha dos",
+            "visual_mode": "abstract_context",
+            "main_subject": "frost covered pine branches",
+            "environment": "sub-arctic forest edge",
+            "location": "Kholat Syakhl slopes",
+            "era": "",
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertEqual(
+            scene["query"],
+            "Ural Mountains Winter woods (31809134610).jpg",
+        )
+        self.assertEqual(
+            scene["alt_queries"][0],
+            "File:Ural Mountains Winter woods (31809134610).jpg",
+        )
+        self.assertIn("Alex Alishevskikh", scene["visual_evidence_note"])
+        self.assertIn("CC BY-SA 2.0", scene["visual_evidence_note"])
+        self.assertIn("not Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertIn("not the night of 2 February 1959", scene["visual_evidence_note"])
+        self.assertIn("Southern Urals", scene["location"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_FROSTED_PINE_CONTEXT_USES_DISTINCT_ATTRIBUTED_SOUTHERN_URAL_WINTER_WOODS_PHOTO",
+        )
+        self.assertNotEqual(
+            scene["query"],
+            "Ural Mountains Winter woods (32146194856).jpg",
+        )
+        self.assertNotEqual(
+            scene["query"],
+            "Ural Mountains Winter woods (32066082561).jpg",
+        )
+
+    def test_frosted_pine_scene_normalization_is_scoped_to_dyatlov_context(self):
+        scene = {
+            "query": "frost covered dead pine tree branches in winter storm",
+            "segment": "A cold forest edge during winter.",
+            "visual_mode": "abstract_context",
+            "main_subject": "frost covered pine branches",
+            "environment": "sub-arctic forest edge",
+            "location": "Kholat Syakhl slopes",
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "generic winter documentary"
+        )
+        self.assertIsNone(result)
+
     def test_dyatlov_night_ural_scene_uses_distinct_attributed_winter_woods_photo(self):
         scene = {
             "query": "dark snowy Ural mountains winter night landscape",
