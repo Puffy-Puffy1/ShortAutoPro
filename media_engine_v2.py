@@ -1192,7 +1192,11 @@ def _normalize_dyatlov_ural_winter_scene(
     query = str(scene.get("query") or "").strip()
     segment = str(scene.get("segment") or "").strip()
     visual_mode = str(scene.get("visual_mode") or scene.get("modo_visual") or "").strip().casefold()
-    context = " ".join((topic_context, query, segment))
+    scene_metadata_context = " ".join(
+        str(scene.get(key) or "").strip()
+        for key in ("main_subject", "environment", "location", "era")
+    )
+    context = " ".join((topic_context, query, segment, scene_metadata_context))
 
     has_mansi_mountain_of_dead_context = (
         bool(re.search(r"\bmansi\b", context, re.IGNORECASE))
@@ -1209,13 +1213,37 @@ def _normalize_dyatlov_ural_winter_scene(
             re.IGNORECASE,
         )
     )
-    scene_visual_context = " ".join((query, segment))
+    scene_visual_context = " ".join(
+        (
+            query,
+            segment,
+            str(scene.get("main_subject") or ""),
+            str(scene.get("environment") or ""),
+        )
+    )
     requests_night_context = bool(
         re.search(r"\b(?:night|nighttime|noite|noturno|noturna)\b", scene_visual_context, re.IGNORECASE)
     )
     requests_blizzard_forest = (
         bool(re.search(r"\b(?:blizzard|snowstorm|nevasca|tempestade\s+de\s+neve)\b", scene_visual_context, re.IGNORECASE))
         and bool(re.search(r"\b(?:forest|woods|floresta|bosque|mata)\b", scene_visual_context, re.IGNORECASE))
+    )
+    requests_frosted_pine_forest = (
+        bool(re.search(
+            r"\b(?:frost|frosted|frost-covered|hoarfrost|geada|gelo|congelad[oa]s?)\b",
+            scene_visual_context,
+            re.IGNORECASE,
+        ))
+        and bool(re.search(
+            r"\b(?:pine|pines|pine-tree|conifer|conifers|pinheiro|pinheiros|conífera|coníferas)\b",
+            scene_visual_context,
+            re.IGNORECASE,
+        ))
+        and bool(re.search(
+            r"\b(?:winter|snow|snowstorm|storm|inverno|neve|tempestade)\b",
+            scene_visual_context,
+            re.IGNORECASE,
+        ))
     )
     references_urals = bool(
         re.search(r"\b(?:ural|urals|montes?\s+urais)\b", context, re.IGNORECASE)
@@ -1236,7 +1264,7 @@ def _normalize_dyatlov_ural_winter_scene(
     if not (
         is_dyatlov
         and references_urals
-        and requests_winter_mountains
+        and (requests_winter_mountains or requests_frosted_pine_forest)
         and visual_mode != "map_context"
     ):
         return None
@@ -1262,6 +1290,31 @@ def _normalize_dyatlov_ural_winter_scene(
         location = "Yugyd Va National Park, Komi Republic, Russia; regional context only, not Kholat Syakhl"
         era = "20 March 2021; modern regional winter scenery, not the 1959 expedition"
         reason = "DYATLOV_MANSI_MOUNTAIN_OF_DEAD_SCENE_USES_ATTRIBUTED_PREPOLAR_URAL_PHOTO"
+        shot_type = "wide"
+    elif requests_frosted_pine_forest:
+        # Use a distinct, catalogued winter-woods photograph from the Southern
+        # Urals for broad regional context. It is not the exact Kholat Syakhl
+        # slope and must never be represented as a 1959 archival image.
+        updated = "Ural Mountains Winter woods (31809134610).jpg"
+        evidence_note = (
+            "Wikimedia Commons file Ural Mountains Winter woods (31809134610).jpg; "
+            "photographed by Alex Alishevskikh on 4 January 2017 near Baysakalovo, "
+            "Republic of Bashkortostan, Russia; licensed CC BY-SA 2.0. The Commons "
+            "catalogue describes the file as modern winter woods. Use only as broad "
+            "Southern Ural winter-forest context; it is not Kholat Syakhl, not the "
+            "Dyatlov Pass slope, not a photograph of dead pine branches specifically, "
+            "and not the night of 2 February 1959 or the 1959 expedition."
+        )
+        alt_queries = [
+            "File:Ural Mountains Winter woods (31809134610).jpg",
+            "Ural Mountains Winter woods 31809134610 Alex Alishevskikh",
+            "Ural winter woods Baysakalovo Southern Urals Russia",
+        ]
+        main_subject = "modern snow-covered winter woods in the Southern Ural Mountains"
+        environment = "winter forest landscape; broad regional context, not a direct record of the Dyatlov incident"
+        location = "Near Baysakalovo, Republic of Bashkortostan, Southern Urals, Russia; regional context only, not Kholat Syakhl"
+        era = "4 January 2017; modern winter scenery, not a 1959 archival photograph"
+        reason = "DYATLOV_FROSTED_PINE_CONTEXT_USES_DISTINCT_ATTRIBUTED_SOUTHERN_URAL_WINTER_WOODS_PHOTO"
         shot_type = "wide"
     elif is_named_site:
         # Commons has no clearly reusable photograph of the exact Kholat Syakhl
