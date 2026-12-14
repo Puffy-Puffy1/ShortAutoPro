@@ -6,9 +6,9 @@ import re
 from typing import Any
 
 
-_DYATLOV_TOPIC = re.compile(r"\\b(?:dyatlov|passo\\s+dyatlov)\\b", re.IGNORECASE)
+_DYATLOV_TOPIC = re.compile(r"\b(?:dyatlov|passo\s+dyatlov)\b", re.IGNORECASE)
 _EASTERN_SLOPE_COAST = re.compile(
-    r"\\bcosta(?P<rest>\\s+(?:leste|oeste|norte|sul)\\s+da\\s+montanha\\s+kholat\\s+syakhl)\\b",
+    r"\bcosta(?P<rest>\s+(?:leste|oeste|norte|sul)\s+da\s+montanha\s+kholat\s+syakhl)\b",
     re.IGNORECASE,
 )
 
@@ -27,7 +27,7 @@ def normalize_dyatlov_geographic_terms(
     if not _DYATLOV_TOPIC.search(str(topic or "")):
         return text, []
 
-    corrected, count = _EASTERN_SLOPE_COAST.subn(r"encosta\\g<rest>", text)
+    corrected, count = _EASTERN_SLOPE_COAST.subn(r"encosta\g<rest>", text)
     if not count:
         return text, []
 
