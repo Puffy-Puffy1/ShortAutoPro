@@ -35,6 +35,11 @@ on:
         description: "Optional deterministic short id"
         required: false
         type: string
+      run_video:
+        description: "Explicitly allow generation of a real Short"
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: shortautopro-first-video-live
@@ -46,6 +51,7 @@ permissions:
 
 jobs:
   first-video-live:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_video == true
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
