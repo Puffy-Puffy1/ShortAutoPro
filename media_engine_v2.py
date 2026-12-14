@@ -904,10 +904,27 @@ def _normalize_dyatlov_memorial_cross_scene(
         raw_musts = [raw_musts]
     if not isinstance(raw_musts, (list, tuple, set)):
         raw_musts = []
-    normalized_musts = [
-        str(item).strip() for item in raw_musts
-        if str(item or "").strip().casefold() not in {"cross", "crosses", "cruz", "cruzes"}
-    ]
+    # "Mountain of the Dead" is a geographic name, not a visible object in
+    # the cemetery photograph. Do not carry the location token into the visual
+    # MUST contract when this normalizer has replaced the scene with a grave
+    # memorial. Require the memorial itself instead.
+    normalized_musts = []
+    for item in raw_musts:
+        value = str(item or "").strip()
+        if not value:
+            continue
+        if re.search(
+            r"\\b(?:cross(?:es)?|cruz(?:es)?|mountains?|montanhas?)\\b",
+            value,
+            re.IGNORECASE,
+        ):
+            continue
+        normalized_musts.append(value)
+    if not any(
+        re.search(r"\\bmemorial\\b", value, re.IGNORECASE)
+        for value in normalized_musts
+    ):
+        normalized_musts.append("memorial")
     already_normalized = (
         query.casefold() == updated.casefold()
         and scene.get("visual_evidence_note") == evidence_note
