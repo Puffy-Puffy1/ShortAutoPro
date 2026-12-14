@@ -272,6 +272,55 @@ class AcquisitionV2Tests(unittest.TestCase):
             "historical soviet winter landscape photography 1950s",
         )
 
+    def test_dyatlov_portuguese_and_russian_pass_name_selects_incident_map_in_evidence_scene(self):
+        scene = {
+            "query": "old soviet expedition map with handwritten notes route",
+            "segment": "ocorreu é chamado de Passo Dyatlov Перевал Дятлова baseado no",
+            "visual_mode": "evidence",
+            "must_have": [],
+            "avoid": ["wrong person", "unrelated event"],
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_map_visual_query(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(
+            scene["query"],
+            "Dyatlov pass incident accurate fancy map 2.svg",
+        )
+        self.assertEqual(
+            scene["alt_queries"],
+            [
+                "File:Dyatlov pass incident accurate fancy map 2.svg",
+                "Dyatlov pass incident accurate fancy map 2",
+            ],
+        )
+        self.assertEqual(scene["must_have"], ["map", "dyatlov"])
+        self.assertIn("Merikanto", scene["visual_evidence_note"])
+        self.assertIn("CC BY-SA 4.0", scene["visual_evidence_note"])
+        self.assertIn("Tent, Cedar and Ravine", scene["visual_evidence_note"])
+        self.assertIn("not a 1959 archival record", scene["era"])
+        self.assertEqual(scene["location"], "Kholat Syakhl and Dyatlov Pass area, Northern Urals, Russia")
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_URAL_MAP_USES_ATTRIBUTED_DETAILED_COMMONS_MAP",
+        )
+
+    def test_soviet_expedition_map_request_without_dyatlov_location_stays_unmodified(self):
+        scene = {
+            "query": "old soviet expedition map with handwritten notes route",
+            "segment": "based on an old handwritten expedition route",
+            "visual_mode": "evidence",
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_map_visual_query(
+            scene, "another historical expedition"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(
+            scene["query"],
+            "old soviet expedition map with handwritten notes route",
+        )
+
     def test_dyatlov_ural_map_targets_event_specific_topographic_map(self):
         scene = {
             "query": "vintage 1959 map of ural mountains region high contrast map",
