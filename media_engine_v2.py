@@ -1562,6 +1562,88 @@ def _normalize_dyatlov_ural_winter_scene(
 
 
 
+def _normalize_dyatlov_soviet_ski_context(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use an attributed near-period Soviet skiing photo for the Dyatlov skier scene."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    visual_mode = str(scene.get("visual_mode") or "").strip().casefold()
+    topic = str(topic_context or "").strip()
+    is_dyatlov_case = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", topic, re.IGNORECASE)
+    )
+    names_skiers = bool(
+        re.search(r"\b(?:skiers?|esquiadores?|esquiador(?:a)?)\b", segment, re.IGNORECASE)
+    )
+    requests_ski_equipment = bool(
+        re.search(
+            r"\b(?:ski(?:ing)?\s+(?:equipment|gear)|wood(?:en)?\s+skis?|"
+            r"soviet\s+ski|esquis?|equipamento\s+de\s+esqui)\b",
+            query,
+            re.IGNORECASE,
+        )
+    )
+    if not (
+        is_dyatlov_case
+        and names_skiers
+        and requests_ski_equipment
+        and visual_mode == "object"
+    ):
+        return None
+
+    updated = "Skiing 1960.jpg"
+    alt_queries = [
+        "File:Skiing 1960.jpg",
+        "Skiing 1960 USSR vovatula",
+        "Soviet skiing circa 1960 archival photograph",
+    ]
+    evidence_note = (
+        "Wikimedia Commons file Skiing 1960.jpg; the Commons description identifies "
+        "the image as skiing in the USSR, circa 1960. Original source credited to "
+        "Flickr user vovatula; Commons records that FlickrReviewR confirmed the "
+        "CC0 1.0 Universal Public Domain Dedication on 4 May 2022. Use only as "
+        "near-period Soviet skiing context. It is not a photograph of the Dyatlov "
+        "group, not proof of the group's actual skis or poles, and not a photograph "
+        "of the 1959 expedition. Source: "
+        "https://commons.wikimedia.org/wiki/File:Skiing_1960.jpg."
+    )
+    normalized_musts = _contract_values(scene.get("must_have") or [])
+    if (
+        query.casefold() == updated.casefold()
+        and scene.get("alt_queries") == alt_queries
+        and scene.get("visual_evidence_note") == evidence_note
+    ):
+        return None
+
+    scene["query"] = updated
+    scene["alt_queries"] = alt_queries
+    scene["visual_mode"] = "object"
+    scene["main_subject"] = "Soviet cross-country skiing in winter around 1960"
+    scene["environment"] = "snow-covered winter-sport setting in the USSR; near-period historical context only"
+    scene["location"] = "Soviet Union; historical skiing context, not the Dyatlov Pass site"
+    scene["era"] = "Circa 1960; one year after the Dyatlov incident, not an image of the 1959 expedition"
+    scene["visual_evidence_note"] = evidence_note
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = (
+        "Represent period-adjacent Soviet cross-country skiing only; do not imply "
+        "that the depicted skier is Igor Dyatlov or one of the nine expedition members."
+    )
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_SKI_SCENE_USES_ATTRIBUTED_1960_SOVIET_SKIING_PHOTO",
+    }
+
+
 def _normalize_dyatlov_soviet_union_map_visual_query(
     scene: dict[str, Any],
     topic_context: str,
@@ -2250,6 +2332,20 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
                 "SCENE_DYATLOV_URAL_WINTER_CONTEXT_NORMALIZED="
                 + json.dumps(
                     {"scene": scene_id, **dyatlov_ural_winter_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dyatlov_soviet_ski_normalization = _normalize_dyatlov_soviet_ski_context(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_soviet_ski_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_SOVIET_SKI_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_soviet_ski_normalization},
                     ensure_ascii=False,
                     separators=(",", ":"),
                 )
