@@ -83,7 +83,7 @@ def _relaxed_relevance_acceptable(
     return bool(contextual_matches)
 
 _NON_PHOTOGRAPHIC_METADATA = re.compile(
-    r"\b(?:icons?|logos?|pictograms?|clipart|glyphs?|pinhead)\b",
+    r"\b(?:icons?|logos?|pictograms?|clipart|glyphs?|pinhead|book\s+covers?|library\s+classification|archived\s+documents?)\b",
     re.IGNORECASE,
 )
 _DYATLOV_SVG_MAP_ASSET = re.compile(
@@ -92,7 +92,7 @@ _DYATLOV_SVG_MAP_ASSET = re.compile(
 )
 _SVG_METADATA = re.compile(r"(?:\bsvg\b|\.svg(?:$|[\s?#]))", re.IGNORECASE)
 _NON_PHOTOGRAPHIC_QUERY = re.compile(
-    r"\b(?:icons?|logos?|pictograms?|clipart|glyphs?|vector\s+graphics?)\b",
+    r"\b(?:icons?|logos?|pictograms?|clipart|glyphs?|vector\s+graphics?|books?|documents?|archives?|manuscripts?)\b",
     re.IGNORECASE,
 )
 
@@ -4294,7 +4294,7 @@ def acquire_scene(
             if not alternate_query or alternate_key in seen_alternates:
                 continue
             seen_alternates.add(alternate_key)
-            if alternate_searches >= 2:
+            if alternate_searches >= 3:
                 break
             alternate_searches += 1
             try:
@@ -4357,7 +4357,7 @@ def acquire_scene(
                 continue
             seen_alternates.add(targeted_key)
             distinct_targeted_queries.append(targeted_query)
-            if len(distinct_targeted_queries) >= 2:
+            if len(distinct_targeted_queries) >= 3:
                 break
 
         for targeted_query in distinct_targeted_queries:
