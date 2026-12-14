@@ -1919,7 +1919,7 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
         self.assertIn("Dendaris", scene["visual_evidence_note"])
         self.assertIn("CC BY 4.0", scene["visual_evidence_note"])
         self.assertIn("not Kholat Syakhl", scene["visual_evidence_note"])
-        self.assertIn("not the 1959 expedition", scene["visual_evidence_note"])
+        self.assertIn("not a photograph of the 1959 expedition", scene["visual_evidence_note"])
         self.assertIn("Mount Shudya-Pendysh", scene["location"])
         self.assertEqual(
             result["reason"],
