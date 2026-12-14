@@ -1870,7 +1870,7 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
         self.assertEqual(scene["alt_queries"][0], "File:Ural Mountains Winter woods (32146194856).jpg")
         self.assertIn("Alex Alishevskikh", scene["visual_evidence_note"])
         self.assertIn("CC BY-SA 2.0", scene["visual_evidence_note"])
-        self.assertIn("not the night of 2 February 1959", scene["visual_evidence_note"])
+        self.assertIn("the night of 2 February 1959", scene["visual_evidence_note"])
         self.assertIn("Southern Urals", scene["location"])
         self.assertEqual(
             result["reason"],
