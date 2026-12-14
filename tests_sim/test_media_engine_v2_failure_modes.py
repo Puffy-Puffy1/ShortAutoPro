@@ -1896,6 +1896,49 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
             "Ural Mountains Winter woods (32066082561).jpg",
         )
 
+    def test_dyatlov_truncated_cyrillic_kholat_syakh_scene_uses_regional_winter_photo(self):
+        # Mirrors the actual FIRST_VIDEO scene-map output where the location
+        # is split and the segment ends before "Montanha dos Mortos".
+        scene = {
+            "scene": 5,
+            "segment": "Syakhl Холат Сяхл cujo nome em mansi significa Montanha dos",
+            "query": "ancient mansi indigenous snow covered wilderness signs",
+            "must_have": [],
+            "visual_mode": "abstract_context",
+            "shot_type": "detail",
+            "main_subject": "documentary context",
+            "environment": "",
+            "location": "",
+            "era": "",
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertEqual(scene["query"], "Зимний уральский лес.jpg")
+        self.assertEqual(scene["alt_queries"][0], "Зимний уральский лес")
+        self.assertIn("Dendaris", scene["visual_evidence_note"])
+        self.assertIn("CC BY 4.0", scene["visual_evidence_note"])
+        self.assertIn("not Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertIn("not the 1959 expedition", scene["visual_evidence_note"])
+        self.assertIn("Mount Shudya-Pendysh", scene["location"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_KHOLAT_SCENE_USES_ATTRIBUTED_NORTHERN_URAL_REGIONAL_PHOTO",
+        )
+        self.assertEqual(scene["shot_type"], "wide")
+        self.assertEqual(scene["main_subject"], "snow-covered slope and winter forest on Mount Shudya-Pendysh")
+
+    def test_truncated_kholat_syakh_text_does_not_trigger_for_unrelated_topic(self):
+        scene = {
+            "segment": "Syakhl Холат Сяхл cujo nome em mansi significa Montanha dos",
+            "query": "ancient mansi indigenous snow covered wilderness signs",
+            "visual_mode": "abstract_context",
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "generic cultural geography documentary"
+        )
+        self.assertIsNone(result)
+
     def test_frosted_pine_scene_normalization_is_scoped_to_dyatlov_context(self):
         scene = {
             "query": "frost covered dead pine tree branches in winter storm",
