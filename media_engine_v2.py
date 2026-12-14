@@ -1410,25 +1410,30 @@ def _normalize_dyatlov_ural_winter_scene(
         reason = "DYATLOV_KHOLAT_SCENE_USES_ATTRIBUTED_NORTHERN_URAL_REGIONAL_PHOTO"
         shot_type = "wide"
     elif pass_trail_scene:
-        # This photograph shows a winter landscape in Yugyd Va National Park,
-        # Komi Republic, within the Prepolar Urals. It is distinct from the
-        # Saranpaul landscape used for broad aerial context and is not Kholat Syakhl.
-        updated = "Приполярный Урал зимой.jpg"
+        # Use a visually verified, snow-covered rocky ridge from the Ural
+        # Mountains. The Commons file itself is labeled as winter Zyuratkul;
+        # its author/date/license are recorded below. This is regional context,
+        # never a depiction of the exact Dyatlov Pass route or 1959 event.
+        updated = "Зимний Зюраткуль.jpg"
         evidence_note = (
-            "Wikimedia Commons file Приполярный Урал зимой.jpg; photographed by Aysa t "
-            "on 20 March 2021 in Yugyd Va National Park, Komi Republic, Russia; licensed "
-            "CC BY-SA 4.0. Modern regional winter landscape from the Prepolar Urals only; "
-            "not a photograph of Kholat Syakhl, the Dyatlov Pass route, or the 1959 expedition."
+            "Wikimedia Commons file Зимний Зюраткуль.jpg; photographed by Anastasia "
+            "(Wikimedia Commons username Nastesha) on 24 December 2020; Commons "
+            "caption identifies the subject as the Ural Mountains; licensed CC BY 4.0. "
+            "The image visibly shows a snow-covered rocky ridge and frosted conifers. "
+            "Use only as a modern Ural winter-landscape reference; it is not Kholat "
+            "Syakhl, not the Dyatlov Pass route, and not a photograph of the 1959 expedition. "
+            "Source: https://commons.wikimedia.org/wiki/File:Зимний_Зюраткуль.jpg."
         )
         alt_queries = [
-            "Приполярный Урал зимой",
-            "Prepolar Urals winter Yugyd Va National Park Komi Russia",
+            "File:Зимний Зюраткуль.jpg",
+            "Winter Zyuratkul Ural Mountains Anastasia Nastesha",
+            "snow-covered rocky ridge frosted conifers Ural Mountains winter",
         ]
-        main_subject = "snow-covered winter landscape in Yugyd Va National Park"
-        environment = "winter mountains and snow in the Prepolar Urals"
-        location = "Yugyd Va National Park, Komi Republic, Russia; regional context, not Kholat Syakhl"
-        era = "20 March 2021; modern regional winter landscape, not 1959 archival imagery"
-        reason = "DYATLOV_PASS_SCENE_USES_DISTINCT_ATTRIBUTED_PREPOLAR_URALS_WINTER_PHOTO"
+        main_subject = "snow-covered rocky mountain ridge and frosted conifers"
+        environment = "modern Ural winter mountain landscape with a snow-covered cliff and forest"
+        location = "Ural Mountains, Russia; broad regional context only, not Kholat Syakhl or the Dyatlov Pass"
+        era = "24 December 2020; modern Ural winter photograph, not a 1959 archival image"
+        reason = "DYATLOV_PASS_SCENE_USES_VISUALLY_VERIFIED_ZYURATKUL_WINTER_RIDGE_PHOTO"
         shot_type = "wide"
     elif requests_night_context:
         # This is a modern South Ural winter-woods photograph, used only as
