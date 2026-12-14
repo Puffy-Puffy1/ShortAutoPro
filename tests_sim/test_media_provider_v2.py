@@ -521,5 +521,25 @@ class MediaProviderV2Tests(unittest.TestCase):
         self.assertEqual(candidates[0]["preview_mime"], "image/jpeg")
         self.assertTrue(candidates[0]["is_document_preview"])
 
+    def test_wikimedia_exact_file_query_uses_title_lookup_not_search(self):
+        from unittest.mock import patch
+        import media_provider_router_v2 as router
+
+        class Response:
+            ok = True
+            status_code = 200
+            headers = {}
+
+            def json(self):
+                return {"query": {"pages": {"-1": {"ns": 6, "title": "File:Example.jpg"}}}}
+
+        with patch.object(router, "provider_gate", return_value=(True, "", 0)), patch.object(router.requests, "get", return_value=Response()) as get, patch.object(router, "note_response", return_value="SUCCESS"), patch.object(router, "note_provider_event"), patch.object(router, "_WIKIMEDIA_CACHE", {}):
+            router.WikimediaProvider().search("File:Example.jpg", [], [])
+
+        params = get.call_args.kwargs["params"]
+        self.assertEqual(params.get("titles"), "File:Example.jpg")
+        self.assertNotIn("generator", params)
+        self.assertNotIn("gsrsearch", params)
+
 if __name__ == "__main__":
     unittest.main()
