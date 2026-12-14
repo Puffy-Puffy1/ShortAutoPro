@@ -15,7 +15,7 @@ class ExtremeBatchReleaseHarmonyRound12Tests(unittest.TestCase):
     def test_batch_paths_use_shared_release_guard(self):
         runtime = (ROOT / "batch_runtime.py").read_text(encoding="utf-8")
         self.assertIn("release_artifact_guard.py", runtime)
-        self.assertIn("release_ok(sid,env)", runtime)
+        self.assertIn("release_ok(sid, env)", runtime)
         for name in ("batch_queue.sh", "batch_recovery.sh"):
             text = (ROOT / name).read_text(encoding="utf-8")
             self.assertIn("batch_runtime.py", text, name)
