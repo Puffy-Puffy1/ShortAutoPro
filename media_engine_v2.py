@@ -1499,6 +1499,7 @@ def _normalize_dyatlov_ural_winter_scene(
             "or the 1959 Dyatlov expedition."
         )
         alt_queries = [
+            "File:Mountain lakes and clouds over snowy peaks in Urals.jpg",
             "Mountain lakes and clouds over snowy peaks in Urals",
             "snowy mountain peaks Saranpaul Khanty Mansi Russia",
             "Prepolar Urals snowy mountain peaks landscape",
