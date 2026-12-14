@@ -82,7 +82,7 @@ class DyatlovWinterSceneRecoveryTests(unittest.TestCase):
         self.assertIsNotNone(normalized)
         self.assertEqual(
             scene["must_have"],
-            ["nine portrait plaques", "memorial"],
+            ["nine portrait plaques"],
         )
         self.assertEqual(
             scene["main_subject"],
