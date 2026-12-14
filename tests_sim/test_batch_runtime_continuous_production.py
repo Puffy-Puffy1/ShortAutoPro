@@ -15,8 +15,7 @@ class BatchRuntimeCompatibilityTests(unittest.TestCase):
         for name in ("queue", "reports/batch", "logs/lotes", ".sap_state", "roteiros", "imagens", "audios", "videos", "manifests"):
             (self.base / name).mkdir(parents=True, exist_ok=True)
         for name in ("main.py", "release_artifact_guard.py", "config.sh"):
-            (self.base / name).write_text("# test
-", encoding="utf-8")
+            (self.base / name).write_text("# test\n", encoding="utf-8")
         self.patches = [
             mock.patch.object(br, "BASE", self.base),
             mock.patch.object(br, "QUEUE", self.base / "queue"),
