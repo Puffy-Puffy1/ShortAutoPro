@@ -1857,6 +1857,57 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
             "DYATLOV_URAL_CONTEXT_USES_ATTRIBUTED_PREPOLAR_URALS_LANDSCAPE",
         )
 
+    def test_dyatlov_night_ural_scene_uses_distinct_attributed_winter_woods_photo(self):
+        scene = {
+            "query": "dark snowy Ural mountains winter night landscape",
+            "segment": "montes Urais na antiga União Soviética na noite de",
+            "visual_mode": "environment",
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertEqual(scene["query"], "Ural Mountains Winter woods (32146194856).jpg")
+        self.assertEqual(scene["alt_queries"][0], "File:Ural Mountains Winter woods (32146194856).jpg")
+        self.assertIn("Alex Alishevskikh", scene["visual_evidence_note"])
+        self.assertIn("CC BY-SA 2.0", scene["visual_evidence_note"])
+        self.assertIn("not the night of 2 February 1959", scene["visual_evidence_note"])
+        self.assertIn("Southern Urals", scene["location"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_NIGHT_CONTEXT_USES_DISTINCT_ATTRIBUTED_URAL_WINTER_WOODS_PHOTO",
+        )
+        searches = media_engine_v2._targeted_visual_search_queries(
+            scene["query"],
+            scene.get("must_have", []),
+            scene_context=f"Scene: {scene['segment']}\\nASSUNTO: Incidente do Passo Dyatlov",
+        )
+        self.assertEqual(searches, scene["alt_queries"])
+
+    def test_dyatlov_blizzard_forest_scene_uses_second_distinct_attributed_photo(self):
+        scene = {
+            "query": "heavy snowstorm blizzard in remote Ural mountain forest",
+            "segment": "fora fugindo a pé sob forte nevasca sem que",
+            "visual_mode": "environment",
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertEqual(scene["query"], "Ural Mountains Winter woods (32066082561).jpg")
+        self.assertEqual(scene["alt_queries"][0], "File:Ural Mountains Winter woods (32066082561).jpg")
+        self.assertIn("Alex Alishevskikh", scene["visual_evidence_note"])
+        self.assertIn("CC BY-SA 2.0", scene["visual_evidence_note"])
+        self.assertIn("not a blizzard", scene["visual_evidence_note"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_BLIZZARD_CONTEXT_USES_DISTINCT_ATTRIBUTED_URAL_WINTER_WOODS_PHOTO",
+        )
+        searches = media_engine_v2._targeted_visual_search_queries(
+            scene["query"],
+            scene.get("must_have", []),
+            scene_context=f"Scene: {scene['segment']}\\nASSUNTO: Incidente do Passo Dyatlov",
+        )
+        self.assertEqual(searches, scene["alt_queries"])
+
     def test_dyatlov_kholat_scene_uses_attributed_northern_ural_regional_context(self):
         scene = {
             "query": "Kholat Syakhl mountain snowy slope winter",
