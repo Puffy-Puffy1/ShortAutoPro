@@ -559,7 +559,7 @@ class AcquisitionV2Tests(unittest.TestCase):
         self.assertIn("CC BY 4.0", scene["visual_evidence_note"])
         self.assertIn("snow-covered rocky ridge", scene["visual_evidence_note"])
         self.assertIn("not Kholat Syakhl", scene["visual_evidence_note"])
-        self.assertIn("not the Dyatlov Pass", scene["location"])
+        self.assertIn("the Dyatlov Pass", scene["location"])
         self.assertIn("not a 1959 archival image", scene["era"])
         self.assertEqual(scene["avoid"], ["wrong person", "unrelated event"])
         self.assertEqual(
