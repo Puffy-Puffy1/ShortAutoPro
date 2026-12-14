@@ -66,6 +66,31 @@ class DyatlovWinterSceneRecoveryTests(unittest.TestCase):
             )
         )
 
+    def test_dyatlov_cemetery_memorial_drops_geographic_mountain_must(self):
+        scene = {
+            "scene": 3,
+            "segment": "O memorial do grupo Dyatlov tem nove placas com retratos.",
+            "query": "snowy mountain memorial cross with nine portrait plaques",
+            "visual_mode": "environment",
+            "must_have": ["mountain", "cross", "nine portrait plaques"],
+        }
+
+        normalized = media_engine_v2._normalize_dyatlov_memorial_cross_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+
+        self.assertIsNotNone(normalized)
+        self.assertEqual(
+            scene["must_have"],
+            ["nine portrait plaques", "memorial"],
+        )
+        self.assertEqual(
+            scene["main_subject"],
+            "grave memorial with nine portrait plaques for the Dyatlov group",
+        )
+        self.assertEqual(scene["visual_mode"], "memorial_context")
+        self.assertIn("not a mountain memorial", scene["visual_evidence_note"])
+
     def test_generic_winter_mountain_scene_does_not_inherit_for_unrelated_topic(self):
         scene = {
             "segment": "A equipe atravessou uma montanha durante o inverno.",
