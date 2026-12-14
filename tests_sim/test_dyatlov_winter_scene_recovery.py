@@ -36,7 +36,7 @@ class DyatlovWinterSceneRecoveryTests(unittest.TestCase):
             avoid=scene["avoid"],
             scene_context=(
                 "Scene: de fevereiro de 1959 o evento aconteceu na encosta leste"
-                "\\nASSUNTO: Incidente do Passo Dyatlov"
+                "\nASSUNTO: Incidente do Passo Dyatlov"
             ),
         )
         self.assertEqual(
