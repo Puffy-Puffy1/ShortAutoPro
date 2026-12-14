@@ -1275,6 +1275,20 @@ def _normalize_dyatlov_ural_winter_scene(
         scene_visual_context,
         re.IGNORECASE,
     ))
+    has_winter_forest_context = (
+        has_winter_setting
+        and bool(re.search(
+            r"\b(?:forest|woods|floresta|bosque|mata)\b",
+            scene_visual_context,
+            re.IGNORECASE,
+        ))
+    )
+    requests_night_winter_forest = requests_night_context and has_winter_forest_context
+    # A Dyatlov scene can identify the Mansi name but omit "Urals" from the
+    # short segment. A night + winter + forest visual request within this
+    # explicit topic inherits broad Ural regional context only.
+    if is_dyatlov and requests_night_winter_forest:
+        references_urals = True
     requests_winter_mountains = (
         (
             bool(re.search(r"\b(?:mountain|mountains|montanha|montanhas|slope|encosta|wilderness|trail|trilha|pass|passo)\b", context, re.IGNORECASE))
@@ -1287,7 +1301,11 @@ def _normalize_dyatlov_ural_winter_scene(
     if not (
         is_dyatlov
         and references_urals
-        and (requests_winter_mountains or requests_frosted_pine_forest)
+        and (
+            requests_winter_mountains
+            or requests_frosted_pine_forest
+            or requests_night_winter_forest
+        )
         and visual_mode != "map_context"
     ):
         return None
