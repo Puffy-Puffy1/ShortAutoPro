@@ -215,8 +215,17 @@ def verify_image_requirements(
             "detail contradicts it. Mark matches=false only for a clear conflict with the core "
             "subject or setting, such as underwater dolphins for an empty ocean horizon, a "
             "tropical beach for a snow-covered town, or a modern skyscraper skyline for a "
-            "low-rise historic village. Explicit MUST and AVOID anchors remain separately "
-            "strict. Cite observable visual evidence in scene_match. "
+            "low-rise historic village. Do not mark a scene as matching based only on a "
+            "single prop or a shared historical style: judge the main subject and composition. "
+            "A medieval illustration is not a stack of detective novels, a magnifying glass "
+            "does not make unrelated pages a crime novel, and a wedding scene is not a portrait "
+            "of a named person's mother. A prominent modern car contradicts a scene explicitly "
+            "set on a nineteenth-century street. Reject clear composition mismatches even when "
+            "the MUST object is visible. Do not approve an image merely because it shares a broad style such as snow, old paper, a map, or mountains. "
+            "When scene intent names an event, place, subject, or historical period, inspect visible labels, place names, dates, uniforms, equipment, and landmarks. "
+            "A map of a different city or region is a mismatch even when it is clearly a map; a document that visibly names a different place or date is not evidence for the requested record; modern military uniforms or equipment conflict with a 1950s expedition. "
+            "Do not guess unreadable text or treat archival appearance as proof of event identity. If a location or date cannot be read, judge only what the pixels support and preserve uncertainty. "
+            "Explicit MUST and AVOID anchors remain separately strict. Cite observable visual evidence in scene_match. "
         )
 
     constraints = {"must": requirements, "avoid": forbidden}
