@@ -920,11 +920,6 @@ def _normalize_dyatlov_memorial_cross_scene(
         ):
             continue
         normalized_musts.append(value)
-    if not any(
-        re.search(r"\bmemorial\b", value, re.IGNORECASE)
-        for value in normalized_musts
-    ):
-        normalized_musts.append("memorial")
     already_normalized = (
         query.casefold() == updated.casefold()
         and scene.get("visual_evidence_note") == evidence_note
