@@ -107,13 +107,15 @@ def last_stage(short_id: str) -> str:
     return ""
 
 
-def release_ok(short_id: str) -> bool:
+def release_ok(short_id: str, env: dict[str, str] | None = None) -> bool:
+    """Validate the exact Short using the same isolated environment as its run."""
     guard = BASE / "release_artifact_guard.py"
     if not guard.is_file():
         return False
     proc = subprocess.run(
         [sys.executable, str(guard), "--short-id", short_id],
         cwd=BASE,
+        env=env if env is not None else os.environ.copy(),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         check=False,
@@ -313,7 +315,7 @@ def migrate_legacy(data: dict[str, Any]) -> dict[str, Any]:
     for i in range(1, total + 1):
         sid = item_short_id(batch_id, i)
         if i <= current:
-            status = "completed" if release_ok(sid) else ("retry_pending" if artifacts_exist(sid) else "queued")
+            status = "completed" if release_ok(sid, clean_env(sid)) else ("retry_pending" if artifacts_exist(sid) else "queued")
         else:
             status = "queued"
         if legacy_status == "retry_pending" and i == current + 1:
@@ -401,9 +403,9 @@ def write_report(state: dict[str, Any]) -> tuple[Path, Path]:
     return json_path, txt_path
 
 
-def command_for(item: dict[str, Any]) -> tuple[list[str], str]:
+def command_for(item: dict[str, Any], env: dict[str, str] | None = None) -> tuple[list[str], str]:
     sid = str(item["short_id"])
-    if release_ok(sid):
+    if release_ok(sid, env):
         return [], "complete"
     partial = artifacts_exist(sid) or str(item["status"]) in {"retry_pending", "recovering", "running"}
     if partial:
@@ -414,13 +416,14 @@ def command_for(item: dict[str, Any]) -> tuple[list[str], str]:
 def run_item(state: dict[str, Any], item: dict[str, Any], recovering: bool = False) -> Failure | None:
     sid = str(item["short_id"])
     index = int(item["index"])
-    if release_ok(sid):
+    env = clean_env(sid)
+    if release_ok(sid, env):
         item.update(status="completed", release="PUBLISH", output_path=output_path(sid), updated_at=now())
         save_state(state)
         print(f"BATCH_ITEM_COMPLETE index={index} short_id={sid} release=PUBLISH existing=YES")
         return None
 
-    cmd, mode = command_for(item)
+    cmd, mode = command_for(item, env)
     if mode == "complete":
         return None
     item["status"] = "recovering" if recovering or mode == "resume" else "running"
@@ -433,7 +436,6 @@ def run_item(state: dict[str, Any], item: dict[str, Any], recovering: bool = Fal
     print(f"BATCH_ITEM_START index={index} short_id={sid} attempt={item['attempts']}")
     print(f"BATCH_ITEM_MODE={mode.upper()} short_id={sid}")
 
-    env = clean_env(sid)
     try:
         item_timeout = int(os.getenv("SAP_BATCH_ITEM_TIMEOUT_SECONDS", "10800") or 10800)
     except ValueError:
@@ -457,7 +459,7 @@ def run_item(state: dict[str, Any], item: dict[str, Any], recovering: bool = Fal
     item["last_exit_code"] = int(returncode)
     item["last_stage"] = last_stage(sid)
 
-    if returncode == 0 and release_ok(sid):
+    if returncode == 0 and release_ok(sid, env):
         item.update(
             status="completed", release="PUBLISH", output_path=output_path(sid),
             last_error="", error_class="", updated_at=now(),
@@ -526,7 +528,7 @@ def execute(state: dict[str, Any], *, max_attempts: int, recovery_rounds: int) -
     # authoritative on every resume so stale/corrupt state cannot produce a
     # false batch success.
     for item in state["items"]:
-        if item["status"] == "completed" and not release_ok(str(item["short_id"])):
+        if item["status"] == "completed" and not release_ok(str(item["short_id"]), clean_env(str(item["short_id"]))):
             item["status"] = "retry_pending" if artifacts_exist(str(item["short_id"])) else "queued"
             item["release"] = "BLOCK"
             item["error_class"] = "RELEASE_BLOCK"
