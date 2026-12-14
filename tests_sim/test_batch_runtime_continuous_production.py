@@ -69,7 +69,8 @@ class BatchRuntimeCompatibilityTests(unittest.TestCase):
         with mock.patch.object(br, "release_ok", side_effect=[False, False, True]), mock.patch.object(br, "run_logged", side_effect=fake_run):
             br.run_item(state, item)
 
-        self.assertEqual(calls[0][-2:], ["main.py", "run"])
+        self.assertEqual(Path(calls[0][-2]).resolve(), (self.base / "main.py").resolve())
+        self.assertEqual(calls[0][-1], "run")
         self.assertEqual(item["status"], "completed")
 
     def test_middle_failure_does_not_stop_later_items_and_recovers(self):
