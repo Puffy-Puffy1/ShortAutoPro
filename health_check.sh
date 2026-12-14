@@ -47,7 +47,7 @@ checar_arquivo() {
 }
 
 ARQUIVOS=(
-    config.sh main.py runtime_config.py subprocess_guard.py production_profiler.py production_doctor.py production_watchdog.py production_health.py production_recovery.py render_preflight.py tools/deploy_smoke.py profile_run.sh resume_short_runtime.py resume_after_semantic_fix.py
+    config.sh main.py studio_config.py profile_runtime.py runtime_config.py subprocess_guard.py production_profiler.py production_doctor.py production_watchdog.py production_health.py production_recovery.py render_preflight.py tools/deploy_smoke.py profile_run.sh resume_short_runtime.py resume_after_semantic_fix.py
     topic_engine_runtime.py topic_engine.py topic_memory.py topic_reserve.py topic_index.py wiki_client.py source_identity.py gemini_runtime.py script_fallback.py
     script_runtime.py roteiro.py used_topic.py hook_engine.py hook_runtime.py narrative_director.py cold_open_director.py media_emergency_fallback.py
     scene_director.py scene_truth_refiner_6_7.py documentary_director.py visual_director.py visual_query_guard.py visual_media_refresh.py
@@ -63,7 +63,7 @@ ARQUIVOS=(
     audio_finalizer.py visual_qa.py quality_check.py publish_pack.py source_ledger.py publish_integrity_gate.py
     production_manifest.py final_quality.py professional_quality_gate.py release_gate.py release_artifact_guard.py register_topic.py storage_manager.py
     shortauto_brain.py shortauto_director_ai.py shortauto_asset_library.py shortauto_repair_engine.py shortauto_intelligence_layer.py
-    batch_report.py batch_queue.sh batch_recovery.sh control_center.sh
+    batch_report.py termux_setup.sh batch_queue.sh batch_recovery.sh control_center.sh
     preflight_check.sh diagnostico.sh release_check.sh health_check.sh
 )
 

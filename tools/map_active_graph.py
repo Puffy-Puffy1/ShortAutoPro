@@ -38,7 +38,6 @@ DEFAULT_SEEDS = {
     "client_job_create.py",
     "client_job_runner.py",
     "longform_runtime.py",
-    "generative_video_poc/brain.py",
     "tools/map_active_graph.py",
     "tools/repo_audit.py",
     "tools/deploy_smoke.py",
@@ -53,7 +52,6 @@ NON_PRODUCTION_SEEDS = {
     "tools/repo_audit.py",
     "tools/deploy_smoke.py",
     "tests/test_media_acquisition_v2.py",
-    "generative_video_poc/brain.py",
 }
 
 SUPPORT_SEEDS = {
@@ -216,7 +214,7 @@ def build_analysis():
 
     seeds = set(DEFAULT_SEEDS)
     seeds |= SUPPORT_SEEDS & set(files)
-    seeds |= {rel for rel in files if rel.startswith(("tests_sim/", "tests_generative_video/")) and rel.endswith(".py")}
+    seeds |= {rel for rel in files if rel.startswith("tests_sim/") and rel.endswith(".py")}
     seeds |= {rel for rel in files if rel.startswith(".github/workflows/") and rel.endswith((".yml", ".yaml"))}
     seeds = {seed for seed in seeds if seed in files}
 
@@ -229,7 +227,7 @@ def build_analysis():
     test_seeds = {
         rel for rel in files
         if (
-            rel.startswith(("tests/", "tests_sim/", "tests_generative_video/"))
+            (rel.startswith("tests/") or rel.startswith("tests_sim/"))
             and rel.endswith(".py")
         ) or (
             rel.startswith(".github/workflows/")
