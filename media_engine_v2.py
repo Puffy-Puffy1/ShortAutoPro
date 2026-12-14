@@ -1296,6 +1296,12 @@ def _normalize_dyatlov_ural_winter_scene(
         )
         or (is_named_site and has_winter_setting)
     )
+    # A generic scene can inherit the Ural region from the explicitly selected
+    # Dyatlov topic even when the short narration segment says only "mountain"
+    # and "winter". This affects retrieval metadata only: the image remains
+    # labelled as modern regional context, never the exact 1959 campsite.
+    if is_dyatlov and requests_winter_mountains:
+        references_urals = True
     if is_named_site:
         references_urals = True
     if not (
