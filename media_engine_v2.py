@@ -1209,6 +1209,14 @@ def _normalize_dyatlov_ural_winter_scene(
             re.IGNORECASE,
         )
     )
+    scene_visual_context = " ".join((query, segment))
+    requests_night_context = bool(
+        re.search(r"\b(?:night|nighttime|noite|noturno|noturna)\b", scene_visual_context, re.IGNORECASE)
+    )
+    requests_blizzard_forest = (
+        bool(re.search(r"\b(?:blizzard|snowstorm|nevasca|tempestade\s+de\s+neve)\b", scene_visual_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:forest|woods|floresta|bosque|mata)\b", scene_visual_context, re.IGNORECASE))
+    )
     references_urals = bool(
         re.search(r"\b(?:ural|urals|montes?\s+urais)\b", context, re.IGNORECASE)
     )
@@ -1300,6 +1308,52 @@ def _normalize_dyatlov_ural_winter_scene(
         location = "Yugyd Va National Park, Komi Republic, Russia; regional context, not Kholat Syakhl"
         era = "20 March 2021; modern regional winter landscape, not 1959 archival imagery"
         reason = "DYATLOV_PASS_SCENE_USES_DISTINCT_ATTRIBUTED_PREPOLAR_URALS_WINTER_PHOTO"
+        shot_type = "wide"
+    elif requests_night_context:
+        # This is a modern South Ural winter-woods photograph, used only as
+        # broad regional context. It is not a photograph of the 1959 night.
+        updated = "Ural Mountains Winter woods (32146194856).jpg"
+        evidence_note = (
+            "Wikimedia Commons file Ural Mountains Winter woods (32146194856).jpg; "
+            "photographed by Alex Alishevskikh on 4 January 2017 near Iremel, "
+            "Republic of Bashkortostan, Russia; licensed CC BY-SA 2.0. Modern "
+            "daytime winter-woods photograph from the Southern Urals for broad "
+            "regional context only. It is not a photograph of Kholat Syakhl, "
+            "the Dyatlov Pass, the night of 2 February 1959, or the 1959 expedition."
+        )
+        alt_queries = [
+            "File:Ural Mountains Winter woods (32146194856).jpg",
+            "Ural Mountains Winter woods 32146194856 Alex Alishevskikh",
+            "Winter woods Iremel Southern Urals 4 January 2017",
+        ]
+        main_subject = "snow-covered winter woods in the Ural Mountains"
+        environment = "modern snow-covered Ural winter forest; regional context only, not the 1959 incident"
+        location = "Iremel, Republic of Bashkortostan, Russia; Southern Urals, regional context only, not Kholat Syakhl"
+        era = "4 January 2017; modern daytime winter scenery, not a 1959 archival photograph or a depiction of the incident night"
+        reason = "DYATLOV_NIGHT_CONTEXT_USES_DISTINCT_ATTRIBUTED_URAL_WINTER_WOODS_PHOTO"
+        shot_type = "wide"
+    elif requests_blizzard_forest:
+        # A second, byte-distinct Commons winter-woods photograph prevents the
+        # blizzard scene from reusing the landscape already assigned elsewhere.
+        updated = "Ural Mountains Winter woods (32066082561).jpg"
+        evidence_note = (
+            "Wikimedia Commons file Ural Mountains Winter woods (32066082561).jpg; "
+            "photographed by Alex Alishevskikh on 4 January 2017 near Iremel, "
+            "Republic of Bashkortostan, Russia; licensed CC BY-SA 2.0. Modern "
+            "daytime winter-woods photograph from the Southern Urals for broad "
+            "regional context only. It shows winter woods, not a blizzard, "
+            "Kholat Syakhl, the Dyatlov Pass, or the 1959 expedition."
+        )
+        alt_queries = [
+            "File:Ural Mountains Winter woods (32066082561).jpg",
+            "Ural Mountains Winter woods 32066082561 Alex Alishevskikh",
+            "Winter woods Iremel Southern Urals 4 January 2017",
+        ]
+        main_subject = "snow-covered winter woods in the Ural Mountains"
+        environment = "modern snow-covered Ural winter forest; regional context only, not a direct depiction of a blizzard"
+        location = "Iremel, Republic of Bashkortostan, Russia; Southern Urals, regional context only, not Kholat Syakhl"
+        era = "4 January 2017; modern daytime winter scenery, not a 1959 archival photograph"
+        reason = "DYATLOV_BLIZZARD_CONTEXT_USES_DISTINCT_ATTRIBUTED_URAL_WINTER_WOODS_PHOTO"
         shot_type = "wide"
     else:
         # This CC BY 2.0 Commons photograph depicts snowy peaks near Saranpaul,
@@ -3551,7 +3605,26 @@ def _targeted_visual_search_queries(
         and bool(re.search(r"\b(?:snow|snowy|snowfall|winter|ice|icy|nevasca|neve)\b", dyatlov_ural_winter_context, re.IGNORECASE))
         and not bool(re.search(r"\bkholat\s+syakhl\b", dyatlov_ural_winter_context, re.IGNORECASE))
     )
-    if dyatlov_ural_winter_landscape:
+    dyatlov_night_context = bool(
+        re.search(r"\b(?:night|nighttime|noite|noturno|noturna)\b", dyatlov_ural_winter_context, re.IGNORECASE)
+    )
+    dyatlov_blizzard_forest_context = (
+        bool(re.search(r"\b(?:blizzard|snowstorm|nevasca|tempestade\s+de\s+neve)\b", dyatlov_ural_winter_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:forest|woods|floresta|bosque|mata)\b", dyatlov_ural_winter_context, re.IGNORECASE))
+    )
+    if dyatlov_ural_winter_landscape and dyatlov_night_context:
+        searches = [
+            "File:Ural Mountains Winter woods (32146194856).jpg",
+            "Ural Mountains Winter woods 32146194856 Alex Alishevskikh",
+            "Winter woods Iremel Southern Urals 4 January 2017",
+        ][:max_searches]
+    elif dyatlov_ural_winter_landscape and dyatlov_blizzard_forest_context:
+        searches = [
+            "File:Ural Mountains Winter woods (32066082561).jpg",
+            "Ural Mountains Winter woods 32066082561 Alex Alishevskikh",
+            "Winter woods Iremel Southern Urals 4 January 2017",
+        ][:max_searches]
+    elif dyatlov_ural_winter_landscape:
         searches = [
             "Mountain lakes and clouds over snowy peaks in Urals.jpg",
             "snowy mountain peaks Saranpaul Khanty Mansi Russia",
