@@ -1202,9 +1202,22 @@ def _normalize_dyatlov_ural_winter_scene(
     is_dyatlov = bool(
         re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", context, re.IGNORECASE)
     ) or has_mansi_mountain_of_dead_context
+    pass_trail_scene = bool(
+        re.search(
+            r"\b(?:mountain\s+pass|pass\s+trail|trail|trilha|passo\s+de\s+montanha)\b",
+            " ".join((query, segment)),
+            re.IGNORECASE,
+        )
+    )
     references_urals = bool(
         re.search(r"\b(?:ural|urals|montes?\s+urais)\b", context, re.IGNORECASE)
     )
+    # A scene describing "the mountain pass where the incident occurred"
+    # inherits the Ural location from the explicit Dyatlov topic context.
+    # This is only enough to select regional context, never to label an image
+    # as the exact Kholat Syakhl slope.
+    if is_dyatlov and pass_trail_scene:
+        references_urals = True
     requests_winter_mountains = (
         bool(re.search(r"\b(?:mountain|mountains|montanha|montanhas|slope|encosta|wilderness|trail|trilha|pass|passo)\b", context, re.IGNORECASE))
         and bool(re.search(r"\b(?:snow|snowy|snowfall|winter|ice|icy|nevasca|neve)\b", context, re.IGNORECASE))
@@ -1220,9 +1233,6 @@ def _normalize_dyatlov_ural_winter_scene(
     ):
         return None
 
-    pass_trail_scene = bool(
-        re.search(r"\b(?:mountain\s+pass|pass\s+trail|trail|trilha|passo\s+de\s+montanha)\b", query, re.IGNORECASE)
-    )
     if has_mansi_mountain_of_dead_context and not is_named_site:
         # The narration uses the Mansi name "Mountain of the Dead" without
         # repeating Dyatlov. Use a third, distinct CC BY-SA 4.0 Commons winter
