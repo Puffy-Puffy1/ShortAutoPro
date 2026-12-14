@@ -1630,7 +1630,7 @@ def _normalize_dyatlov_ural_map_visual_query(
     )
     references_urals = bool(
         re.search(
-            r"\b(?:montes?\s+urais|ural(?:\s+mountains?)?|urals|kholat\s+syakhl|dyatlov\s+pass)\b",
+            r"\b(?:montes?\s+urais|ural(?:\s+mountains?)?|urals|kholat\s+syakhl|dyatlov\s+pass|passo\s+dyatlov)\b|перевал\s+дятлова",
             search_context,
             re.IGNORECASE,
         )
