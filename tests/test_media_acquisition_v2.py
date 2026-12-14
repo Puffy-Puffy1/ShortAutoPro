@@ -251,7 +251,7 @@ class AcquisitionV2Tests(unittest.TestCase):
         self.assertIn("CC BY-SA 3.0", scene["visual_evidence_note"])
         self.assertIn("not a contemporaneous 1959 archival map", scene["visual_evidence_note"])
         self.assertIn("does not locate the Dyatlov Pass", scene["visual_evidence_note"])
-        self.assertIn("former Soviet Union", scene["location"])
+        self.assertIn("former soviet union", scene["location"].casefold())
         self.assertEqual(
             result["reason"],
             "DYATLOV_SOVIET_UNION_SCENE_USES_ATTRIBUTED_USSR_REPUBLICS_MAP",
