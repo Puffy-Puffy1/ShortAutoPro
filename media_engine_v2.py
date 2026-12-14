@@ -914,14 +914,14 @@ def _normalize_dyatlov_memorial_cross_scene(
         if not value:
             continue
         if re.search(
-            r"\\b(?:cross(?:es)?|cruz(?:es)?|mountains?|montanhas?)\\b",
+            r"\b(?:cross(?:es)?|cruz(?:es)?|mountains?|montanhas?)\b",
             value,
             re.IGNORECASE,
         ):
             continue
         normalized_musts.append(value)
     if not any(
-        re.search(r"\\bmemorial\\b", value, re.IGNORECASE)
+        re.search(r"\bmemorial\b", value, re.IGNORECASE)
         for value in normalized_musts
     ):
         normalized_musts.append("memorial")
