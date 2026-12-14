@@ -56,7 +56,9 @@ class CanonicalRenderContractTests(unittest.TestCase):
 
     def test_manifest_keeps_original_v6_technical_guards(self):
         source = (ROOT / "production_manifest.py").read_text(encoding="utf-8")
-        self.assertIn('"resolution_ok": width == 1080 and height == 1920', source)
+        self.assertIn('"resolution_ok": width == EXPECTED_WIDTH and height == EXPECTED_HEIGHT', source)
+        self.assertIn('EXPECTED_WIDTH = int(os.getenv("SAP_STUDIO_WIDTH", "1080"))', source)
+        self.assertIn('EXPECTED_HEIGHT = int(os.getenv("SAP_STUDIO_HEIGHT", "1920"))', source)
         self.assertIn('"fps_ok": 29.0 <= fps <= 31.0', source)
         self.assertIn('"video_codec_ok": video_codec_normalized == "h264"', source)
         self.assertIn('"audio_codec_ok": audio_codec_normalized == "aac"', source)
