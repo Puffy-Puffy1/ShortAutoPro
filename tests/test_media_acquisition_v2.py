@@ -225,6 +225,53 @@ class AcquisitionV2Tests(unittest.TestCase):
         self.assertIsNone(result)
         self.assertEqual(scene["query"], "group of skiers inside old canvas tent")
 
+    def test_dyatlov_soviet_union_scene_uses_documented_republics_map(self):
+        scene = {
+            "query": "historical soviet winter landscape photography 1950s high contrast map light background clear readable labels",
+            "segment": "na antiga União Soviética,",
+            "visual_mode": "map_context",
+            "shot_type": "medium",
+            "must_have": [],
+            "avoid": ["neon", "skyscraper"],
+        }
+        result = media_engine_v2._normalize_dyatlov_soviet_union_map_visual_query(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Soviet Union Map.png")
+        self.assertEqual(scene["must_have"], ["map"])
+        self.assertEqual(scene["visual_mode"], "map_context")
+        self.assertEqual(scene["shot_type"], "overhead")
+        self.assertEqual(
+            scene["alt_queries"][0],
+            "File:Soviet Union Map.png",
+        )
+        self.assertIn("Morwen", scene["visual_evidence_note"])
+        self.assertIn("Aris Katsaris", scene["visual_evidence_note"])
+        self.assertIn("CC BY-SA 3.0", scene["visual_evidence_note"])
+        self.assertIn("not a contemporaneous 1959 archival map", scene["visual_evidence_note"])
+        self.assertIn("does not locate the Dyatlov Pass", scene["visual_evidence_note"])
+        self.assertIn("former Soviet Union", scene["location"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_SOVIET_UNION_SCENE_USES_ATTRIBUTED_USSR_REPUBLICS_MAP",
+        )
+
+    def test_soviet_union_map_normalization_is_scoped_to_dyatlov_map_scenes(self):
+        scene = {
+            "query": "historical soviet winter landscape photography 1950s",
+            "segment": "na antiga União Soviética,",
+            "visual_mode": "map_context",
+        }
+        result = media_engine_v2._normalize_dyatlov_soviet_union_map_visual_query(
+            scene, "documentário histórico geral"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(
+            scene["query"],
+            "historical soviet winter landscape photography 1950s",
+        )
+
     def test_dyatlov_ural_map_targets_event_specific_topographic_map(self):
         scene = {
             "query": "vintage 1959 map of ural mountains region high contrast map",
