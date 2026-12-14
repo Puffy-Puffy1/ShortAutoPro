@@ -11,6 +11,7 @@ on:
       - "media_provider_router_v2.py"
       - "tests_sim/test_media_provider_v2.py"
       - "tests_sim/test_media_engine_v2_failure_modes.py"
+      - "tests_sim/test_dyatlov_winter_scene_recovery.py"
       - "source_ledger.py"
       - "media_provenance_capture_v1.py"
       - "tests_sim/test_source_ledger.py"
