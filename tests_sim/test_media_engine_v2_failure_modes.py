@@ -1803,7 +1803,7 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
             [],
             scene_context=(
                 "Scene: na montanha Kholat Syakhl cujo nome mansi significa Montanha dos Mortos "
-                "\\nASSUNTO: O Caso do Passo Dyatlov"
+                "\nASSUNTO: O Caso do Passo Dyatlov"
             ),
         )
         self.assertEqual(
@@ -1879,7 +1879,7 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
         searches = media_engine_v2._targeted_visual_search_queries(
             scene["query"],
             scene.get("must_have", []),
-            scene_context=f"Scene: {scene['segment']}\\nASSUNTO: Incidente do Passo Dyatlov",
+            scene_context=f"Scene: {scene['segment']}\nASSUNTO: Incidente do Passo Dyatlov",
         )
         self.assertEqual(searches, scene["alt_queries"])
 
@@ -1904,7 +1904,7 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
         searches = media_engine_v2._targeted_visual_search_queries(
             scene["query"],
             scene.get("must_have", []),
-            scene_context=f"Scene: {scene['segment']}\\nASSUNTO: Incidente do Passo Dyatlov",
+            scene_context=f"Scene: {scene['segment']}\nASSUNTO: Incidente do Passo Dyatlov",
         )
         self.assertEqual(searches, scene["alt_queries"])
 
