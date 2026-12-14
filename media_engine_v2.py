@@ -1539,6 +1539,82 @@ def _normalize_dyatlov_ural_winter_scene(
 
 
 
+def _normalize_dyatlov_soviet_union_map_visual_query(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use a documented USSR republics map for Dyatlov scenes naming the Soviet Union."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    visual_mode = str(scene.get("visual_mode") or "").strip().casefold()
+    context = " ".join((topic_context, query, segment))
+
+    is_dyatlov_case = bool(
+        re.search(r"\\b(?:dyatlov|passo\\s+dyatlov)\\b", context, re.IGNORECASE)
+    )
+    names_soviet_union = bool(
+        re.search(
+            r"\\b(?:uni[aã]o\\s+sovi[eé]tica|uni[aã]o\\s+das\\s+rep[úu]blicas\\s+socialistas\\s+sovi[eé]ticas|soviet\\s+union|ussr|urss)\\b",
+            segment,
+            re.IGNORECASE,
+        )
+    )
+    if not (is_dyatlov_case and names_soviet_union and visual_mode == "map_context"):
+        return None
+
+    updated = "Soviet Union Map.png"
+    alt_queries = [
+        "File:Soviet Union Map.png",
+        "Large map of the Soviet Union including Soviet Republics",
+        "Soviet Union republics map",
+    ]
+    evidence_note = (
+        "Wikimedia Commons file Soviet Union Map.png; map of the Soviet Union including "
+        "its Soviet republics. Created by Morwen and posted by Aris Katsaris with permission; "
+        "licensed under CC BY-SA 3.0 and GNU Free Documentation License 1.2 or later. "
+        "Use only as a modern geographic reference map of the historical USSR and its "
+        "republics; it is not a contemporaneous 1959 archival map and does not locate "
+        "the Dyatlov Pass or Kholat Syakhl specifically. "
+        "Source: https://commons.wikimedia.org/wiki/File:Soviet_Union_Map.png."
+    )
+    normalized_musts = ["map"]
+    if (
+        query.casefold() == updated.casefold()
+        and scene.get("alt_queries") == alt_queries
+        and _contract_values(scene.get("must_have") or []) == _contract_values(normalized_musts)
+        and scene.get("visual_evidence_note") == evidence_note
+    ):
+        return None
+
+    scene["query"] = updated
+    scene["alt_queries"] = alt_queries
+    scene["must_have"] = normalized_musts
+    scene["visual_mode"] = "map_context"
+    scene["shot_type"] = "overhead"
+    scene["main_subject"] = "map of the Soviet Union and its constituent Soviet republics"
+    scene["environment"] = "geographic reference map showing the historical USSR territorial outline and republic boundaries"
+    scene["location"] = "Former Soviet Union and its constituent republics; broad historical geography only"
+    scene["era"] = "Modern reference map of the historical USSR; not a 1959 archival map"
+    scene["visual_evidence_note"] = evidence_note
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = (
+        "Use as a country-level geographic locator only; do not imply that this map "
+        "shows the exact Dyatlov Pass site or is a contemporaneous 1959 document."
+    )
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_SOVIET_UNION_SCENE_USES_ATTRIBUTED_USSR_REPUBLICS_MAP",
+    }
+
+
 def _normalize_dyatlov_ural_map_visual_query(
     scene: dict[str, Any],
     topic_context: str,
@@ -2151,6 +2227,20 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
                 "SCENE_DYATLOV_URAL_WINTER_CONTEXT_NORMALIZED="
                 + json.dumps(
                     {"scene": scene_id, **dyatlov_ural_winter_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dyatlov_soviet_union_map_normalization = _normalize_dyatlov_soviet_union_map_visual_query(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_soviet_union_map_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_SOVIET_UNION_MAP_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_soviet_union_map_normalization},
                     ensure_ascii=False,
                     separators=(",", ":"),
                 )
