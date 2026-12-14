@@ -349,11 +349,20 @@ class WikimediaProvider(Provider):
             # Commons file titles alone are often generic ("File:...jpg").
             # Fetch the file's own structured description and categories so the
             # verifier can evaluate actual asset metadata rather than search text.
-            params={"action":"query","generator":"search","gsrsearch":query,
-                    "gsrnamespace":6,"gsrlimit":20,
-                    "prop":"imageinfo|categories",
-                    "iiprop":"url|mime|size|extmetadata","iiurlwidth":1920,
-                    "cllimit":"max","format":"json"}
+            exact_file_title = query.strip()
+            exact_file_lookup = exact_file_title.casefold().startswith("file:")
+            if exact_file_lookup:
+                # Curated Commons file queries must resolve the exact page title.
+                params={"action":"query","titles":exact_file_title,
+                        "prop":"imageinfo|categories",
+                        "iiprop":"url|mime|size|extmetadata","iiurlwidth":1920,
+                        "cllimit":"max","format":"json"}
+            else:
+                params={"action":"query","generator":"search","gsrsearch":query,
+                        "gsrnamespace":6,"gsrlimit":20,
+                        "prop":"imageinfo|categories",
+                        "iiprop":"url|mime|size|extmetadata","iiurlwidth":1920,
+                        "cllimit":"max","format":"json"}
             global _WIKIMEDIA_LAST_REQUEST
             cache_key = str(query).strip().casefold()
             cached = _WIKIMEDIA_CACHE.get(cache_key)
