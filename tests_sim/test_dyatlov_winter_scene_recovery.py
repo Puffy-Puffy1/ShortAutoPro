@@ -48,6 +48,24 @@ class DyatlovWinterSceneRecoveryTests(unittest.TestCase):
             ],
         )
 
+    def test_search_rejects_book_cover_noise_but_allows_requested_books(self):
+        book_cover = {
+            "title": "MY MOUNTAIN TOPS",
+            "description": "Book cover with library classification label",
+            "tipo": "image",
+            "url": "https://example.test/cover.jpg",
+        }
+        self.assertTrue(
+            media_engine_v2._is_non_photographic_asset(
+                book_cover, "Prepolar Urals snowy mountain landscape"
+            )
+        )
+        self.assertFalse(
+            media_engine_v2._is_non_photographic_asset(
+                book_cover, "historical book cover about mountain exploration"
+            )
+        )
+
     def test_generic_winter_mountain_scene_does_not_inherit_for_unrelated_topic(self):
         scene = {
             "segment": "A equipe atravessou uma montanha durante o inverno.",
