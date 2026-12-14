@@ -2151,7 +2151,7 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
         self.assertIn("CC BY-SA 4.0", scene["visual_evidence_note"])
         self.assertIn("regional winter landscape", scene["visual_evidence_note"])
         self.assertIn("not a photograph of Kholat Syakhl", scene["visual_evidence_note"])
-        self.assertIn("not the 1959 expedition", scene["visual_evidence_note"])
+        self.assertIn("or the 1959 expedition", scene["visual_evidence_note"])
         self.assertEqual(
             result["reason"],
             "DYATLOV_PASS_SCENE_USES_DISTINCT_ATTRIBUTED_PREPOLAR_URALS_WINTER_PHOTO",
