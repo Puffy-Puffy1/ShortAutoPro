@@ -2270,7 +2270,7 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
             "DYATLOV_URAL_MAP_USES_ATTRIBUTED_SECTION_DETAIL_MAP",
         )
 
-    def test_dyatlov_pass_trail_scene_uses_distinct_licensed_prepolar_urals_winter_photo(self):
+    def test_dyatlov_pass_trail_scene_uses_verified_zyuratkul_ridge_photo(self):
         scene = {
             "query": "mountain pass snow trail Ural mountains",
             "segment": "Mortos. Desde então o passo de montanha onde o incidente ocorreu",
@@ -2279,14 +2279,17 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
         result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
             scene, "Incidente do Passo Dyatlov"
         )
-        self.assertEqual(scene["query"], "Приполярный Урал зимой.jpg")
-        self.assertIn("Aysa t", scene["visual_evidence_note"])
-        self.assertIn("CC BY-SA 4.0", scene["visual_evidence_note"])
-        self.assertIn("not a photograph of Kholat Syakhl", scene["visual_evidence_note"])
-        self.assertIn("Yugyd Va National Park", scene["location"])
+        self.assertEqual(scene["query"], "Зимний Зюраткуль.jpg")
+        self.assertIn("Anastasia", scene["visual_evidence_note"])
+        self.assertIn("Nastesha", scene["visual_evidence_note"])
+        self.assertIn("24 December 2020", scene["visual_evidence_note"])
+        self.assertIn("CC BY 4.0", scene["visual_evidence_note"])
+        self.assertIn("snow-covered rocky ridge", scene["visual_evidence_note"])
+        self.assertIn("not Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertIn("Ural Mountains, Russia", scene["location"])
         self.assertEqual(
             result["reason"],
-            "DYATLOV_PASS_SCENE_USES_DISTINCT_ATTRIBUTED_PREPOLAR_URALS_WINTER_PHOTO",
+            "DYATLOV_PASS_SCENE_USES_VISUALLY_VERIFIED_ZYURATKUL_WINTER_RIDGE_PHOTO",
         )
 
     def test_dyatlov_pass_trail_scene_inherits_ural_context_from_topic(self):
@@ -2299,14 +2302,15 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
             scene, "Incidente do Passo Dyatlov"
         )
         self.assertIsNotNone(result)
-        self.assertEqual(scene["query"], "Приполярный Урал зимой.jpg")
-        self.assertIn("CC BY-SA 4.0", scene["visual_evidence_note"])
-        self.assertIn("regional winter landscape", scene["visual_evidence_note"])
-        self.assertIn("not a photograph of Kholat Syakhl", scene["visual_evidence_note"])
-        self.assertIn("or the 1959 expedition", scene["visual_evidence_note"])
+        self.assertEqual(scene["query"], "Зимний Зюраткуль.jpg")
+        self.assertIn("CC BY 4.0", scene["visual_evidence_note"])
+        self.assertIn("modern Ural winter-landscape reference", scene["visual_evidence_note"])
+        self.assertIn("not Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertIn("not the Dyatlov Pass route", scene["visual_evidence_note"])
+        self.assertIn("not a photograph of the 1959 expedition", scene["visual_evidence_note"])
         self.assertEqual(
             result["reason"],
-            "DYATLOV_PASS_SCENE_USES_DISTINCT_ATTRIBUTED_PREPOLAR_URALS_WINTER_PHOTO",
+            "DYATLOV_PASS_SCENE_USES_VISUALLY_VERIFIED_ZYURATKUL_WINTER_RIDGE_PHOTO",
         )
 
     def test_dyatlov_named_pass_map_does_not_require_ural_word_in_query(self):
