@@ -76,7 +76,7 @@ class BatchRuntimeTests(unittest.TestCase):
         attempts = {}
         completed = set()
 
-        def release(sid):
+        def release(sid, env=None):
             return sid in completed
 
         def run(cmd, **kwargs):
@@ -108,7 +108,7 @@ class BatchRuntimeTests(unittest.TestCase):
         completed = set()
         attempts = {}
 
-        def release(sid):
+        def release(sid, env=None):
             return sid in completed
 
         def run(cmd, **kwargs):
@@ -157,7 +157,7 @@ class BatchRuntimeTests(unittest.TestCase):
             "status": "retry_pending",
         }
         with (
-            mock.patch.object(br, "release_ok", side_effect=lambda sid: sid in {"x_01", "x_02"}),
+            mock.patch.object(br, "release_ok", side_effect=lambda sid, env=None: sid in {"x_01", "x_02"}),
             mock.patch.object(br, "artifacts_exist", side_effect=lambda sid: sid == "x_03"),
         ):
             out = br.migrate_legacy(data)
@@ -200,7 +200,7 @@ class BatchRuntimeTests(unittest.TestCase):
             completed.add(item["short_id"])
         attempts = []
 
-        def release(sid):
+        def release(sid, env=None):
             return sid in completed
 
         def run(cmd, **kwargs):
@@ -283,7 +283,7 @@ class BatchRuntimeTests(unittest.TestCase):
         state = br.make_state(1)
         item = state["items"][0]
         requested = []
-        def rel(sid):
+        def rel(sid, env=None):
             requested.append(sid)
             return True
         with mock.patch.object(br, "release_ok", side_effect=rel):
