@@ -1215,8 +1215,19 @@ def _normalize_dyatlov_ural_winter_scene(
             segment,
             str(scene.get("main_subject") or ""),
             str(scene.get("environment") or ""),
+            str(scene.get("location") or ""),
         )
     )
+    site_context = " ".join((context, scene_visual_context))
+    # Scene segmentation can split the toponym across Latin transliteration
+    # and Cyrillic ("Syakhl Холат Сяхл"). Recognize the partial name only in
+    # the explicit Dyatlov topic, then use modern Ural imagery as regional
+    # context—not as a photograph of the exact 1959 site.
+    is_named_site = bool(re.search(
+        r"\b(?:kholat\s+syakhl|syakhl)\b|холат\s+сяхл",
+        site_context,
+        re.IGNORECASE,
+    ))
     requests_night_context = bool(
         re.search(r"\b(?:night|nighttime|noite|noturno|noturna)\b", scene_visual_context, re.IGNORECASE)
     )
@@ -1250,12 +1261,18 @@ def _normalize_dyatlov_ural_winter_scene(
     # as the exact Kholat Syakhl slope.
     if is_dyatlov and pass_trail_scene:
         references_urals = True
+    has_winter_setting = bool(re.search(
+        r"\b(?:snow|snowy|snowfall|winter|ice|icy|nevasca|neve)\b",
+        scene_visual_context,
+        re.IGNORECASE,
+    ))
     requests_winter_mountains = (
-        bool(re.search(r"\b(?:mountain|mountains|montanha|montanhas|slope|encosta|wilderness|trail|trilha|pass|passo)\b", context, re.IGNORECASE))
-        and bool(re.search(r"\b(?:snow|snowy|snowfall|winter|ice|icy|nevasca|neve)\b", context, re.IGNORECASE))
+        (
+            bool(re.search(r"\b(?:mountain|mountains|montanha|montanhas|slope|encosta|wilderness|trail|trilha|pass|passo)\b", context, re.IGNORECASE))
+            and bool(re.search(r"\b(?:snow|snowy|snowfall|winter|ice|icy|nevasca|neve)\b", context, re.IGNORECASE))
+        )
+        or (is_named_site and has_winter_setting)
     )
-    site_context = " ".join((context, str(scene.get("location") or "")))
-    is_named_site = bool(re.search(r"\bkholat\s+syakhl\b", site_context, re.IGNORECASE))
     if is_named_site:
         references_urals = True
     if not (
