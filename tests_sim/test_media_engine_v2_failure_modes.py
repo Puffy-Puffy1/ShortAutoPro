@@ -1923,7 +1923,7 @@ class TargetedDyatlovLandmarkSearchTests(unittest.TestCase):
         self.assertIn("CC BY-SA 2.0", scene["visual_evidence_note"])
         self.assertIn("54.522675, 58.834191", scene["visual_evidence_note"])
         self.assertIn("not Kholat Syakhl", scene["visual_evidence_note"])
-        self.assertIn("not a photograph of Mansi carved symbols", scene["visual_evidence_note"])
+        self.assertIn("not an image of Mansi carved symbols", scene["visual_evidence_note"])
         self.assertIn("not the 1959 expedition", scene["visual_evidence_note"])
         self.assertIn("Baysakalovo", scene["location"])
         self.assertEqual(
