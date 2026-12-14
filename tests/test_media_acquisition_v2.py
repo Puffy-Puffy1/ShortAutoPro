@@ -382,6 +382,53 @@ class AcquisitionV2Tests(unittest.TestCase):
             "DYATLOV_KHOLAT_SCENE_USES_ATTRIBUTED_NORTHERN_URAL_REGIONAL_PHOTO",
         )
 
+    def test_dyatlov_mansi_night_forest_scene_uses_attributed_south_ural_photo(self):
+        scene = {
+            "query": "dark winter forest pine trees silhouette snow night",
+            "segment": "mansi significa Montanha dos Mortos A ausência de testemunhas e",
+            "visual_mode": "abstract_context",
+            "must_have": [],
+            "avoid": ["modern cars"],
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(
+            scene["query"],
+            "Ural Mountains Winter woods (32146194856).jpg",
+        )
+        self.assertEqual(
+            scene["alt_queries"][0],
+            "File:Ural Mountains Winter woods (32146194856).jpg",
+        )
+        self.assertIn("Alex Alishevskikh", scene["visual_evidence_note"])
+        self.assertIn("CC BY-SA 2.0", scene["visual_evidence_note"])
+        self.assertIn("Southern Urals", scene["location"])
+        self.assertIn("daytime winter-woods photograph", scene["visual_evidence_note"])
+        self.assertIn("not the night of 2 February 1959", scene["visual_evidence_note"])
+        self.assertIn("not a 1959 archival photograph", scene["era"])
+        self.assertEqual(scene["avoid"], ["modern cars"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_NIGHT_CONTEXT_USES_DISTINCT_ATTRIBUTED_URAL_WINTER_WOODS_PHOTO",
+        )
+
+    def test_night_winter_forest_does_not_inherit_urals_outside_dyatlov_topic(self):
+        scene = {
+            "query": "dark winter forest pine trees silhouette snow night",
+            "segment": "mansi significa Montanha dos Mortos A ausência de testemunhas e",
+            "visual_mode": "abstract_context",
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "generic winter forest documentary"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(
+            scene["query"],
+            "dark winter forest pine trees silhouette snow night",
+        )
+
     def test_dyatlov_winter_photo_softens_only_low_confidence_summer_avoid(self):
         scene = {
             "query": "remote Ural mountains snowy slope winter",
