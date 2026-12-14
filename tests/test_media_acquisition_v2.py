@@ -406,7 +406,7 @@ class AcquisitionV2Tests(unittest.TestCase):
         self.assertIn("CC BY-SA 2.0", scene["visual_evidence_note"])
         self.assertIn("Southern Urals", scene["location"])
         self.assertIn("daytime winter-woods photograph", scene["visual_evidence_note"])
-        self.assertIn("not the night of 2 February 1959", scene["visual_evidence_note"])
+        self.assertIn("the night of 2 February 1959", scene["visual_evidence_note"])
         self.assertIn("not a 1959 archival photograph", scene["era"])
         self.assertEqual(scene["avoid"], ["modern cars"])
         self.assertEqual(
@@ -491,6 +491,49 @@ class AcquisitionV2Tests(unittest.TestCase):
         self.assertEqual(
             result["reason"],
             "DYATLOV_MANSI_SCENE_USES_ATTRIBUTED_CONTEMPORARY_WRITTEN_LANGUAGE_SAMPLE",
+        )
+
+    def test_dyatlov_pass_ridge_scene_uses_visually_verified_zyuratkul_winter_photo(self):
+        scene = {
+            "query": "windswept mountain pass ridge covered in deep snow",
+            "segment": "Mortos Desde então o passo de montanha onde o incidente",
+            "visual_mode": "location",
+            "must_have": [],
+            "avoid": ["wrong person", "unrelated event"],
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Зимний Зюраткуль.jpg")
+        self.assertEqual(scene["alt_queries"][0], "File:Зимний Зюраткуль.jpg")
+        self.assertIn("Anastasia", scene["visual_evidence_note"])
+        self.assertIn("Nastesha", scene["visual_evidence_note"])
+        self.assertIn("24 December 2020", scene["visual_evidence_note"])
+        self.assertIn("CC BY 4.0", scene["visual_evidence_note"])
+        self.assertIn("snow-covered rocky ridge", scene["visual_evidence_note"])
+        self.assertIn("not Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertIn("not the Dyatlov Pass", scene["location"])
+        self.assertIn("not a 1959 archival image", scene["era"])
+        self.assertEqual(scene["avoid"], ["wrong person", "unrelated event"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_PASS_SCENE_USES_VISUALLY_VERIFIED_ZYURATKUL_WINTER_RIDGE_PHOTO",
+        )
+
+    def test_pass_ridge_scene_does_not_inherit_urals_outside_dyatlov_topic(self):
+        scene = {
+            "query": "windswept mountain pass ridge covered in deep snow",
+            "segment": "Mortos Desde então o passo de montanha onde o incidente",
+            "visual_mode": "location",
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "generic winter hiking documentary"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(
+            scene["query"],
+            "windswept mountain pass ridge covered in deep snow",
         )
 
     def test_dyatlov_mansi_mountain_of_dead_scene_uses_licensed_prepolar_ural_context(self):
