@@ -123,7 +123,7 @@ class VisualDirectionReleaseIntegrityTests(unittest.TestCase):
                     "Style: Dynamic,DejaVu Sans,66,&H00FFFFFF,&H00D9E7FF,"
                     "&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,4,0,2,110,110,284,1"
                 )
-                ass_path.write_text("[V4+ Styles]\\n" + style + "\\n", encoding="utf-8")
+                ass_path.write_text("[V4+ Styles]" + chr(10) + style + chr(10), encoding="utf-8")
                 map_path.write_text(
                     json.dumps({"scenes": [{"protected_zone": zone} for zone in zones]}),
                     encoding="utf-8",
