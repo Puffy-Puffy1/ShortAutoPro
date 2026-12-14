@@ -3,10 +3,10 @@ name: Termux Studio validation
 on:
   push:
     branches:
-      - feat/termux-longform-studio-20261118
+      - feat/studio-longform-stable-clean
   pull_request:
     branches:
-      - main
+      - termux-stable
   workflow_dispatch:
 
 permissions:
