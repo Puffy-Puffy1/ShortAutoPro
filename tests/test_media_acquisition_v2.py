@@ -244,6 +244,27 @@ class AcquisitionV2Tests(unittest.TestCase):
         self.assertEqual(scene["must_have"], ["map", "dyatlov"])
         self.assertEqual(scene["avoid"], ["city", "modern cars"])
 
+    def test_dyatlov_truncated_mixed_script_kholat_scene_uses_distinct_southern_ural_photo(self):
+        scene = {
+            "query": "mansi indigenous carved wooden symbol winter forest",
+            "segment": "Syakhl Холат Сяхл cujo nome em mansi significa Montanha dos",
+            "visual_mode": "abstract_context",
+        }
+        result = media_engine_v2._normalize_dyatlov_ural_winter_scene(
+            scene, "Incidente do Passo Dyatlov"
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(scene["query"], "Ural Mountains Winter woods (31809134610).jpg")
+        self.assertIn("Alex Alishevskikh", scene["visual_evidence_note"])
+        self.assertIn("CC BY-SA 2.0", scene["visual_evidence_note"])
+        self.assertIn("not an image of Mansi carved symbols", scene["visual_evidence_note"])
+        self.assertIn("not Kholat Syakhl", scene["visual_evidence_note"])
+        self.assertIn("Baysakalovo", scene["location"])
+        self.assertEqual(
+            result["reason"],
+            "DYATLOV_TRUNCATED_KHOLAT_SCENE_USES_DISTINCT_ATTRIBUTED_SOUTHERN_URAL_PHOTO",
+        )
+
     def test_dyatlov_named_kholat_scene_uses_licensed_northern_ural_regional_photo(self):
         scene = {
             "query": "Kholat Syakhl mountain slope under heavy snow storm",
