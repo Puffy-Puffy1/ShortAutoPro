@@ -1550,11 +1550,11 @@ def _normalize_dyatlov_soviet_union_map_visual_query(
     context = " ".join((topic_context, query, segment))
 
     is_dyatlov_case = bool(
-        re.search(r"\\b(?:dyatlov|passo\\s+dyatlov)\\b", context, re.IGNORECASE)
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", context, re.IGNORECASE)
     )
     names_soviet_union = bool(
         re.search(
-            r"\\b(?:uni[aã]o\\s+sovi[eé]tica|uni[aã]o\\s+das\\s+rep[úu]blicas\\s+socialistas\\s+sovi[eé]ticas|soviet\\s+union|ussr|urss)\\b",
+            r"\b(?:uni[aã]o\s+sovi[eé]tica|uni[aã]o\s+das\s+rep[úu]blicas\s+socialistas\s+sovi[eé]ticas|soviet\s+union|ussr|urss)\b",
             segment,
             re.IGNORECASE,
         )
