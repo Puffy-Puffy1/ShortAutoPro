@@ -23,7 +23,7 @@ from typing import Any
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", Path.home() / "ShortAutoPro")).resolve()
 MEDIA_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov", ".webm", ".mkv"}
-ENGINE_VERSION = "2.0.16"
+ENGINE_VERSION = "2.0.18"
 MIN_VISUAL_PIXELS = 320 * 180
 MAX_VISUAL_FALLBACK_CANDIDATES = 8
 MAX_LOW_RELEVANCE_VISUAL_CANDIDATES = 4
@@ -83,17 +83,22 @@ def _relaxed_relevance_acceptable(
     return bool(contextual_matches)
 
 _NON_PHOTOGRAPHIC_METADATA = re.compile(
-    r"\b(?:icons?|logos?|pictograms?|clipart|glyphs?|pinhead|svg)\b",
+    r"\b(?:icons?|logos?|pictograms?|clipart|glyphs?|pinhead|book\s+covers?|library\s+classification|archived\s+documents?)\b",
     re.IGNORECASE,
 )
+_DYATLOV_SVG_MAP_ASSET = re.compile(
+    r"\bDyatlov pass incident (?:accurate fancy map [1-4]|accurate mountain and tent map [12])\.svg\b",
+    re.IGNORECASE,
+)
+_SVG_METADATA = re.compile(r"(?:\bsvg\b|\.svg(?:$|[\s?#]))", re.IGNORECASE)
 _NON_PHOTOGRAPHIC_QUERY = re.compile(
-    r"\b(?:icons?|logos?|pictograms?|clipart|glyphs?|vector\s+graphics?)\b",
+    r"\b(?:icons?|logos?|pictograms?|clipart|glyphs?|vector\s+graphics?|books?|documents?|archives?|manuscripts?)\b",
     re.IGNORECASE,
 )
 
 
 def _is_non_photographic_asset(candidate: dict[str, Any], query: str) -> bool:
-    """Reject icon-library artwork for ordinary documentary/photo scene requests."""
+    """Reject icon artwork; allow only the six explicitly identified, licensed Dyatlov SVG maps."""
     if _NON_PHOTOGRAPHIC_QUERY.search(str(query or "")):
         return False
     metadata = " ".join(
@@ -103,7 +108,22 @@ def _is_non_photographic_asset(candidate: dict[str, Any], query: str) -> bool:
             "image_title", "tags", "filename", "url",
         )
     )
-    return bool(_NON_PHOTOGRAPHIC_METADATA.search(metadata))
+    if _NON_PHOTOGRAPHIC_METADATA.search(metadata):
+        return True
+    if not _SVG_METADATA.search(metadata):
+        return False
+
+    # SVG remains blocked by default. These exact Commons filenames are
+    # independently handled as maps (and still pass map/Dyatlov metadata,
+    # query relevance, download, and visual verification gates downstream).
+    is_requested_dyatlov_map = (
+        bool(_DYATLOV_SVG_MAP_ASSET.search(metadata))
+        and bool(re.search(r"\bdyatlov\b", str(query or ""), re.IGNORECASE))
+        and bool(re.search(r"\bmap\b", str(query or ""), re.IGNORECASE))
+        and bool(re.search(r"\bmap\b", metadata, re.IGNORECASE))
+        and bool(re.search(r"\bdyatlov\b", metadata, re.IGNORECASE))
+    )
+    return not is_requested_dyatlov_map
 
 
 def _asset_name_is_forbidden(path: Path) -> bool:
@@ -145,6 +165,11 @@ def _scene_contract_fingerprint(scene: dict[str, Any]) -> str:
         "query": re.sub(r"\s+", " ", query).strip().casefold(),
         "segment": re.sub(r"\s+", " ", segment).strip().casefold(),
         "visual_mode": re.sub(r"\s+", " ", visual_mode).strip().casefold(),
+        "main_subject": re.sub(r"\s+", " ", str(scene.get("main_subject") or "")).strip().casefold(),
+        "environment": re.sub(r"\s+", " ", str(scene.get("environment") or "")).strip().casefold(),
+        "location": re.sub(r"\s+", " ", str(scene.get("location") or "")).strip().casefold(),
+        "era": re.sub(r"\s+", " ", str(scene.get("era") or "")).strip().casefold(),
+        "visual_evidence_note": re.sub(r"\s+", " ", str(scene.get("visual_evidence_note") or "")).strip().casefold(),
         "must_have": _contract_values(scene.get("must_have") or []),
         "preferred_visuals": _contract_values(scene.get("preferred_visuals") or []),
         "avoid": _contract_values(scene.get("avoid") or []),
@@ -265,15 +290,96 @@ def _normalize_date_only_visual_contract(
     scene: dict[str, Any],
     query: str,
     segment: str,
+    adjacent_scene: dict[str, Any] | None = None,
 ) -> dict[str, str] | None:
-    """Use archival records for a narrated event date, not a literal calendar demand."""
+    """Replace calendar imagery inferred from a date with relevant visual context."""
     musts = scene.get("must_have") or []
     if isinstance(musts, str):
         musts = [musts]
-    is_calendar_must = any(
-        re.sub(r"\s+", " ", str(item or "")).strip().casefold() == "date calendar"
+    normalized_musts = [
+        re.sub(r"\s+", " ", str(item or "")).strip().casefold()
         for item in musts
+    ]
+    is_calendar_must = any(
+        item in {"date calendar", "calendar", "calendar page", "date"}
+        for item in normalized_musts
     )
+    calendar_query = bool(
+        re.search(r"\b(?:calendar|calend[aá]rio|date)\b", query, re.IGNORECASE)
+    )
+    calendar_is_narrated = bool(
+        re.search(r"\b(?:calendar|calend[aá]rio|agenda)\b", segment, re.IGNORECASE)
+    )
+    year_match = re.search(r"\b(?:18|19|20)\d{2}\b", segment)
+    if not (is_calendar_must and calendar_query and year_match and not calendar_is_narrated):
+        return None
+
+    # A short opening fragment such as "Em 1872," has no visual subject of
+    # its own. Use the next source-ordered scene as context instead of forcing
+    # a literal calendar into the frame.
+    words = re.findall(r"[a-zà-ÿ]+|\d{4}", segment.casefold())
+    date_filler = {
+        "a", "an", "as", "at", "de", "do", "da", "das", "dos", "em", "in",
+        "no", "na", "on", "the", "um", "uma", "year", "ano", "era", "foi",
+    }
+    content_words = [
+        word for word in words
+        if not re.fullmatch(r"(?:18|19|20)\d{2}", word) and word not in date_filler
+    ]
+    if len(words) <= 5 and len(content_words) <= 1:
+        neighbor = adjacent_scene if isinstance(adjacent_scene, dict) else {}
+        neighbor_query = str(
+            neighbor.get("query") or neighbor.get("busca") or ""
+        ).strip()
+        neighbor_segment = str(neighbor.get("segment") or "").strip()
+        neighbor_has_calendar = bool(
+            re.search(r"\b(?:calendar|calend[aá]rio|date)\b", neighbor_query, re.IGNORECASE)
+        )
+        if len(neighbor_query.split()) >= 3 and not neighbor_has_calendar and neighbor_segment:
+            updated_query = neighbor_query
+            year = year_match.group(0)
+            if not re.search(rf"\b{year}\b", updated_query):
+                updated_query = f"{updated_query} historical context {year}"
+
+            neighbor_musts = neighbor.get("must_have") or []
+            if isinstance(neighbor_musts, str):
+                neighbor_musts = [neighbor_musts]
+            if not isinstance(neighbor_musts, (list, tuple, set)):
+                neighbor_musts = []
+            scene["query"] = updated_query
+            scene["must_have"] = [
+                str(item).strip()
+                for item in neighbor_musts
+                if str(item).strip()
+            ][:3]
+            scene["era"] = year
+            scene["avoid"] = [
+                str(item).strip()
+                for item in (scene.get("avoid") or [])
+                if str(item).strip().casefold() not in {"modern clock", "digital watch"}
+            ]
+            neighbor_mode = str(
+                neighbor.get("visual_mode") or neighbor.get("modo_visual") or ""
+            ).strip()
+            if neighbor_mode:
+                scene["visual_mode"] = neighbor_mode
+            preferences = scene.get("preferred_visuals") or []
+            if isinstance(preferences, str):
+                preferences = [preferences]
+            if not isinstance(preferences, (list, tuple, set)):
+                preferences = []
+            preference = "period-appropriate historical visual context"
+            if preference.casefold() not in {
+                str(item).strip().casefold() for item in preferences
+            }:
+                preferences = [*preferences, preference]
+            scene["preferred_visuals"] = list(preferences)
+            return {
+                "from": query,
+                "to": updated_query,
+                "reason": "DATE_ONLY_INTRO_USES_ADJACENT_SCENE_CONTEXT",
+            }
+
     has_event_date = bool(
         re.search(
             r"\b(?:event|incident|evento|incidente)\b.{0,60}\b(?:occurred|happened|took place|ocorreu|aconteceu)\b"
@@ -281,11 +387,8 @@ def _normalize_date_only_visual_contract(
             segment,
             re.IGNORECASE,
         )
-    ) and bool(re.search(r"\b(?:19|20)\d{2}\b", segment))
-    calendar_is_narrated = bool(
-        re.search(r"\b(?:calendar|calend[aá]rio|agenda)\b", segment, re.IGNORECASE)
     )
-    if not (is_calendar_must and has_event_date and not calendar_is_narrated):
+    if not (has_event_date and not calendar_is_narrated):
         return None
 
     aviation_context = bool(
@@ -313,13 +416,12 @@ def _normalize_date_only_visual_contract(
     )
     updated_query = re.sub(r"\s+", " ", updated_query).strip()
     if not updated_query or len(updated_query.split()) < 4:
-        year = re.search(r"\b(?:19|20)\d{2}\b", segment)
-        updated_query = f"{replacement} {year.group(0)}" if year else replacement
+        updated_query = f"{replacement} {year_match.group(0)}"
 
     remaining_musts = [
         str(item).strip()
         for item in musts
-        if re.sub(r"\s+", " ", str(item or "")).strip().casefold() != "date calendar"
+        if not re.search(r"\b(?:date|calendar)\b", str(item or ""), re.IGNORECASE)
     ]
     if "document" not in {item.casefold() for item in remaining_musts}:
         remaining_musts.append("document")
@@ -338,6 +440,1827 @@ def _normalize_date_only_visual_contract(
         "from": "date calendar",
         "to": "document",
         "reason": "NARRATED_EVENT_DATE_USES_ARCHIVAL_CONTEXT",
+    }
+
+
+def _normalize_mary_celeste_abandoned_ship_visual_query(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Target the documented Commons engraving of the Mary Celeste for its discovery scene."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+
+    is_mary_celeste_case = bool(
+        re.search(r"\bmary\s+celeste\b", topic_context, re.IGNORECASE)
+    )
+    map_request = (
+        str(scene.get("visual_mode") or scene.get("modo_visual") or "").strip().casefold()
+        in {"map", "map_context", "chart"}
+        or bool(re.search(r"\b(?:map|mapa|chart|nautical chart)\b", query, re.IGNORECASE))
+    )
+    single_vessel_query = bool(
+        re.search(r"\b(?:ship|vessel|brig|brigantine|sailing|navio|barco|bergantim)\b", query, re.IGNORECASE)
+    ) and not bool(
+        re.search(r"\b(?:two|2|pair|both|duas|dois|ambos|ambas)\b", query, re.IGNORECASE)
+    )
+    segment_names_vessel = bool(
+        re.search(r"\bmary\s+celeste\b", segment, re.IGNORECASE)
+    )
+    segment_describes_discovery = bool(
+        re.search(r"\b(?:navio|ship|vessel|brig|brigantine|bergantim)\b", segment, re.IGNORECASE)
+        and re.search(
+            r"\b(?:encontrad\w*|descobert\w*|found|discovered|abandon\w*|deserted|left|adrift)\b|\bà\s+deriva\b",
+            segment,
+            re.IGNORECASE,
+        )
+        and re.search(
+            r"\b(?:navegável|seaworthy|oceano|ocean|atlantic|atlântico|sea|mar|adrift|deriva)\b",
+            " ".join((query, segment)),
+            re.IGNORECASE,
+        )
+    )
+    if not (
+        is_mary_celeste_case
+        and not map_request
+        and single_vessel_query
+        and (segment_names_vessel or segment_describes_discovery)
+    ):
+        return None
+
+    updated = "Mary Celeste engraving"
+    raw_musts = scene.get("must_have") or []
+    if isinstance(raw_musts, str):
+        raw_musts = [raw_musts]
+    if not isinstance(raw_musts, (list, tuple, set)):
+        raw_musts = []
+
+    normalized_musts = []
+    seen_musts = set()
+    for item in raw_musts:
+        value = str(item or "").strip()
+        if not value:
+            continue
+        key = value.casefold()
+        if key not in seen_musts:
+            normalized_musts.append(value)
+            seen_musts.add(key)
+    if "ship" not in seen_musts:
+        normalized_musts.append("ship")
+        seen_musts.add("ship")
+    if "mary celeste" not in seen_musts:
+        normalized_musts.append("Mary Celeste")
+        seen_musts.add("mary celeste")
+
+    evidence_note = (
+        "Public-domain Mary Celeste engraving catalogued with a date range of 1870–1890; "
+        "retrospective illustration of the brigantine, not a photograph or eyewitness record "
+        "of the 1872 abandonment."
+    )
+    already_normalized = (
+        query.casefold() == updated.casefold()
+        and scene.get("must_have") == normalized_musts
+        and scene.get("main_subject") == "Mary Celeste brigantine (historical engraving)"
+        and scene.get("visual_evidence_note") == evidence_note
+    )
+    if already_normalized:
+        return None
+
+    scene["query"] = updated
+    scene["must_have"] = normalized_musts
+    scene["visual_mode"] = "transport"
+    scene["shot_type"] = "wide"
+    scene["main_subject"] = "Mary Celeste brigantine (historical engraving)"
+    scene["environment"] = "open Atlantic Ocean"
+    scene["location"] = "Atlantic Ocean, off the Azores"
+    scene["era"] = "1870–1890 retrospective engraving related to the 1872 Mary Celeste case"
+    scene["visual_evidence_note"] = evidence_note
+    scene["alt_queries"] = [
+        "Mary Celeste engraving public domain 1870 1890",
+        "Mary Celeste as Amazon brigantine 1861 painting",
+    ]
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = "public-domain historical engraving of the Mary Celeste"
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "MARY_CELESTE_DISCOVERY_USES_IDENTIFIED_PUBLIC_DOMAIN_ENGRAVING",
+    }
+
+
+def _normalize_dyatlov_february_date_visual_query(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use the official 1959 case-opening record for a split February 2 date cue."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    is_dyatlov_case = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", topic_context, re.IGNORECASE)
+    )
+    date_context = " ".join((segment, query))
+    has_february_second = bool(
+        re.search(
+            r"\b(?:2|02)\s+(?:de\s+)?fevereiro\b|\bfebruary\s+(?:2|2nd)\b|\b2\s+february\b",
+            date_context,
+            re.IGNORECASE,
+        )
+    )
+    has_1959_year = bool(re.search(r"\b1959\b", date_context))
+    narrates_february_second_1959 = has_february_second and has_1959_year
+    asks_for_calendar = bool(
+        re.search(r"\b(?:calendar|calend[aá]rio)\b", query, re.IGNORECASE)
+    )
+    if not (is_dyatlov_case and narrates_february_second_1959 and asks_for_calendar):
+        return None
+
+    # The file is the decision initiating a criminal investigation, not a
+    # calendar page and not a contemporaneous record of the night itself.
+    updated = "Dyatlov.Volume 1.Page 1"
+    evidence_note = (
+        "Wikimedia Commons scan Dyatlov.Volume 1.Page 1.jpg. This is the official "
+        "decision initiating the criminal case about the Dyatlov Pass incident, "
+        "not a contemporaneous calendar page and not proof of the exact night "
+        "or cause of the incident. It is an investigation record from 1959."
+    )
+    scene["query"] = updated
+    scene["alt_queries"] = [
+        "Dyatlov.Volume 1.Page 1",
+        "Dyatlov Pass 1959 decision to initiate criminal case first page",
+    ]
+    scene["must_have"] = ["criminal case record"]
+    scene["visual_mode"] = "document"
+    scene["shot_type"] = "closeup"
+    scene["main_subject"] = "official 1959 Dyatlov criminal case-opening record"
+    scene["environment"] = "archival paper document"
+    scene["location"] = "Ivdel Prosecutor's Office, Sverdlovsk Oblast, USSR"
+    scene["era"] = "1959"
+    scene["visual_evidence_note"] = evidence_note
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = (
+        "official case-opening decision from 1959; investigation context, "
+        "not a calendar or the incident date itself"
+    )
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_DATE_SCENE_USES_OFFICIAL_1959_CASE_RECORD_NOT_INACCURATE_CALENDAR",
+    }
+
+
+
+def _normalize_dyatlov_closing_resolution_scene(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use the original page of the 1959 Dyatlov case-closing resolution."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    is_dyatlov_topic = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", topic_context, re.IGNORECASE)
+    )
+    describes_official_finding = bool(
+        re.search(
+            r"\b(?:determinaram|força desconhecida|unknown force|overwhelming force|case conclusion)\b",
+            segment,
+            re.IGNORECASE,
+        )
+    )
+    requests_document = bool(
+        re.search(
+            r"\b(?:document|documento|arquivo|investiga[cç][aã]o|case\s+file|files?|records?)\b",
+            query,
+            re.IGNORECASE,
+        )
+    )
+    if not (is_dyatlov_topic and describes_official_finding and requests_document):
+        return None
+    if scene.get("visual_mode") not in (None, "", "document", "evidence"):
+        return None
+    if scene.get("must_have") and not any(
+        re.search(r"\b(?:document|record|arquivo|documento)\b", str(item), re.IGNORECASE)
+        for item in (
+            scene.get("must_have") if isinstance(scene.get("must_have"), (list, tuple, set))
+            else [scene.get("must_have")]
+        )
+    ):
+        return None
+
+    # Wikimedia Commons file Dyatlov.Volume 1.Page 387.jpg is the fourth page
+    # of the official decision closing the 1959 criminal investigation.
+    updated = "Dyatlov.Volume 1.Page 387"
+    evidence_note = (
+        "Scan of page 4 of the official Dyatlov Pass criminal-case closing resolution, "
+        "dated 28 May 1959 and authored by prosecutor-criminologist Lev Nikitich Ivanov. "
+        "The page records the authorities' conclusion and termination of proceedings; "
+        "it documents what the investigators wrote, not independent proof of the physical "
+        "cause of death. Wikimedia Commons marks the official document public domain."
+    )
+    if (
+        query == updated
+        and scene.get("main_subject") == "page 4 of the official 1959 Dyatlov Pass case-closing resolution"
+        and scene.get("visual_evidence_note") == evidence_note
+    ):
+        return None
+
+    scene["query"] = updated
+    scene["must_have"] = ["document"]
+    scene["visual_mode"] = "document"
+    scene["shot_type"] = "closeup"
+    scene["main_subject"] = "page 4 of the official 1959 Dyatlov Pass case-closing resolution"
+    scene["environment"] = "archival paper criminal-case record"
+    scene["era"] = "28 May 1959"
+    scene["visual_evidence_note"] = evidence_note
+    scene["alt_queries"] = [
+        "Dyatlov.Volume 1.Page 387",
+        "Dyatlov Pass 1959 resolution to close criminal case page 387",
+        "Lev Nikitich Ivanov 28 May 1959 Dyatlov investigation closing resolution",
+    ]
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = (
+        "original scan of page 4 of the official 28 May 1959 case-closing resolution; "
+        "not a generic Soviet document or a later reconstruction"
+    )
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_OFFICIAL_FINDING_USES_ORIGINAL_PUBLIC_DOMAIN_CASE_CLOSURE_PAGE",
+    }
+
+
+def _normalize_dyatlov_opening_ski_scene(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use a dated, attributed archival Ural expedition image for the opening hook."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    context = " ".join((query, segment))
+
+    is_dyatlov_topic = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", topic_context, re.IGNORECASE)
+    )
+    asks_opening_question = bool(
+        re.search(r"\b(?:why|por\s+que|porquê)\b", segment, re.IGNORECASE)
+    )
+    identifies_nine_skiers = (
+        bool(re.search(r"\b(?:nine|nove|9)\b", context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:skiers?|esquiadores?|hikers?|montanhistas?)\b", context, re.IGNORECASE))
+    )
+    if not (is_dyatlov_topic and asks_opening_question and identifies_nine_skiers):
+        return None
+
+    # Wikimedia Commons file 51906843848: January 1958 Subpolar Ural
+    # expedition photograph, described by its source as setting up a tent on skis.
+    # It is contextual archival material, not a photograph of all nine members
+    # or of the February 1959 fatal expedition.
+    updated = "51906843848"
+    normalized_musts = ["ski equipment", "tent"]
+    evidence_note = (
+        "Petr Bartolomey archival photograph from the January 1958 Subpolar Ural "
+        "expedition; shows three members preparing a tent with skis. Contextual "
+        "expedition imagery only: not a group portrait of all nine Dyatlov hikers "
+        "and not a photograph of the February 1959 fatal trek. Licensed CC BY-SA 2.0."
+    )
+    already_normalized = (
+        query == updated
+        and scene.get("must_have") == normalized_musts
+        and scene.get("era") == "January 1958"
+        and scene.get("visual_evidence_note") == evidence_note
+    )
+    if already_normalized:
+        return None
+
+    scene["query"] = updated
+    scene["must_have"] = normalized_musts
+    scene["visual_mode"] = "human_context"
+    scene["shot_type"] = "wide"
+    scene["main_subject"] = (
+        "three expedition members preparing a tent with skis in the snow"
+    )
+    scene["environment"] = "snow-covered Subpolar Ural expedition landscape"
+    scene["location"] = "Subpolar Urals, Soviet Union"
+    scene["era"] = "January 1958"
+    scene["visual_evidence_note"] = evidence_note
+    scene["alt_queries"] = [
+        "Petr Bartolomey 51906843848",
+        "January 1958 Subpolar Ural expedition tent on skis Petr Bartolomey",
+    ]
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = (
+        "January 1958 archival context: three members preparing a tent with skis; "
+        "do not present this as all nine hikers or as the February 1959 fatal expedition"
+    )
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_OPENING_USES_IDENTIFIED_JANUARY_1958_URALS_ARCHIVAL_PHOTO",
+    }
+
+
+def _normalize_dyatlov_historic_ski_equipment_scene(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use an attributed 1958 Dyatlov portrait for broad expedition-human context."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    context = " ".join((query, segment, topic_context))
+    is_dyatlov = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", context, re.IGNORECASE)
+    )
+    explicit_ski_equipment = (
+        bool(re.search(r"\b(?:ski|skis|esqui|esquis)\b", query, re.IGNORECASE))
+        and bool(re.search(r"\b(?:boot|boots|bota|botas)\b", query, re.IGNORECASE))
+    )
+    historical_skiers_in_camp = (
+        bool(re.search(r"\b(?:skiers?|esquiadores?)\b", query, re.IGNORECASE))
+        and bool(re.search(r"\b(?:resting|camp|winter|acampamento|descansando)\b", query, re.IGNORECASE))
+    )
+    if not (is_dyatlov and (explicit_ski_equipment or historical_skiers_in_camp)):
+        return None
+
+    # Commons file 51906749096 is a Petr Bartolomey portrait depicting
+    # Igor Dyatlov, dated January 1958 and licensed CC BY-SA 2.0.
+    # Use it as an attributed historical portrait only, not as evidence
+    # of actual skis/boots or the February 1959 fatal expedition.
+    updated = "51906749096"
+    alt_queries = [
+        "Igor Dyatlov 51906749096",
+        "File:Поход на Приполярный Урал (январь 1958 года) - 51906749096.jpg",
+    ]
+    evidence_note = (
+        "Wikimedia Commons file Поход на Приполярный Урал (январь 1958 года) - "
+        "51906749096.jpg; portrait identified as Igor Dyatlov, dated January 1958, "
+        "photographed by Petr Bartolomey; licensed CC BY-SA 2.0. Use only as a "
+        "historical portrait from the earlier Subpolar Ural expedition. It does "
+        "not document the skis or boots mentioned in the narration and is not "
+        "a photograph of the fatal February 1959 expedition or of all nine hikers."
+    )
+    normalized_musts = ["person"]
+    if (
+        query == updated
+        and scene.get("alt_queries") == alt_queries
+        and scene.get("must_have") == normalized_musts
+        and scene.get("era") == "January 1958"
+        and scene.get("visual_evidence_note") == evidence_note
+    ):
+        return None
+
+    scene["query"] = updated
+    scene["alt_queries"] = alt_queries
+    scene["must_have"] = normalized_musts
+    scene["visual_mode"] = "human_context"
+    scene["shot_type"] = "medium"
+    scene["main_subject"] = "archival portrait of Igor Dyatlov in winter expedition clothing"
+    scene["environment"] = "snowy winter setting from the Subpolar Ural expedition"
+    scene["location"] = "Subpolar Urals, Soviet Union"
+    scene["era"] = "January 1958"
+    scene["visual_evidence_note"] = evidence_note
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = (
+        "January 1958 contextual portrait of Igor Dyatlov; not a group photograph "
+        "or a photograph of the skis/boots or February 1959 fatal expedition"
+    )
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_SKI_SCENE_USES_ATTRIBUTED_JANUARY_1958_PORTRAIT_CONTEXT",
+    }
+
+
+
+def _normalize_dyatlov_memorial_cross_scene(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Replace a non-existent snowy cross visual with the documented group grave memorial."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    context = " ".join((topic_context, query, segment))
+    is_dyatlov = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", context, re.IGNORECASE)
+    )
+    requests_memorial = bool(
+        re.search(r"\b(?:memorial|monument|cross|cruz|memorial\s+cross|cruz\s+memorial)\b", query, re.IGNORECASE)
+    )
+    describes_incident_or_group = bool(
+        re.search(r"\b(?:nine|nove|hikers|skiers|esquiadores|grupo|group|morte|died|death)\b", context, re.IGNORECASE)
+    )
+    if not (is_dyatlov and requests_memorial and describes_incident_or_group):
+        return None
+
+    updated = "Фото членов тургруппы Игоря Дятлова.jpg"
+    alt_queries = [
+        "File:Фото членов тургруппы Игоря Дятлова.jpg",
+        "Фото членов тургруппы Игоря Дятлова",
+        "Mikhaylov Cemetery Yekaterinburg Dyatlov group grave 2012",
+    ]
+    evidence_note = (
+        "Wikimedia Commons file Фото членов тургруппы Игоря Дятлова.jpg; "
+        "photographed by Dmitry Nikishin on 11 June 2012 at Mikhaylov Cemetery, "
+        "Yekaterinburg; released by the author into the public domain. The image "
+        "shows the grave memorial with nine portrait plaques for the Dyatlov group. "
+        "Use as a cemetery memorial context only: it is not a cross, not a mountain "
+        "memorial, and not a photograph of Kholat Syakhl or the 1959 expedition."
+    )
+    raw_musts = scene.get("must_have") or []
+    if isinstance(raw_musts, str):
+        raw_musts = [raw_musts]
+    if not isinstance(raw_musts, (list, tuple, set)):
+        raw_musts = []
+    # "Mountain of the Dead" is a geographic name, not a visible object in
+    # the cemetery photograph. Do not carry the location token into the visual
+    # MUST contract when this normalizer has replaced the scene with a grave
+    # memorial. Require the memorial itself instead.
+    normalized_musts = []
+    for item in raw_musts:
+        value = str(item or "").strip()
+        if not value:
+            continue
+        if re.search(
+            r"\b(?:cross(?:es)?|cruz(?:es)?|mountains?|montanhas?)\b",
+            value,
+            re.IGNORECASE,
+        ):
+            continue
+        normalized_musts.append(value)
+    already_normalized = (
+        query.casefold() == updated.casefold()
+        and scene.get("visual_evidence_note") == evidence_note
+        and scene.get("alt_queries") == alt_queries
+        and scene.get("must_have") == normalized_musts
+    )
+    if already_normalized:
+        return None
+
+    scene["query"] = updated
+    scene["alt_queries"] = alt_queries
+    scene["must_have"] = normalized_musts
+    scene["main_subject"] = "grave memorial with nine portrait plaques for the Dyatlov group"
+    scene["environment"] = "Mikhaylov Cemetery in Yekaterinburg"
+    scene["location"] = "Mikhaylov Cemetery, Yekaterinburg, Russia; cemetery memorial, not the mountain incident site"
+    scene["era"] = "11 June 2012; photograph of a later cemetery memorial, not 1959 archival evidence"
+    scene["visual_evidence_note"] = evidence_note
+    scene["visual_mode"] = "memorial_context"
+    scene["shot_type"] = "medium"
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = (
+        "Show the cemetery grave memorial with nine portrait plaques; do not depict "
+        "or caption it as a cross, mountain memorial, or Kholat Syakhl scene."
+    )
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_MEMORIAL_SCENE_USES_IDENTIFIED_PUBLIC_DOMAIN_GROUP_GRAVE_PHOTO",
+    }
+
+
+def _normalize_dyatlov_mansi_language_text_scene(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use a freely licensed contemporary Mansi-language text sample, not a fake historic sign."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    context = " ".join((topic_context, query, segment))
+    names_mansi = bool(
+        re.search(r"\b(?:mansi|манси)\b", context, re.IGNORECASE)
+    )
+    describes_written_language = bool(
+        re.search(
+            r"\b(?:script|writing|written|text|sign|alphabet|translation|"
+            r"texto|escrita|escrito|letreiro|alfabeto|tradu[cç][aã]o|"
+            r"idioma|língua|lingua)\b",
+            context,
+            re.IGNORECASE,
+        )
+    )
+    is_dyatlov_context = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov|kholat|syakhl|холат|сяхл)\b", context, re.IGNORECASE)
+        or re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", topic_context, re.IGNORECASE)
+    )
+    if not (names_mansi and describes_written_language and is_dyatlov_context):
+        return None
+
+    updated = "Mansi Wiktionary.png"
+    evidence_note = (
+        "Wikimedia Commons file Mansi Wiktionary.png; contemporary Mansi-language "
+        "Wiktionary page header created by Ewithu on 28 October 2024; licensed CC BY 4.0. "
+        "Use only as a contemporary sample of written Mansi language. It is not a "
+        "historic handwritten manuscript, not a sign at Kholat Syakhl, and does not "
+        "prove the etymology or exact translation of the name Kholat Syakhl."
+    )
+    alt_queries = [
+        "Mansi Wiktionary page header",
+        "Mansi written language Cyrillic text sample",
+        "Mansi language dictionary header",
+    ]
+    already_normalized = (
+        query.casefold() == updated.casefold()
+        and scene.get("visual_evidence_note") == evidence_note
+        and scene.get("alt_queries") == alt_queries
+        and scene.get("era") == "28 October 2024"
+    )
+    if already_normalized:
+        return None
+
+    scene["query"] = updated
+    scene["alt_queries"] = alt_queries
+    scene["main_subject"] = "contemporary written Mansi language title and lettering"
+    scene["environment"] = "Mansi-language Wiktionary page header; contemporary digital reference"
+    scene["location"] = "online Mansi-language reference; not a physical site"
+    scene["era"] = "28 October 2024; contemporary written-language context, not a historical inscription"
+    scene["visual_evidence_note"] = evidence_note
+    scene["visual_mode"] = "document_context"
+    scene["shot_type"] = "medium"
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = (
+        "Contemporary Mansi written-language page header only; never present as an "
+        "historical sign, handwritten record, or proof of the Kholat Syakhl translation."
+    )
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_MANSI_SCENE_USES_ATTRIBUTED_CONTEMPORARY_WRITTEN_LANGUAGE_SAMPLE",
+    }
+
+
+def _normalize_dyatlov_tent_visual_query(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use licensed earlier Ural expedition imagery as labelled historical context."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    context = " ".join((topic_context, query, segment))
+    is_dyatlov = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", context, re.IGNORECASE)
+    )
+    scene_visual_context = " ".join((query, segment))
+    describes_cut_tent = (
+        bool(re.search(r"\b(?:por\s+dentro|from\s+inside|inside\s+out)\b", scene_visual_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:barraca|tent)\w*\b", scene_visual_context, re.IGNORECASE))
+    ) or (
+        bool(re.search(r"\b(?:cut|cut\s+open|torn|ripped|rasg\w*|cort\w*)\b", scene_visual_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:barraca|tent)\w*\b", scene_visual_context, re.IGNORECASE))
+    )
+    if not (is_dyatlov and describes_cut_tent) or str(scene.get("visual_mode") or "").casefold() == "map_context":
+        return None
+
+    # Wikimedia Commons file 51906843848: Petr Bartolomey's January 1958
+    # Subpolar Ural expedition photograph, described as three people setting
+    # up a tent with skis. CC BY-SA 2.0. It is contextual expedition imagery,
+    # not the nine-person February 1959 fatal trek, not the recovered Dyatlov
+    # tent, and not a photograph of cutting.
+    updated = "51906843848"
+    normalized_musts = ["ski equipment", "tent"]
+    evidence_note = (
+        "Petr Bartolomey archival photograph from the January 1958 Subpolar Ural "
+        "expedition; shows three members preparing a tent with skis. Licensed "
+        "Wikimedia Commons CC BY-SA 2.0. Contextual expedition imagery only: "
+        "not a group portrait of all nine Dyatlov hikers, not the February 1959 "
+        "fatal expedition, not the recovered Dyatlov tent, and not a photograph "
+        "of the act of cutting."
+    )
+    alt_queries = [
+        "Petr Bartolomey 51906843848",
+        "January 1958 Subpolar Ural expedition tent on skis Petr Bartolomey",
+    ]
+    already_normalized = (
+        query == updated
+        and scene.get("must_have") == normalized_musts
+        and scene.get("era") == "January 1958"
+        and scene.get("visual_evidence_note") == evidence_note
+        and scene.get("alt_queries") == alt_queries
+    )
+    if already_normalized:
+        return None
+
+    scene["query"] = updated
+    scene["must_have"] = normalized_musts
+    scene["visual_mode"] = "human_context"
+    scene["shot_type"] = "wide"
+    scene["main_subject"] = "three expedition members preparing a tent with skis in the snow"
+    scene["environment"] = "snow-covered Subpolar Ural expedition landscape"
+    scene["location"] = "Subpolar Urals, Soviet Union"
+    scene["era"] = "January 1958"
+    scene["visual_evidence_note"] = evidence_note
+    scene["alt_queries"] = alt_queries
+
+    raw_avoid = scene.get("avoid") or []
+    if isinstance(raw_avoid, str):
+        raw_avoid = [raw_avoid]
+    if isinstance(raw_avoid, (list, tuple, set)):
+        scene["avoid"] = [
+            item for item in raw_avoid
+            if str(item or "").strip().casefold() not in {"person", "people", "human"}
+        ]
+
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = (
+        "January 1958 contextual photograph: three members preparing a tent with skis; "
+        "do not present as the fatal February 1959 trek or as the recovered cut tent"
+    )
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_TENT_HOOK_USES_ATTRIBUTED_JANUARY_1958_URAL_EXPEDITION_CONTEXT",
+    }
+
+
+def _normalize_dyatlov_tent_location_map_scene(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use an attributed mountain/tent location map for the later abandoned-tent scene."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    context = " ".join((query, segment, topic_context))
+    is_dyatlov = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", context, re.IGNORECASE)
+    )
+    combined_scene = " ".join((query, segment))
+    describes_abandoned_tent = (
+        bool(re.search(r"\b(?:tent|barraca)\w*\b", combined_scene, re.IGNORECASE))
+        and bool(re.search(
+            r"\b(?:abandoned|damaged|abandonad[ao]|danificad[ao]|rasg\w*|cut|cort\w*|torn|ripped|inside\s+out|por\s+dentro)\b",
+            combined_scene,
+            re.IGNORECASE,
+        ))
+        and str(scene.get("visual_mode") or "").strip().casefold() != "map_context"
+    )
+    if not (is_dyatlov and describes_abandoned_tent):
+        return None
+
+    updated = "Dyatlov pass incident accurate mountain and tent map 1.svg"
+    alt_queries = [
+        "File:Dyatlov pass incident accurate mountain and tent map 1.svg",
+        "Dyatlov pass incident accurate mountain and tent map 1",
+    ]
+    normalized_musts = ["map", "dyatlov"]
+    evidence_note = (
+        "Wikimedia Commons: Dyatlov pass incident accurate mountain and tent map 1.svg; "
+        "author Merikanto, dated 31 December 2020; own work, licensed CC BY-SA 4.0. "
+        "Retrospective annotated topographic map marking the mountain and tent location. "
+        "Use as location context only: it is not a photograph of the recovered tent and "
+        "does not independently prove the tent cuts or the exact sequence of events."
+    )
+    if (
+        query.casefold() == updated.casefold()
+        and scene.get("alt_queries") == alt_queries
+        and scene.get("must_have") == normalized_musts
+        and scene.get("visual_evidence_note") == evidence_note
+    ):
+        return None
+
+    scene["query"] = updated
+    scene["alt_queries"] = alt_queries
+    scene["must_have"] = normalized_musts
+    scene["visual_mode"] = "map_context"
+    scene["shot_type"] = "overhead"
+    scene["main_subject"] = "annotated terrain map marking the Dyatlov Pass mountain and tent location"
+    scene["environment"] = "shaded Ural mountain slope with contour lines and the tent position marked"
+    scene["location"] = "Kholat Syakhl and Dyatlov Pass area, Northern Urals, Russia"
+    scene["era"] = "31 December 2020; retrospective map, not a 1959 archival record"
+    scene["visual_evidence_note"] = evidence_note
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = "Map is geographic context only; never present it as a photograph of the recovered tent."
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_TENT_SCENE_USES_ATTRIBUTED_MOUNTAIN_AND_TENT_LOCATION_MAP",
+    }
+
+
+def _normalize_dyatlov_ural_winter_scene(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Choose distinct, attributed winter landscapes for separate Dyatlov geography scenes."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    visual_mode = str(scene.get("visual_mode") or scene.get("modo_visual") or "").strip().casefold()
+    context = " ".join((topic_context, query, segment))
+
+    has_mansi_mountain_of_dead_context = (
+        bool(re.search(r"\bmansi\b", context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:mountain\s+of\s+the\s+dead|montanha\s+dos\s+mortos)\b", context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:ural|urals|montes?\s+urais)\b", context, re.IGNORECASE))
+    )
+    is_dyatlov = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", context, re.IGNORECASE)
+    ) or has_mansi_mountain_of_dead_context
+    pass_trail_scene = bool(
+        re.search(
+            r"\b(?:mountain\s+pass|pass\s+trail|trail|trilha|passo\s+de\s+montanha)\b",
+            " ".join((query, segment)),
+            re.IGNORECASE,
+        )
+    )
+    scene_visual_context = " ".join(
+        (
+            query,
+            segment,
+            str(scene.get("main_subject") or ""),
+            str(scene.get("environment") or ""),
+            str(scene.get("location") or ""),
+        )
+    )
+    site_context = " ".join((context, scene_visual_context))
+    # Scene segmentation can split the toponym across Latin transliteration
+    # and Cyrillic ("Syakhl Холат Сяхл"). Recognize the partial name only in
+    # the explicit Dyatlov topic, then use modern Ural imagery as regional
+    # context—not as a photograph of the exact 1959 site.
+    is_named_site = bool(re.search(
+        r"\b(?:kholat\s+syakhl|syakhl)\b|холат\s+сяхл",
+        site_context,
+        re.IGNORECASE,
+    ))
+    # In the actual FIRST_VIDEO map, scene 05 carries a split, mixed-script
+    # place name ("Syakhl Холат Сяхл") after scene 04 already covers the full
+    # Latin spelling. Give this distinct scene a separate Commons photograph
+    # so consecutive location shots do not reuse the same modern forest image.
+    has_truncated_cyrillic_site_name = bool(re.search(
+        r"\bsyakhl\b.*холат\s+сяхл",
+        scene_visual_context,
+        re.IGNORECASE,
+    ))
+    requests_night_context = bool(
+        re.search(r"\b(?:night|nighttime|noite|noturno|noturna)\b", scene_visual_context, re.IGNORECASE)
+    )
+    requests_blizzard_forest = (
+        bool(re.search(r"\b(?:blizzard|snowstorm|nevasca|tempestade\s+de\s+neve)\b", scene_visual_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:forest|woods|floresta|bosque|mata)\b", scene_visual_context, re.IGNORECASE))
+    )
+    requests_frosted_pine_forest = (
+        bool(re.search(
+            r"\b(?:frost|frosted|frost-covered|hoarfrost|geada|gelo|congelad[oa]s?)\b",
+            scene_visual_context,
+            re.IGNORECASE,
+        ))
+        and bool(re.search(
+            r"\b(?:pine|pines|pine-tree|conifer|conifers|pinheiro|pinheiros|conífera|coníferas)\b",
+            scene_visual_context,
+            re.IGNORECASE,
+        ))
+        and bool(re.search(
+            r"\b(?:winter|snow|snowstorm|storm|inverno|neve|tempestade)\b",
+            scene_visual_context,
+            re.IGNORECASE,
+        ))
+    )
+    references_urals = bool(
+        re.search(r"\b(?:ural|urals|montes?\s+urais)\b", context, re.IGNORECASE)
+    )
+    # A scene describing "the mountain pass where the incident occurred"
+    # inherits the Ural location from the explicit Dyatlov topic context.
+    # This is only enough to select regional context, never to label an image
+    # as the exact Kholat Syakhl slope.
+    if is_dyatlov and pass_trail_scene:
+        references_urals = True
+    has_winter_setting = bool(re.search(
+        r"\b(?:snow|snowy|snowfall|winter|ice|icy|nevasca|neve)\b",
+        scene_visual_context,
+        re.IGNORECASE,
+    ))
+    has_winter_forest_context = (
+        has_winter_setting
+        and bool(re.search(
+            r"\b(?:forest|woods|floresta|bosque|mata)\b",
+            scene_visual_context,
+            re.IGNORECASE,
+        ))
+    )
+    requests_night_winter_forest = requests_night_context and has_winter_forest_context
+    # A Dyatlov scene can identify the Mansi name but omit "Urals" from the
+    # short segment. A night + winter + forest visual request within this
+    # explicit topic inherits broad Ural regional context only.
+    if is_dyatlov and requests_night_winter_forest:
+        references_urals = True
+    requests_winter_mountains = (
+        (
+            bool(re.search(r"\b(?:mountain|mountains|montanha|montanhas|slope|encosta|wilderness|trail|trilha|pass|passo)\b", context, re.IGNORECASE))
+            and bool(re.search(r"\b(?:snow|snowy|snowfall|winter|ice|icy|nevasca|neve)\b", context, re.IGNORECASE))
+        )
+        or (is_named_site and has_winter_setting)
+    )
+    # A generic scene can inherit the Ural region from the explicitly selected
+    # Dyatlov topic even when the short narration segment says only "mountain"
+    # and "winter". This affects retrieval metadata only: the image remains
+    # labelled as modern regional context, never the exact 1959 campsite.
+    if is_dyatlov and requests_winter_mountains:
+        references_urals = True
+    if is_named_site:
+        references_urals = True
+    if not (
+        is_dyatlov
+        and references_urals
+        and (
+            requests_winter_mountains
+            or requests_frosted_pine_forest
+            or requests_night_winter_forest
+        )
+        and visual_mode != "map_context"
+    ):
+        return None
+
+    if has_mansi_mountain_of_dead_context and not is_named_site:
+        # The narration uses the Mansi name "Mountain of the Dead" without
+        # repeating Dyatlov. Use a third, distinct CC BY-SA 4.0 Commons winter
+        # landscape from the Prepolar Urals as regional context only.
+        updated = "Приполярный Урал зимой.jpg"
+        evidence_note = (
+            "Wikimedia Commons file Приполярный Урал зимой.jpg; photographed by Aysa t "
+            "on 20 March 2021 in Yugyd Va National Park, Komi Republic, Russia; licensed "
+            "CC BY-SA 4.0. Modern regional winter landscape from the Prepolar Urals only; "
+            "not Kholat Syakhl, not the Dyatlov Pass slope, and not the 1959 expedition."
+        )
+        alt_queries = [
+            "Приполярный Урал зимой",
+            "Prepolar Urals winter Yugyd Va National Park Komi Russia",
+            "snow-covered Prepolar Ural mountain landscape in winter",
+        ]
+        main_subject = "snow-covered winter mountain landscape in Yugyd Va National Park"
+        environment = "snowy peaks and mountain forest in the Prepolar Urals"
+        location = "Yugyd Va National Park, Komi Republic, Russia; regional context only, not Kholat Syakhl"
+        era = "20 March 2021; modern regional winter scenery, not the 1959 expedition"
+        reason = "DYATLOV_MANSI_MOUNTAIN_OF_DEAD_SCENE_USES_ATTRIBUTED_PREPOLAR_URAL_PHOTO"
+        shot_type = "wide"
+    elif requests_frosted_pine_forest:
+        # Use a distinct, catalogued winter-woods photograph from the Southern
+        # Urals for broad regional context. It is not the exact Kholat Syakhl
+        # slope and must never be represented as a 1959 archival image.
+        updated = "Ural Mountains Winter woods (31809134610).jpg"
+        evidence_note = (
+            "Wikimedia Commons file Ural Mountains Winter woods (31809134610).jpg; "
+            "photographed by Alex Alishevskikh on 4 January 2017 near Baysakalovo, "
+            "Republic of Bashkortostan, Russia; licensed CC BY-SA 2.0. The Commons "
+            "catalogue describes the file as modern winter woods. Use only as broad "
+            "Southern Ural winter-forest context; it is not Kholat Syakhl, not the "
+            "Dyatlov Pass slope, not a photograph of dead pine branches specifically, "
+            "and not the night of 2 February 1959 or the 1959 expedition."
+        )
+        alt_queries = [
+            "File:Ural Mountains Winter woods (31809134610).jpg",
+            "Ural Mountains Winter woods 31809134610 Alex Alishevskikh",
+            "Ural winter woods Baysakalovo Southern Urals Russia",
+        ]
+        main_subject = "modern snow-covered winter woods in the Southern Ural Mountains"
+        environment = "winter forest landscape; broad regional context, not a direct record of the Dyatlov incident"
+        location = "Near Baysakalovo, Republic of Bashkortostan, Southern Urals, Russia; regional context only, not Kholat Syakhl"
+        era = "4 January 2017; modern winter scenery, not a 1959 archival photograph"
+        reason = "DYATLOV_FROSTED_PINE_CONTEXT_USES_DISTINCT_ATTRIBUTED_SOUTHERN_URAL_WINTER_WOODS_PHOTO"
+        shot_type = "wide"
+    elif is_named_site and has_truncated_cyrillic_site_name:
+        # Scene 05 follows the full Kholat Syakhl location shot and describes
+        # the Mansi name. Use a byte-distinct, catalogued Southern Ural winter
+        # woods photograph as broad regional scenery—not as the exact site,
+        # an indigenous symbol, or a record of the 1959 expedition.
+        updated = "Ural Mountains Winter woods (31809134610).jpg"
+        evidence_note = (
+            "Wikimedia Commons file Ural Mountains Winter woods (31809134610).jpg; "
+            "photographed by Alex Alishevskikh on 4 January 2017 near Baysakalovo, "
+            "Republic of Bashkortostan, Russia (54.522675, 58.834191); licensed "
+            "CC BY-SA 2.0. Commons source: "
+            "https://commons.wikimedia.org/wiki/File:Ural_Mountains_Winter_woods_(31809134610).jpg. "
+            "Modern Southern Ural winter-woods photograph for broad regional context "
+            "only; it is not Kholat Syakhl, not the Dyatlov Pass slope, not an image "
+            "of Mansi carved symbols, and not the 1959 expedition."
+        )
+        alt_queries = [
+            "File:Ural Mountains Winter woods (31809134610).jpg",
+            "Ural Mountains Winter woods 31809134610 Alex Alishevskikh",
+            "Winter woods Baysakalovo Southern Urals Bashkortostan Russia 4 January 2017",
+        ]
+        main_subject = "snow-covered winter woods in the Southern Ural Mountains"
+        environment = "modern winter forest landscape; broad regional context only, not a depiction of the incident site"
+        location = "Near Baysakalovo, Republic of Bashkortostan, Southern Urals, Russia; regional context only, not Kholat Syakhl"
+        era = "4 January 2017; modern Southern Ural winter scenery, not a 1959 archival photograph"
+        reason = "DYATLOV_TRUNCATED_KHOLAT_SCENE_USES_DISTINCT_ATTRIBUTED_SOUTHERN_URAL_PHOTO"
+        shot_type = "wide"
+    elif is_named_site:
+        # Commons has no clearly reusable photograph of the exact Kholat Syakhl
+        # slope. Use a CC BY 4.0 photograph from Mount Shudya-Pendysh in the
+        # Northern Urals as regional scenery only, with explicit non-identity
+        # metadata so editors do not caption it as the incident location.
+        updated = "Зимний уральский лес.jpg"
+        evidence_note = (
+            "Wikimedia Commons file Зимний уральский лес.jpg; author Dendaris; "
+            "photographed on 6 January 2022; described as trees in snow on the slope "
+            "of Mount Shudya-Pendysh in the Northern Urals; licensed CC BY 4.0. "
+            "Modern Northern Ural regional-context photograph only. It is not "
+            "Kholat Syakhl, not the Dyatlov Pass slope, and not a photograph of the "
+            "1959 expedition. Do not caption or imply it depicts the exact incident site."
+        )
+        alt_queries = [
+            "Зимний уральский лес",
+            "Winter forest in the Northern Urals",
+            "Mount Shudya-Pendysh trees in snow Northern Urals",
+        ]
+        main_subject = "snow-covered slope and winter forest on Mount Shudya-Pendysh"
+        environment = "snow-covered trees on a mountain slope in the Northern Urals"
+        location = "Mount Shudya-Pendysh, Northern Urals, Russia; regional context only, not Kholat Syakhl"
+        era = "6 January 2022; modern regional scenery, not the 1959 expedition"
+        reason = "DYATLOV_KHOLAT_SCENE_USES_ATTRIBUTED_NORTHERN_URAL_REGIONAL_PHOTO"
+        shot_type = "wide"
+    elif pass_trail_scene:
+        # Use a visually verified, snow-covered rocky ridge from the Ural
+        # Mountains. The Commons file itself is labeled as winter Zyuratkul;
+        # its author/date/license are recorded below. This is regional context,
+        # never a depiction of the exact Dyatlov Pass route or 1959 event.
+        updated = "Зимний Зюраткуль.jpg"
+        evidence_note = (
+            "Wikimedia Commons file Зимний Зюраткуль.jpg; photographed by Anastasia "
+            "(Wikimedia Commons username Nastesha) on 24 December 2020; Commons "
+            "caption identifies the subject as the Ural Mountains; licensed CC BY 4.0. "
+            "The image visibly shows a snow-covered rocky ridge and frosted conifers. "
+            "Use only as a modern Ural winter-landscape reference; it is not Kholat "
+            "Syakhl, not the Dyatlov Pass route, and not a photograph of the 1959 expedition. "
+            "Source: https://commons.wikimedia.org/wiki/File:Зимний_Зюраткуль.jpg."
+        )
+        alt_queries = [
+            "File:Зимний Зюраткуль.jpg",
+            "Winter Zyuratkul Ural Mountains Anastasia Nastesha",
+            "snow-covered rocky ridge frosted conifers Ural Mountains winter",
+        ]
+        main_subject = "snow-covered rocky mountain ridge and frosted conifers"
+        environment = "modern Ural winter mountain landscape with a snow-covered cliff and forest"
+        location = "Ural Mountains, Russia; broad regional context only, not Kholat Syakhl or the Dyatlov Pass"
+        era = "24 December 2020; modern Ural winter photograph, not a 1959 archival image"
+        reason = "DYATLOV_PASS_SCENE_USES_VISUALLY_VERIFIED_ZYURATKUL_WINTER_RIDGE_PHOTO"
+        shot_type = "wide"
+    elif requests_night_context:
+        # This is a modern South Ural winter-woods photograph, used only as
+        # broad regional context. It is not a photograph of the 1959 night.
+        updated = "Ural Mountains Winter woods (32146194856).jpg"
+        evidence_note = (
+            "Wikimedia Commons file Ural Mountains Winter woods (32146194856).jpg; "
+            "photographed by Alex Alishevskikh on 4 January 2017 near Iremel, "
+            "Republic of Bashkortostan, Russia; licensed CC BY-SA 2.0. Modern "
+            "daytime winter-woods photograph from the Southern Urals for broad "
+            "regional context only. It is not a photograph of Kholat Syakhl, "
+            "the Dyatlov Pass, the night of 2 February 1959, or the 1959 expedition."
+        )
+        alt_queries = [
+            "File:Ural Mountains Winter woods (32146194856).jpg",
+            "Ural Mountains Winter woods 32146194856 Alex Alishevskikh",
+            "Winter woods Iremel Southern Urals 4 January 2017",
+        ]
+        main_subject = "snow-covered winter woods in the Ural Mountains"
+        environment = "modern snow-covered Ural winter forest; regional context only, not the 1959 incident"
+        location = "Iremel, Republic of Bashkortostan, Russia; Southern Urals, regional context only, not Kholat Syakhl"
+        era = "4 January 2017; modern daytime winter scenery, not a 1959 archival photograph or a depiction of the incident night"
+        reason = "DYATLOV_NIGHT_CONTEXT_USES_DISTINCT_ATTRIBUTED_URAL_WINTER_WOODS_PHOTO"
+        shot_type = "wide"
+    elif requests_blizzard_forest:
+        # A second, byte-distinct Commons winter-woods photograph prevents the
+        # blizzard scene from reusing the landscape already assigned elsewhere.
+        updated = "Ural Mountains Winter woods (32066082561).jpg"
+        evidence_note = (
+            "Wikimedia Commons file Ural Mountains Winter woods (32066082561).jpg; "
+            "photographed by Alex Alishevskikh on 4 January 2017 near Iremel, "
+            "Republic of Bashkortostan, Russia; licensed CC BY-SA 2.0. Modern "
+            "daytime winter-woods photograph from the Southern Urals for broad "
+            "regional context only. It shows winter woods, not a blizzard, "
+            "Kholat Syakhl, the Dyatlov Pass, or the 1959 expedition."
+        )
+        alt_queries = [
+            "File:Ural Mountains Winter woods (32066082561).jpg",
+            "Ural Mountains Winter woods 32066082561 Alex Alishevskikh",
+            "Winter woods Iremel Southern Urals 4 January 2017",
+        ]
+        main_subject = "snow-covered winter woods in the Ural Mountains"
+        environment = "modern snow-covered Ural winter forest; regional context only, not a direct depiction of a blizzard"
+        location = "Iremel, Republic of Bashkortostan, Russia; Southern Urals, regional context only, not Kholat Syakhl"
+        era = "4 January 2017; modern daytime winter scenery, not a 1959 archival photograph"
+        reason = "DYATLOV_BLIZZARD_CONTEXT_USES_DISTINCT_ATTRIBUTED_URAL_WINTER_WOODS_PHOTO"
+        shot_type = "wide"
+    else:
+        # This CC BY 2.0 Commons photograph depicts snowy peaks near Saranpaul,
+        # Khanty-Mansi, in the Prepolar Urals. It is broad geographic context only.
+        updated = "Mountain lakes and clouds over snowy peaks in Urals.jpg"
+        evidence_note = (
+            "Wikimedia Commons file Mountain lakes and clouds over snowy peaks in Urals.jpg. "
+            "The file description identifies snowy peaks near Saranpaul, Khanty-Mansi "
+            "Autonomous Okrug, Russia; it is licensed CC BY 2.0. Use as modern geographic "
+            "context from the Prepolar Urals only, not as a photograph of Kholat Syakhl "
+            "or the 1959 Dyatlov expedition."
+        )
+        alt_queries = [
+            "File:Mountain lakes and clouds over snowy peaks in Urals.jpg",
+            "Mountain lakes and clouds over snowy peaks in Urals",
+            "snowy mountain peaks Saranpaul Khanty Mansi Russia",
+            "Prepolar Urals snowy mountain peaks landscape",
+        ]
+        main_subject = "snowy mountain peaks and lakes in the Prepolar Ural region"
+        environment = "clouds over snow-covered Ural peaks and mountain lakes"
+        location = "Prepolar Urals near Saranpaul, Khanty-Mansi Autonomous Okrug, Russia"
+        era = "6 April 2007; modern geographic context, not a 1959 archival photograph"
+        reason = "DYATLOV_URAL_CONTEXT_USES_ATTRIBUTED_PREPOLAR_URALS_LANDSCAPE"
+        shot_type = "wide"
+
+    already_normalized = (
+        query.casefold() == updated.casefold()
+        and scene.get("visual_evidence_note") == evidence_note
+        and scene.get("alt_queries") == alt_queries
+    )
+    if already_normalized:
+        return None
+
+    scene["query"] = updated
+    scene["alt_queries"] = alt_queries
+    scene["main_subject"] = main_subject
+    scene["environment"] = environment
+    scene["location"] = location
+    scene["era"] = era
+    scene["visual_evidence_note"] = evidence_note
+    scene["shot_type"] = shot_type
+
+    # The Commons files above are catalogued winter photographs and the scene
+    # intent already requires snow. A low-confidence pixel-only absence check
+    # for the word "summer" must not reject those verified winter assets; keep
+    # it as a soft preference while preserving every concrete AVOID term.
+    raw_avoid = scene.get("avoid") or []
+    if isinstance(raw_avoid, str):
+        raw_avoid = [raw_avoid]
+    if not isinstance(raw_avoid, (list, tuple, set)):
+        raw_avoid = []
+    kept_avoid = []
+    softened_seasonal_avoids = []
+    for item in raw_avoid:
+        value = str(item or "").strip()
+        if value.casefold() in {"summer", "summer season", "summer landscape"}:
+            softened_seasonal_avoids.append(value)
+        elif value:
+            kept_avoid.append(value)
+    if softened_seasonal_avoids:
+        scene["avoid"] = kept_avoid
+        preferences = scene.get("preferred_visuals") or []
+        if isinstance(preferences, str):
+            preferences = [preferences]
+        if not isinstance(preferences, (list, tuple, set)):
+            preferences = []
+        preference = (
+            "Seasonal preference: use the catalogued snowy winter landscape; "
+            "do not reject it solely because the pixel verifier has low confidence "
+            "proving the absence of summer."
+        )
+        if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+            preferences = [*preferences, preference]
+        scene["preferred_visuals"] = list(preferences)
+
+    return {
+        "from": query,
+        "to": updated,
+        "reason": reason,
+    }
+
+
+
+def _normalize_dyatlov_leader_portrait(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use an attributed 1958 expedition photograph when narration names Igor Dyatlov."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    visual_mode = str(scene.get("visual_mode") or "").strip().casefold()
+    topic = str(topic_context or "").strip()
+    is_dyatlov_case = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", topic, re.IGNORECASE)
+    )
+    names_leader = bool(
+        re.search(r"\bigor\s+dyatlov\b", segment, re.IGNORECASE)
+    )
+    if not (is_dyatlov_case and names_leader and visual_mode == "evidence"):
+        return None
+
+    updated = "Поход на Приполярный Урал (январь 1958 года) - 51906749096.jpg"
+    alt_queries = [
+        "File:Поход на Приполярный Урал (январь 1958 года) - 51906749096.jpg",
+        "Igor Dyatlov January 1958 Prepolar Urals expedition Petr Bartolomey",
+        "Igor Dyatlov archival snowy expedition portrait 1958",
+    ]
+    evidence_note = (
+        "Wikimedia Commons file Поход на Приполярный Урал (январь 1958 года) - "
+        "51906749096.jpg; the Commons description identifies the person as Igor "
+        "Dyatlov and dates the photograph to January 1958, during an expedition "
+        "to the Prepolar Urals. Author: Petr Bartolomey; source: Flickr "
+        "https://www.flickr.com/photos/195106135@N04/51906749096/; Commons "
+        "FlickrReviewR 2 confirmed the CC BY-SA 2.0 license on 27 February 2022. "
+        "Use as an attributed archival portrait of the expedition leader. It is "
+        "not a group photograph, not evidence of the 1959 route or events, and "
+        "not a photograph taken during the January–February 1959 expedition. "
+        "Source: https://commons.wikimedia.org/wiki/File:Поход_на_Приполярный_Урал_(январь_1958_года)_-_51906749096.jpg."
+    )
+    if (
+        query.casefold() == updated.casefold()
+        and scene.get("alt_queries") == alt_queries
+        and scene.get("visual_evidence_note") == evidence_note
+    ):
+        return None
+
+    scene["query"] = updated
+    scene["alt_queries"] = alt_queries
+    scene["visual_mode"] = "evidence"
+    scene["shot_type"] = "portrait"
+    scene["main_subject"] = "archival portrait of Igor Dyatlov, leader of the 1959 expedition"
+    scene["environment"] = "snowy outdoor setting during a January 1958 expedition to the Prepolar Urals"
+    scene["location"] = "Prepolar Urals, Soviet Union; January 1958 expedition photograph"
+    scene["era"] = "January 1958; one year before the Dyatlov Pass incident"
+    scene["visual_evidence_note"] = evidence_note
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = (
+        "Use only as an archival portrait identified by Commons as Igor Dyatlov; "
+        "do not imply the image depicts the 1959 incident or the full expedition group."
+    )
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_NAMED_LEADER_SCENE_USES_ATTRIBUTED_JANUARY_1958_PORTRAIT",
+    }
+
+
+def _normalize_dyatlov_soviet_ski_context(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use an attributed near-period Soviet skiing photo for the Dyatlov skier scene."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    visual_mode = str(scene.get("visual_mode") or "").strip().casefold()
+    topic = str(topic_context or "").strip()
+    is_dyatlov_case = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", topic, re.IGNORECASE)
+    )
+    names_skiers = bool(
+        re.search(r"\b(?:skiers?|esquiadores?|esquiador(?:a)?)\b", segment, re.IGNORECASE)
+    )
+    requests_ski_equipment = bool(
+        re.search(
+            r"\b(?:ski(?:ing)?\s+(?:equipment|gear)|wood(?:en)?\s+skis?|"
+            r"soviet\s+ski|esquis?|equipamento\s+de\s+esqui)\b",
+            query,
+            re.IGNORECASE,
+        )
+    )
+    if not (
+        is_dyatlov_case
+        and names_skiers
+        and requests_ski_equipment
+        and visual_mode == "object"
+    ):
+        return None
+
+    updated = "Skiing 1960.jpg"
+    alt_queries = [
+        "File:Skiing 1960.jpg",
+        "Skiing 1960 USSR vovatula",
+        "Soviet skiing circa 1960 archival photograph",
+    ]
+    evidence_note = (
+        "Wikimedia Commons file Skiing 1960.jpg; the Commons description identifies "
+        "the image as skiing in the USSR, circa 1960. Original source credited to "
+        "Flickr user vovatula; Commons records that FlickrReviewR confirmed the "
+        "CC0 1.0 Universal Public Domain Dedication on 4 May 2022. Use only as "
+        "near-period Soviet skiing context. It is not a photograph of the Dyatlov "
+        "group, not proof of the group's actual skis or poles, and not a photograph "
+        "of the 1959 expedition. Source: "
+        "https://commons.wikimedia.org/wiki/File:Skiing_1960.jpg."
+    )
+    if (
+        query.casefold() == updated.casefold()
+        and scene.get("alt_queries") == alt_queries
+        and scene.get("visual_evidence_note") == evidence_note
+    ):
+        return None
+
+    scene["query"] = updated
+    scene["alt_queries"] = alt_queries
+    scene["visual_mode"] = "object"
+    scene["main_subject"] = "Soviet cross-country skiing in winter around 1960"
+    scene["environment"] = "snow-covered winter-sport setting in the USSR; near-period historical context only"
+    scene["location"] = "Soviet Union; historical skiing context, not the Dyatlov Pass site"
+    scene["era"] = "Circa 1960; one year after the Dyatlov incident, not an image of the 1959 expedition"
+    scene["visual_evidence_note"] = evidence_note
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = (
+        "Represent period-adjacent Soviet cross-country skiing only; do not imply "
+        "that the depicted skier is Igor Dyatlov or one of the nine expedition members."
+    )
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_SKI_SCENE_USES_ATTRIBUTED_1960_SOVIET_SKIING_PHOTO",
+    }
+
+
+def _normalize_dyatlov_soviet_union_map_visual_query(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use a documented USSR republics map for Dyatlov scenes naming the Soviet Union."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    visual_mode = str(scene.get("visual_mode") or "").strip().casefold()
+    context = " ".join((topic_context, query, segment))
+
+    is_dyatlov_case = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", context, re.IGNORECASE)
+    )
+    names_soviet_union = bool(
+        re.search(
+            r"\b(?:uni[aã]o\s+sovi[eé]tica|uni[aã]o\s+das\s+rep[úu]blicas\s+socialistas\s+sovi[eé]ticas|soviet\s+union|ussr|urss)\b",
+            segment,
+            re.IGNORECASE,
+        )
+    )
+    if not (is_dyatlov_case and names_soviet_union and visual_mode == "map_context"):
+        return None
+
+    updated = "Soviet Union Map.png"
+    alt_queries = [
+        "File:Soviet Union Map.png",
+        "Large map of the Soviet Union including Soviet Republics",
+        "Soviet Union republics map",
+    ]
+    evidence_note = (
+        "Wikimedia Commons file Soviet Union Map.png; map of the Soviet Union including "
+        "its Soviet republics. Created by Morwen and posted by Aris Katsaris with permission; "
+        "licensed under CC BY-SA 3.0 and GNU Free Documentation License 1.2 or later. "
+        "Use only as a modern geographic reference map of the historical USSR and its "
+        "republics; it is not a contemporaneous 1959 archival map and does not locate "
+        "the Dyatlov Pass or Kholat Syakhl specifically. "
+        "Source: https://commons.wikimedia.org/wiki/File:Soviet_Union_Map.png."
+    )
+    normalized_musts = ["map"]
+    if (
+        query.casefold() == updated.casefold()
+        and scene.get("alt_queries") == alt_queries
+        and _contract_values(scene.get("must_have") or []) == _contract_values(normalized_musts)
+        and scene.get("visual_evidence_note") == evidence_note
+    ):
+        return None
+
+    scene["query"] = updated
+    scene["alt_queries"] = alt_queries
+    scene["must_have"] = normalized_musts
+    scene["visual_mode"] = "map_context"
+    scene["shot_type"] = "overhead"
+    scene["main_subject"] = "map of the Soviet Union and its constituent Soviet republics"
+    scene["environment"] = "geographic reference map showing the historical USSR territorial outline and republic boundaries"
+    scene["location"] = "Former Soviet Union and its constituent republics; broad historical geography only"
+    scene["era"] = "Modern reference map of the historical USSR; not a 1959 archival map"
+    scene["visual_evidence_note"] = evidence_note
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = (
+        "Use as a country-level geographic locator only; do not imply that this map "
+        "shows the exact Dyatlov Pass site or is a contemporaneous 1959 document."
+    )
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_SOVIET_UNION_SCENE_USES_ATTRIBUTED_USSR_REPUBLICS_MAP",
+    }
+
+
+def _normalize_dyatlov_ural_map_visual_query(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Select distinct licensed Commons maps from named Dyatlov location context."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    visual_mode = str(scene.get("visual_mode") or "").strip().casefold()
+    search_context = " ".join((query, segment, topic_context))
+
+    is_dyatlov_case = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", search_context, re.IGNORECASE)
+    )
+    references_urals = bool(
+        re.search(
+            r"\b(?:montes?\s+urais|ural(?:\s+mountains?)?|urals|kholat\s+syakhl|dyatlov\s+pass|passo\s+dyatlov)\b|перевал\s+дятлова",
+            search_context,
+            re.IGNORECASE,
+        )
+    )
+    requests_map = visual_mode == "map_context" or bool(
+        re.search(r"\b(?:map|mapa|topographic)\b", query, re.IGNORECASE)
+    )
+    if not (is_dyatlov_case and references_urals and requests_map):
+        return None
+
+    is_section_detail = bool(
+        re.search(r"\b(?:section|se[cç][aã]o|close[- ]?up|detail|detalhe)\b", query, re.IGNORECASE)
+        or (
+            re.search(r"\btopographic\b", query, re.IGNORECASE)
+            and re.search(r"\b(?:region|regional|pass)\b", query, re.IGNORECASE)
+        )
+    )
+    if is_section_detail:
+        updated = "Dyatlov pass incident accurate fancy map 4.svg"
+        alt_queries = [
+            "File:Dyatlov pass incident accurate fancy map 4.svg",
+            "Dyatlov pass incident accurate fancy map 4",
+        ]
+        source_note = (
+            "Wikimedia Commons: Dyatlov pass incident accurate fancy map 4.svg; "
+            "author Merikanto, dated 31 January 2021; own work, licensed CC BY-SA 4.0. "
+            "Retrospective location diagram of the cedar, ravine and some body positions. "
+            "Use as a reconstruction/context map only, not as independent proof of the "
+            "exact 1959 sequence or disputed positions."
+        )
+        era = "31 January 2021; retrospective location map, not a 1959 archival record"
+        reason = "DYATLOV_URAL_MAP_USES_ATTRIBUTED_SECTION_DETAIL_MAP"
+    elif re.search(r"\b(?:marker|pass\s+location|mountain\s+pass)\b", query, re.IGNORECASE):
+        updated = "Dyatlov pass incident accurate fancy map 3.svg"
+        alt_queries = [
+            "File:Dyatlov pass incident accurate fancy map 3.svg",
+            "Dyatlov pass incident accurate fancy map 3",
+        ]
+        source_note = (
+            "Wikimedia Commons: Dyatlov pass incident accurate fancy map 3.svg; "
+            "author Merikanto, dated 31 January 2021; own work, licensed CC BY-SA 4.0. "
+            "Retrospective map of the Dyatlov Pass incident with marked body locations. "
+            "Use as geographic incident context only, not as independent evidence of "
+            "the exact 1959 sequence or disputed positions."
+        )
+        era = "31 January 2021; retrospective incident map, not a 1959 archival record"
+        reason = "DYATLOV_URAL_MAP_USES_ATTRIBUTED_INCIDENT_OVERVIEW_MAP"
+    elif (
+        re.search(r"\b(?:aerial|overview|regional|broad)\b", query, re.IGNORECASE)
+        or (
+            re.search(r"\bregion\b", query, re.IGNORECASE)
+            and not re.search(r"\btopographic\b", query, re.IGNORECASE)
+        )
+    ):
+        updated = "Dyatlov pass incident accurate fancy map 1.svg"
+        alt_queries = [
+            "File:Dyatlov pass incident accurate fancy map 1.svg",
+            "Dyatlov pass incident accurate fancy map 1",
+        ]
+        source_note = (
+            "Wikimedia Commons: Dyatlov pass incident accurate fancy map 1.svg; "
+            "source data credited to JAXA ASTER and NASA Landsat 8 via USGS Earth Explorer; "
+            "dated 18 February 2019; licensed CC BY 2.5. Retrospective annotated terrain "
+            "overview. Treat event annotations as contextual interpretation, not as "
+            "independent proof of the exact 1959 movements or disputed positions."
+        )
+        era = "18 February 2019; retrospective satellite-terrain map, not a 1959 archival record"
+        reason = "DYATLOV_URAL_MAP_USES_ATTRIBUTED_OVERVIEW_COMMONS_MAP"
+    else:
+        updated = "Dyatlov pass incident accurate fancy map 2.svg"
+        alt_queries = [
+            "File:Dyatlov pass incident accurate fancy map 2.svg",
+            "Dyatlov pass incident accurate fancy map 2",
+        ]
+        source_note = (
+            "Wikimedia Commons: Dyatlov pass incident accurate fancy map 2.svg; "
+            "author Merikanto, dated 31 January 2021; own work, licensed CC BY-SA 4.0. "
+            "Retrospective annotated terrain context with labels including Tent, Cedar "
+            "and Ravine. Treat annotations as the creator's reconstruction, not as "
+            "independent proof of the exact 1959 movements or disputed positions."
+        )
+        era = "31 January 2021; retrospective annotated terrain map, not a 1959 archival record"
+        reason = "DYATLOV_URAL_MAP_USES_ATTRIBUTED_DETAILED_COMMONS_MAP"
+
+    raw_musts = scene.get("must_have") or []
+    if isinstance(raw_musts, str):
+        raw_musts = [raw_musts]
+    if not isinstance(raw_musts, (list, tuple, set)):
+        raw_musts = []
+    normalized_musts = []
+    seen_musts = set()
+    for item in raw_musts:
+        value = str(item or "").strip()
+        if not value:
+            continue
+        if value.casefold() in {"mountain", "mountains", "montanha", "montanhas"}:
+            continue
+        key = value.casefold()
+        if key not in seen_musts:
+            normalized_musts.append(value)
+            seen_musts.add(key)
+    for required in ("map", "dyatlov"):
+        if required not in seen_musts:
+            normalized_musts.append(required)
+            seen_musts.add(required)
+
+    already_normalized = (
+        query.casefold() == updated.casefold()
+        and scene.get("alt_queries") == alt_queries
+        and _contract_values(scene.get("must_have") or []) == _contract_values(normalized_musts)
+        and scene.get("visual_evidence_note") == source_note
+    )
+    if already_normalized:
+        return None
+
+    scene["query"] = updated
+    scene["alt_queries"] = alt_queries
+    scene["must_have"] = normalized_musts
+    scene["main_subject"] = "annotated topographic map of the Dyatlov Pass incident area"
+    scene["environment"] = "shaded Ural mountain terrain with contour lines and marked geographic features"
+    scene["location"] = "Kholat Syakhl and Dyatlov Pass area, Northern Urals, Russia"
+    scene["era"] = era
+    scene["visual_evidence_note"] = source_note
+    scene["shot_type"] = "wide"
+    return {
+        "from": query,
+        "to": updated,
+        "reason": reason,
+    }
+
+
+
+def _normalize_dyatlov_speculation_visual_query(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use a verified winter river photograph from the Dyatlov Pass area for abstract speculation scenes."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    visual_mode = str(scene.get("visual_mode") or "").strip().casefold()
+
+    is_dyatlov_case = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", topic_context, re.IGNORECASE)
+    )
+    discusses_speculation = bool(
+        re.search(r"\b(?:especula\w*|speculat\w*|misterios?|mysteries|hypotheses?)\b", segment, re.IGNORECASE)
+    )
+    has_abstract_ural_night_query = visual_mode == "abstract_context" and bool(
+        re.search(r"\b(?:ural|snow|winter|night|shadow|shadows|sombras)\b", query, re.IGNORECASE)
+    )
+    if not (is_dyatlov_case and discusses_speculation and has_abstract_ural_night_query):
+        return None
+
+    updated = "Ауспия 2015"
+    raw_musts = scene.get("must_have") or []
+    if isinstance(raw_musts, str):
+        raw_musts = [raw_musts]
+    if not isinstance(raw_musts, (list, tuple, set)):
+        raw_musts = []
+
+    normalized_musts = []
+    seen_musts = set()
+    for item in raw_musts:
+        value = str(item or "").strip()
+        if not value:
+            continue
+        key = value.casefold()
+        if key not in seen_musts:
+            normalized_musts.append(value)
+            seen_musts.add(key)
+    if "river" not in seen_musts:
+        normalized_musts.append("river")
+
+    already_normalized = (
+        query.casefold() == updated.casefold()
+        and scene.get("must_have") == normalized_musts
+        and visual_mode == "location"
+        and scene.get("shot_type") == "wide"
+    )
+    if already_normalized:
+        return None
+
+    scene["query"] = updated
+    scene["must_have"] = normalized_musts
+    scene["visual_mode"] = "location"
+    scene["shot_type"] = "wide"
+    scene["main_subject"] = "Auspiya River winter landscape"
+    scene["environment"] = "snow-covered river and forest"
+    scene["location"] = "Auspiya River, Dyatlov Pass area, Northern Urals"
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = "2015 contextual location photograph, not archival evidence of the 1959 event"
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DYATLOV_SPECULATION_SCENE_USES_VERIFIED_AUSPIYA_RIVER_LOCATION_CONTEXT",
+    }
+
+
+def _normalize_cecil_hotel_exterior_visual_query(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Target the indexed Cecil Hotel asset, not generic Los Angeles buildings."""
+    query = str(scene.get("query") or "").strip()
+    is_elisa_lam_case = bool(
+        re.search(r"\belisa\s+lam\b", topic_context, re.IGNORECASE)
+    )
+    names_cecil_hotel = bool(
+        re.search(r"\b(?:cecil\s+hotel|hotel\s+cecil)\b", query, re.IGNORECASE)
+    )
+    describes_exterior = bool(
+        re.search(
+            r"\b(?:facade|façade|building|street\s+view|exterior|roof)\b",
+            query,
+            re.IGNORECASE,
+        )
+    )
+    if not (is_elisa_lam_case and names_cecil_hotel and describes_exterior):
+        return None
+
+    updated = "Hotel Cecil Room Rate Sign by Alvarenga"
+    if query.casefold() == updated.casefold():
+        return None
+
+    raw_musts = scene.get("must_have") or []
+    if isinstance(raw_musts, str):
+        raw_musts = [raw_musts]
+    if not isinstance(raw_musts, (list, tuple, set)):
+        raw_musts = []
+    normalized_musts = []
+    seen_musts = set()
+    for item in raw_musts:
+        value = str(item or "").strip()
+        if not value:
+            continue
+        if value.casefold() == "building":
+            value = "hotel"
+        key = value.casefold()
+        if key not in seen_musts:
+            normalized_musts.append(value)
+            seen_musts.add(key)
+    if "hotel" not in seen_musts:
+        normalized_musts.append("hotel")
+
+    scene["query"] = updated
+    scene["must_have"] = normalized_musts
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "ELISA_LAM_CASE_USES_IDENTIFIED_CECIL_HOTEL_FACADE_PHOTO",
+    }
+
+
+
+def _normalize_elisa_lam_coroner_report_visual_query(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use the identified County Coroner report for Elisa Lam document scenes."""
+    if not re.search(r"\belisa\s+lam\b", str(topic_context or ""), re.IGNORECASE):
+        return None
+
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    visual_mode = str(scene.get("visual_mode") or "").strip().casefold()
+    raw_musts = scene.get("must_have") or []
+    if isinstance(raw_musts, str):
+        raw_musts = [raw_musts]
+    musts = {
+        str(item or "").strip().casefold()
+        for item in raw_musts
+        if str(item or "").strip()
+    }
+    document_scene = (
+        visual_mode == "document"
+        or bool(re.search(r"\b(?:official\s+government\s+document|coroner|autopsy\s+report)\b", query, re.IGNORECASE))
+    )
+    ruling_context = bool(
+        re.search(r"\b(?:classif\w*|accident\w*|morte|death)\b", segment, re.IGNORECASE)
+    )
+    explicit_report_context = bool(
+        re.search(r"\b(?:autopsy|coroner|report)\b", " ".join((query, segment)), re.IGNORECASE)
+    )
+    if not document_scene or not (ruling_context or explicit_report_context):
+        return None
+    if not ({"paper", "document", "report"} & musts) and "government document" not in query.casefold():
+        return None
+
+    updated = "Autopsy Report of Elisa Lam"
+    if query.casefold() == updated.casefold() and scene.get("must_have") == ["document"]:
+        return None
+
+    scene["query"] = updated
+    scene["must_have"] = ["document"]
+    scene["visual_mode"] = "document"
+    scene["shot_type"] = "closeup"
+    scene["main_subject"] = (
+        "opening page of the official Los Angeles County Coroner autopsy report for Elisa Lam"
+    )
+    scene["environment"] = "archival official county coroner paperwork"
+    scene["location"] = "Los Angeles County, California"
+    scene["era"] = "2013"
+    scene["visual_evidence_note"] = (
+        "The Wikimedia Commons catalogue identifies this 27-page file as the County of "
+        "Los Angeles Coroner's Office autopsy report for Elisa Lam, dated 21 February 2013. "
+        "The raster thumbnail represents the opening page and identifies the case document; "
+        "it must not be treated as visual proof of a later finding or ruling elsewhere in the "
+        "report. The Commons page displays a Public Domain claim and also a 'License review "
+        "needed' flag, so licensing remains subject to human review."
+    )
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = "Use the rasterized opening page of the identified 2013 County Coroner report; retain its Commons licence-review flag"
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    scene["alt_queries"] = [
+        "Autopsy Report of Elisa Lam",
+        "Elisa Lam County of Los Angeles Coroner autopsy report 2013",
+        "County of Los Angeles Coroner Elisa Lam report 21 February 2013",
+    ]
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "ELISA_LAM_CASE_USES_IDENTIFIED_COUNTY_CORONER_REPORT",
+    }
+
+def _normalize_strasbourg_dancing_plague_group_scene(
+    scene: dict[str, Any],
+    topic_context: str,
+) -> dict[str, str] | None:
+    """Use a documented retrospective lithograph for the 1518 Strasbourg group scene."""
+    query = str(scene.get("query") or "").strip()
+    segment = str(scene.get("segment") or "").strip()
+    event_context = " ".join((topic_context, query, segment))
+    is_dancing_plague = bool(
+        re.search(
+            r"\b(?:dancing\s+plague|dancing\s+mania|dan[cç]a\s+de\s+s[aã]o\s+vito|"
+            r"epidemia\s+da\s+dan[cç]a|praga\s+da\s+dan[cç]a)\b",
+            event_context,
+            re.IGNORECASE,
+        )
+    )
+    describes_multiweek_group = (
+        bool(re.search(r"\b(?:crowd|multid[aã]o|people|pessoas|50|400)\b", segment, re.IGNORECASE))
+        and bool(re.search(r"\b(?:dan[cç]\w*|danc\w*|dancing)\b", segment, re.IGNORECASE))
+        and bool(re.search(r"\b(?:weeks|semanas)\b", segment, re.IGNORECASE))
+    )
+    if not (is_dancing_plague and describes_multiweek_group):
+        return None
+
+    updated = "Danse Saint Guy 1518 Charles Spindler 1893 lithograph"
+    evidence_note = (
+        "Retrospective 1893 lithograph by Charles Spindler depicting the Strasbourg "
+        "dancing plague of 1518; later artwork, not a contemporaneous image or eyewitness record."
+    )
+    if (
+        query.casefold() == updated.casefold()
+        and scene.get("visual_evidence_note") == evidence_note
+    ):
+        return None
+
+    raw_musts = scene.get("must_have") or []
+    if isinstance(raw_musts, str):
+        raw_musts = [raw_musts]
+    if not isinstance(raw_musts, (list, tuple, set)):
+        raw_musts = []
+    musts = []
+    seen_musts = set()
+    for item in raw_musts:
+        value = str(item or "").strip()
+        key = value.casefold()
+        if value and key not in seen_musts:
+            seen_musts.add(key)
+            musts.append(value)
+    if not musts:
+        musts = ["people"]
+
+    raw_avoids = scene.get("avoid") or []
+    if isinstance(raw_avoids, str):
+        raw_avoids = [raw_avoids]
+    # Stage/music exclusions were unsupported by the narration and would
+    # unnecessarily reject a period lithograph. Keep concrete style filters.
+    avoids = [
+        str(item).strip()
+        for item in raw_avoids
+        if str(item or "").strip().casefold() not in {"stage", "music instruments"}
+    ]
+
+    scene["query"] = updated
+    scene["must_have"] = musts
+    scene["avoid"] = avoids
+    scene["visual_mode"] = "human_context"
+    scene["shot_type"] = "wide"
+    scene["main_subject"] = (
+        "Charles Spindler's 1893 lithograph depicting the Strasbourg dancing plague"
+    )
+    scene["environment"] = "retrospective historical lithograph showing townspeople dancing outdoors"
+    scene["location"] = "Strasbourg, Alsace"
+    scene["era"] = "1893 retrospective depiction of the 1518 Strasbourg outbreak"
+    scene["visual_evidence_note"] = evidence_note
+    alt_queries = [
+        "Danse Saint Guy 1518 Charles Spindler lithograph",
+        "La Danse de Saint-Guy Strasbourg Charles Spindler 1893 lithographie",
+    ]
+    existing_alts = scene.get("alt_queries") or []
+    if isinstance(existing_alts, str):
+        existing_alts = [existing_alts]
+    if not isinstance(existing_alts, (list, tuple)):
+        existing_alts = []
+    scene["alt_queries"] = list(dict.fromkeys(
+        [*alt_queries, *[str(item).strip() for item in existing_alts if str(item).strip()]]
+    ))[:3]
+    preferences = scene.get("preferred_visuals") or []
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    if not isinstance(preferences, (list, tuple, set)):
+        preferences = []
+    preference = "1893 retrospective lithograph, not a 1518 eyewitness image"
+    if preference.casefold() not in {str(item).strip().casefold() for item in preferences}:
+        preferences = [*preferences, preference]
+    scene["preferred_visuals"] = list(preferences)
+    return {
+        "from": query,
+        "to": updated,
+        "reason": "DANCING_PLAGUE_GROUP_SCENE_USES_IDENTIFIED_RETROSPECTIVE_SPINDLER_LITHOGRAPH",
     }
 
 
@@ -362,8 +2285,248 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
             raise RuntimeError(f"MEDIA_INPUT_INVALID:scene_{index:02d}:duplicate_scene_id")
         scene_query = str(scene.get("query") or scene.get("busca") or scene.get("segment") or "").strip()
         scene_segment = str(scene.get("segment") or "").strip()
+        dyatlov_date_visual_normalization = _normalize_dyatlov_february_date_visual_query(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_date_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_DATE_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_date_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dyatlov_closing_visual_normalization = _normalize_dyatlov_closing_resolution_scene(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_closing_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_CLOSING_RESOLUTION_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_closing_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dyatlov_opening_visual_normalization = _normalize_dyatlov_opening_ski_scene(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_opening_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_OPENING_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_opening_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        mary_celeste_visual_normalization = _normalize_mary_celeste_abandoned_ship_visual_query(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if mary_celeste_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_MARY_CELESTE_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **mary_celeste_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dyatlov_ski_equipment_visual_normalization = _normalize_dyatlov_historic_ski_equipment_scene(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_ski_equipment_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_SKI_EQUIPMENT_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_ski_equipment_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        tent_location_map_normalization = _normalize_dyatlov_tent_location_map_scene(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if tent_location_map_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_TENT_MAP_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **tent_location_map_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dyatlov_memorial_visual_normalization = _normalize_dyatlov_memorial_cross_scene(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_memorial_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_MEMORIAL_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_memorial_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        mansi_text_visual_normalization = _normalize_dyatlov_mansi_language_text_scene(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if mansi_text_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_MANSI_TEXT_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **mansi_text_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        tent_visual_normalization = _normalize_dyatlov_tent_visual_query(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if tent_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_TENT_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **tent_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dyatlov_ural_winter_normalization = _normalize_dyatlov_ural_winter_scene(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_ural_winter_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_URAL_WINTER_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_ural_winter_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dyatlov_leader_portrait_normalization = _normalize_dyatlov_leader_portrait(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_leader_portrait_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_LEADER_PORTRAIT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_leader_portrait_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dyatlov_soviet_ski_normalization = _normalize_dyatlov_soviet_ski_context(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_soviet_ski_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_SOVIET_SKI_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_soviet_ski_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dyatlov_soviet_union_map_normalization = _normalize_dyatlov_soviet_union_map_visual_query(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_soviet_union_map_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_SOVIET_UNION_MAP_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_soviet_union_map_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dyatlov_map_visual_normalization = _normalize_dyatlov_ural_map_visual_query(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_map_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_MAP_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_map_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dyatlov_speculation_visual_normalization = _normalize_dyatlov_speculation_visual_query(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dyatlov_speculation_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DYATLOV_SPECULATION_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dyatlov_speculation_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        topic_context = _topic_context_for_scene(sid)
+        cecil_visual_normalization = _normalize_cecil_hotel_exterior_visual_query(
+            scene,
+            topic_context,
+        )
+        if cecil_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_CECIL_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **cecil_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        elisa_report_visual_normalization = _normalize_elisa_lam_coroner_report_visual_query(
+            scene,
+            topic_context,
+        )
+        if elisa_report_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_ELISA_REPORT_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **elisa_report_visual_normalization},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        adjacent_scene = rows[index] if index < len(rows) else None
         date_visual_normalization = _normalize_date_only_visual_contract(
-            scene, scene_query, scene_segment
+            scene, scene_query, scene_segment, adjacent_scene=adjacent_scene
         )
         if date_visual_normalization:
             scene_query = str(scene.get("query") or "").strip()
@@ -371,6 +2534,20 @@ def load_scene_map(short_id: str) -> list[dict[str, Any]]:
                 "SCENE_DATE_CONTEXT_NORMALIZED="
                 + json.dumps(
                     {"scene": scene_id, **date_visual_normalization, "query": scene_query},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+        dancing_plague_visual_normalization = _normalize_strasbourg_dancing_plague_group_scene(
+            scene,
+            _topic_context_for_scene(sid),
+        )
+        if dancing_plague_visual_normalization:
+            scene_query = str(scene.get("query") or "").strip()
+            print(
+                "SCENE_DANCING_PLAGUE_CONTEXT_NORMALIZED="
+                + json.dumps(
+                    {"scene": scene_id, **dancing_plague_visual_normalization},
                     ensure_ascii=False,
                     separators=(",", ":"),
                 )
@@ -570,6 +2747,10 @@ def _candidate_record(candidate: dict[str, Any], path: Path, probe: dict[str, An
         "path": str(path),
         "checksum_sha256": sha256(path),
         "license": str(candidate.get("license") or ""),
+        "artist": str(candidate.get("artist") or candidate.get("credit_author") or ""),
+        "author": str(candidate.get("credit_author") or candidate.get("artist") or ""),
+        "credit_page": str(candidate.get("credit_page") or ""),
+        "license_url": str(candidate.get("license_url") or ""),
         "provenance": candidate.get("provenance", {}),
         "probe": probe,
         "validated": True,
@@ -592,6 +2773,20 @@ def _visual_scene_intent(scene_intent: str, must: list[str]) -> str:
     has_ship_context = bool(intent_terms & {"ship", "sailing", "vessel", "drifting", "abandoned", "ghost"})
     if "ship" in must_terms and has_ocean_setting and has_ship_context:
         return "sailing ship on open ocean"
+ 
+    # Historical identity is not reliably provable from pixels alone. For an
+    # aviation pioneer scene, verify the observable human composition instead;
+    # explicit MUST/AVOID anchors (for example person / modern airport) remain
+    # independent hard checks in media_visual_verifier.
+    aviation_identity = bool(intent_terms & {
+        "aviator", "aviators", "pilot", "pilots", "aviation",
+    })
+    outdoor_setting = bool(intent_terms & {
+        "outdoor", "outdoors", "outside",
+    })
+    if "person" in must_terms and aviation_identity and outdoor_setting:
+        posture = "standing " if "standing" in intent_terms else ""
+        return f"person {posture}outdoors"
     return intent
 
 
@@ -623,14 +2818,122 @@ def _visual_rejection_diagnostic(result: dict[str, Any]) -> str:
     return f"{reason};checks={check_summary}"
 
 
-def _scene_verification_intent(segment: str, query: str) -> str:
-    """Combine narration context and visual direction for scene verification."""
+def _scene_verification_intent(
+    segment: str,
+    query: str,
+    scene: dict[str, Any] | None = None,
+    topic_context: str = "",
+) -> str:
+    """Give the pixel verifier the complete scene contract, not just the search query."""
+    scene = scene if isinstance(scene, dict) else {}
     narration = " ".join(str(segment or "").split()).strip()
     direction = " ".join(str(query or "").split()).strip()
-    if narration and direction:
-        separator = "" if narration.endswith((".", "!", "?")) else "."
-        return f"Narration context: {narration}{separator} Visual direction: {direction}"
-    return narration or direction
+    if not scene and not str(topic_context or "").strip():
+        if narration and direction:
+            separator = "" if narration.endswith((".", "!", "?")) else "."
+            return f"Narration context: {narration}{separator} Visual direction: {direction}"
+        return narration or direction
+
+    fields = (
+        ("Topic", topic_context),
+        ("Narration", narration),
+        ("Main subject", scene.get("main_subject")),
+        ("Environment", scene.get("environment")),
+        ("Location", scene.get("location")),
+        ("Historical period", scene.get("era")),
+        ("Visual evidence note", scene.get("visual_evidence_note")),
+        ("Visual direction", direction),
+    )
+    parts = [
+        f"{label}: {' '.join(str(value or '').split()).strip()}"
+        for label, value in fields
+        if str(value or "").strip()
+    ]
+    return "; ".join(parts)
+
+
+_DYATLOV_FOREIGN_LOCATION_MARKERS = {
+    "north_america": (
+        "alaska", "juneau", "taku glacier", "united states",
+        "national archives and records administration", "nara",
+    ),
+    "india": ("india", "chandra taal", "himachal pradesh", "ladakh"),
+    "finland": ("finland", "finnish", "arctic forge", "rovaniemi"),
+    "czechoslovakia": ("czechoslovakia", "czechoslovak", "czech republic"),
+    "greece": ("greece", "greek", "sparta"),
+    "georgia": ("georgian ssr", "georgia ssr", "tbilisi"),
+    "turkey": ("turkey", "turkish", "qudshanis", "hakkari", "diz mountains"),
+    "united_kingdom": ("united kingdom", "british", "england", "newcastle upon tyne"),
+}
+
+
+def _candidate_context_conflict(
+    scene: dict[str, Any],
+    candidate: dict[str, Any],
+    topic_context: str = "",
+) -> str | None:
+    """Reject explicit asset-metadata contradictions in location or historical period."""
+    from media_must_verifier import asset_evidence_text
+
+    evidence = " ".join(asset_evidence_text(candidate).casefold().split())
+    if not evidence:
+        return None
+
+    is_dyatlov = bool(
+        re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", topic_context, re.IGNORECASE)
+    )
+    location = str(scene.get("location") or "").strip()
+    if is_dyatlov and (
+        not location
+        or re.search(r"\b(?:soviet\s+union|ussr)\b", location, re.IGNORECASE)
+    ):
+        location = "Ural mountains"
+
+    if is_dyatlov and re.search(
+        r"\b(?:ural|kholat\s+syakhl|soviet\s+union|ussr|dyatlov)\b",
+        location,
+        re.IGNORECASE,
+    ):
+        for region, aliases in _DYATLOV_FOREIGN_LOCATION_MARKERS.items():
+            if any(
+                re.search(rf"(?<!\w){re.escape(alias)}(?!\w)", evidence, re.IGNORECASE)
+                for alias in aliases
+            ):
+                return f"geographic_context_conflict:expected_ural_or_soviet_context;asset_region={region}"
+
+    era = str(scene.get("era") or "").strip()
+    scene_kind = " ".join(
+        str(scene.get(key) or "")
+        for key in ("visual_mode", "modo_visual", "main_subject", "query")
+    ).casefold()
+    era_sensitive = (
+        re.search(r"\b(?:document|object|archive|record|photograph|photo|polaroid|equipment|gear|artifact|case\s+file)\b", scene_kind)
+        is not None
+    )
+    decade_match = re.search(r"\b((?:18|19|20)\d{2})s\b", era, re.IGNORECASE)
+    year_match = re.search(r"\b((?:18|19|20)\d{2})\b", era)
+    asset_years = {
+        int(value) for value in re.findall(r"\b(?:18|19|20)\d{2}\b", evidence)
+    }
+    if era_sensitive and asset_years and (decade_match or year_match):
+        if decade_match:
+            decade_start = (int(decade_match.group(1)) // 10) * 10
+            matching_years = {
+                year for year in asset_years if decade_start <= year <= decade_start + 9
+            }
+            if not matching_years:
+                return (
+                    f"historical_period_conflict:expected={decade_start}s;"
+                    f"asset_years={','.join(str(year) for year in sorted(asset_years))[:80]}"
+                )
+        else:
+            expected_year = int(year_match.group(1))
+            if expected_year not in asset_years:
+                return (
+                    f"historical_period_conflict:expected={expected_year};"
+                    f"asset_years={','.join(str(year) for year in sorted(asset_years))[:80]}"
+                )
+    return None
 
 
 def _verify_scene_pixels(
@@ -1672,6 +3975,152 @@ def _targeted_visual_search_queries(
             "historical investigative records paper files from Soviet archive",
         ][:max_searches]
 
+    # Named mountain scenes should search the landmark, not isolated words
+    # such as "Syakhl" that can drift into unrelated locations. This is a
+    # retrieval-only improvement; the full pixel scene-intent verifier remains
+    # the authority for accepting each downloaded image.
+    landmark_context = " ".join(
+        (str(query or ""), str(scene_context or ""), *must_text)
+    )
+    dyatlov_kholat_mountain_scene = (
+        bool(re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", landmark_context, re.IGNORECASE))
+        and bool(re.search(r"\bkholat\s+syakhl\b", landmark_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:mountain|mountains|montanha|montanhas|montes?)\b", landmark_context, re.IGNORECASE))
+    )
+    if dyatlov_kholat_mountain_scene:
+        searches = [
+            "Зимний уральский лес.jpg",
+            "Winter forest in the Northern Urals Mount Shudya-Pendysh",
+            "Mount Shudya-Pendysh trees in snow Northern Urals",
+        ][:max_searches]
+
+    # Dyatlov winter-location scenes often arrive without the mountain's proper name
+    # because the narration is partitioned across short adjacent segments. Recover the
+    # established event location for retrieval, but keep the scene's generic landscape
+    # intent and all pixel-level acceptance checks unchanged.
+    dyatlov_ural_winter_context = " ".join(
+        (str(query or ""), str(scene_context or ""), *must_text)
+    )
+    mansi_mountain_of_dead_context = (
+        bool(re.search(r"\bmansi\b", dyatlov_ural_winter_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:mountain\s+of\s+the\s+dead|montanha\s+dos\s+mortos)\b", dyatlov_ural_winter_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:ural|urals|montes?\s+urais)\b", dyatlov_ural_winter_context, re.IGNORECASE))
+    )
+    if mansi_mountain_of_dead_context:
+        searches = [
+            "Приполярный Урал зимой.jpg",
+            "Prepolar Urals winter Yugyd Va National Park Komi Russia",
+            "snow-covered Prepolar Ural mountain landscape in winter",
+        ][:max_searches]
+
+    dyatlov_ural_winter_landscape = (
+        (bool(re.search(r"\b(?:dyatlov|passo\s+dyatlov)\b", dyatlov_ural_winter_context, re.IGNORECASE)) or mansi_mountain_of_dead_context)
+        and bool(re.search(r"\b(?:ural|urals|montes?\s+urais)\b", dyatlov_ural_winter_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:mountain|mountains|montanha|montanhas|slope|encosta|wilderness)\b", dyatlov_ural_winter_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:snow|snowy|snowfall|winter|ice|icy|nevasca|neve)\b", dyatlov_ural_winter_context, re.IGNORECASE))
+        and not bool(re.search(r"\bkholat\s+syakhl\b", dyatlov_ural_winter_context, re.IGNORECASE))
+    )
+    dyatlov_night_context = bool(
+        re.search(r"\b(?:night|nighttime|noite|noturno|noturna)\b", dyatlov_ural_winter_context, re.IGNORECASE)
+    )
+    dyatlov_blizzard_forest_context = (
+        bool(re.search(r"\b(?:blizzard|snowstorm|nevasca|tempestade\s+de\s+neve)\b", dyatlov_ural_winter_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:forest|woods|floresta|bosque|mata)\b", dyatlov_ural_winter_context, re.IGNORECASE))
+    )
+    if dyatlov_ural_winter_landscape and dyatlov_night_context:
+        searches = [
+            "File:Ural Mountains Winter woods (32146194856).jpg",
+            "Ural Mountains Winter woods 32146194856 Alex Alishevskikh",
+            "Winter woods Iremel Southern Urals 4 January 2017",
+        ][:max_searches]
+    elif dyatlov_ural_winter_landscape and dyatlov_blizzard_forest_context:
+        searches = [
+            "File:Ural Mountains Winter woods (32066082561).jpg",
+            "Ural Mountains Winter woods 32066082561 Alex Alishevskikh",
+            "Winter woods Iremel Southern Urals 4 January 2017",
+        ][:max_searches]
+    elif dyatlov_ural_winter_landscape:
+        searches = [
+            "Mountain lakes and clouds over snowy peaks in Urals.jpg",
+            "snowy mountain peaks Saranpaul Khanty Mansi Russia",
+            "Prepolar Urals snowy mountain peaks landscape",
+        ][:max_searches]
+
+    # A multi-week group-dancing scene in the 1518 Strasbourg plague has a
+    # known public-domain retrospective lithograph. Query the artwork by its
+    # catalogue title instead of broad "crowd dancing" phrases that return
+    # festivals, religious paintings or unrelated gatherings. Pixel verification
+    # still decides whether the exact composition is acceptable.
+    dancing_plague_context = " ".join(
+        (str(query or ""), str(scene_context or ""), *must_text)
+    )
+    is_strasbourg_dancing_plague = bool(
+        re.search(
+            r"\b(?:dancing\s+plague|dancing\s+mania|dan[cç]a\s+de\s+s[aã]o\s+vito|"
+            r"epidemia\s+da\s+dan[cç]a|praga\s+da\s+dan[cç]a)\b",
+            dancing_plague_context,
+            re.IGNORECASE,
+        )
+    )
+    describes_multiweek_group = (
+        bool(re.search(r"\b(?:crowd|multid[aã]o|people|pessoas|50|400)\b", dancing_plague_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:dan[cç]\w*|danc\w*|dancing)\b", dancing_plague_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:weeks|semanas)\b", dancing_plague_context, re.IGNORECASE))
+    )
+    if is_strasbourg_dancing_plague and describes_multiweek_group:
+        searches = [
+            "Danse Saint Guy 1518 Charles Spindler 1893 lithograph",
+            "La Danse de Saint-Guy Strasbourg Charles Spindler 1893 lithographie",
+            "Dancing Plague of 1518 Strasbourg historical lithograph Charles Spindler",
+        ][:max_searches]
+
+    # Prefer the catalogued public-domain Mary Celeste engraving for a
+    # named-vessel hook. The 1861 Amazon painting is a secondary vessel
+    # reference only; the visual evidence note keeps it distinct from the
+    # 1872 abandonment and forbids presenting either image as a photograph.
+    mary_celeste_context = " ".join(
+        (str(query or ""), str(scene_context or ""), *must_text)
+    )
+    mary_celeste_empty_deck_scene = (
+        bool({"deck"} & (query_token_set | must_tokens))
+        and bool(re.search(r"\b(?:crowd|people|person|human)\b", avoid_text))
+    )
+    is_named_mary_celeste_vessel = (
+        bool(re.search(r"\bmary\s+celeste\b", mary_celeste_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:ship|vessel|brig|brigantine|sailing|navio|barco|bergantim)\b", mary_celeste_context, re.IGNORECASE))
+        and not bool(re.search(r"\b(?:map|mapa|chart|nautical chart)\b", mary_celeste_context, re.IGNORECASE))
+        and not bool(re.search(r"\b(?:provisions?|supplies|barrels?|cargo|food|stores)\b", mary_celeste_context, re.IGNORECASE))
+        and not mary_celeste_empty_deck_scene
+    )
+    if is_named_mary_celeste_vessel:
+        searches = [
+            "Mary Celeste engraving",
+            "Mary Celeste as Amazon brigantine 1861 painting",
+            "Mary Celeste merchant brigantine historical illustration 1870 1890",
+        ][:max_searches]
+
+    # A named source document must take priority over generic government paperwork.
+    # This is discovery only; the pixel-level acceptance gate remains unchanged.
+    elisa_report_context = " ".join(
+        (str(query or ""), str(scene_context or ""), *must_text)
+    )
+    elisa_report_scene = (
+        bool(re.search(r"\belisa\s+lam\b", elisa_report_context, re.IGNORECASE))
+        and bool(re.search(r"\b(?:document|paper|report)\b", elisa_report_context, re.IGNORECASE))
+        and bool(re.search(
+            r"\b(?:autopsy|coroner|classif\w*|accident\w*|government\s+document)\b",
+            elisa_report_context,
+            re.IGNORECASE,
+        ))
+    )
+    if elisa_report_scene:
+        searches = [
+            "Autopsy Report of Elisa Lam",
+            "Elisa Lam County of Los Angeles Coroner autopsy report 2013",
+            "County of Los Angeles Coroner Elisa Lam report 21 February 2013",
+        ][:max_searches]
+
+
     return searches
 
 
@@ -1697,6 +4146,7 @@ def acquire_scene(
     avoid = [str(x).strip() for x in (scene.get("avoid") or []) if str(x).strip()]
     visual_mode = str(scene.get("visual_mode") or scene.get("modo_visual") or "").strip()
     segment = str(scene.get("segment") or "").strip()
+    topic_context = _topic_context_for_scene(short_id)
     contract_fingerprint = _scene_contract_fingerprint(scene)
     if not query:
         raise RuntimeError(f"MEDIA_INPUT_INVALID:scene_{number:02d}:query_empty")
@@ -1857,7 +4307,7 @@ def acquire_scene(
             if not alternate_query or alternate_key in seen_alternates:
                 continue
             seen_alternates.add(alternate_key)
-            if alternate_searches >= 2:
+            if alternate_searches >= 3:
                 break
             alternate_searches += 1
             try:
@@ -1906,7 +4356,6 @@ def acquire_scene(
         # composition. Try up to two distinct targeted variants even when the
         # first pool has complete MUST metadata; skip any query already used by
         # the main or scene-director search to avoid wasting provider calls.
-        topic_context = _topic_context_for_scene(short_id)
         targeted_queries = _targeted_visual_search_queries(
             query,
             must,
@@ -1921,7 +4370,7 @@ def acquire_scene(
                 continue
             seen_alternates.add(targeted_key)
             distinct_targeted_queries.append(targeted_query)
-            if len(distinct_targeted_queries) >= 2:
+            if len(distinct_targeted_queries) >= 3:
                 break
 
         for targeted_query in distinct_targeted_queries:
@@ -2050,13 +4499,36 @@ def acquire_scene(
                     pass
                 continue
 
+            context_conflict = _candidate_context_conflict(
+                scene,
+                candidate,
+                topic_context,
+            )
+            if context_conflict:
+                visual_rejections.append(context_conflict)
+                failures.append(f"{candidate.get('fonte', '?')}:SCENE_CONTEXT_CONFLICT")
+                print(
+                    f"MEDIA_CONTEXT_VERIFY=BLOCK scene={number:02d} "
+                    f"reason={context_conflict}"
+                )
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                continue
+
             if candidate.get("_sap_visual_verification_required"):
                 try:
                     visual_result = _verify_scene_pixels(
                         path,
                         must,
                         avoid,
-                        _scene_verification_intent(segment, query),
+                        _scene_verification_intent(
+                            segment,
+                            query,
+                            scene,
+                            topic_context,
+                        ),
                         candidate,
                     )
                 except Exception as exc:

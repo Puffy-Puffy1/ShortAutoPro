@@ -151,6 +151,8 @@ class MediaVisualVerifierTests(unittest.TestCase):
         self.assertIn("Mark matches=false only for a clear conflict", prompt)
         self.assertIn("A medieval illustration is not a stack of detective novels", prompt)
         self.assertIn("Reject clear composition mismatches", prompt)
+        self.assertIn("broad style", prompt)
+        self.assertIn("visible labels, place names, dates", prompt)
         self.assertTrue(result["scene_match"]["matches"])
 
     @patch("media_visual_verifier.generate_text")
