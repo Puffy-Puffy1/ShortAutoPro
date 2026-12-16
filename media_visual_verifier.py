@@ -221,8 +221,11 @@ def verify_image_requirements(
             "does not make unrelated pages a crime novel, and a wedding scene is not a portrait "
             "of a named person's mother. A prominent modern car contradicts a scene explicitly "
             "set on a nineteenth-century street. Reject clear composition mismatches even when "
-            "the MUST object is visible. Explicit MUST and AVOID anchors remain separately "
-            "strict. Cite observable visual evidence in scene_match. "
+            "the MUST object is visible. Do not approve an image merely because it shares a broad style such as snow, old paper, a map, or mountains. "
+            "When scene intent names an event, place, subject, or historical period, inspect visible labels, place names, dates, uniforms, equipment, and landmarks. "
+            "A map of a different city or region is a mismatch even when it is clearly a map; a document that visibly names a different place or date is not evidence for the requested record; modern military uniforms or equipment conflict with a 1950s expedition. "
+            "Do not guess unreadable text or treat archival appearance as proof of event identity. If a location or date cannot be read, judge only what the pixels support and preserve uncertainty. "
+            "Explicit MUST and AVOID anchors remain separately strict. Cite observable visual evidence in scene_match. "
         )
 
     constraints = {"must": requirements, "avoid": forbidden}
