@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import os
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from studio_config import apply_studio_config, build_studio_config
