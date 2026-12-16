@@ -18,6 +18,7 @@ from script_fallback import (
     build_extractive_script,
     build_scene_queries,
 )
+from script_geography_guard import normalize_dyatlov_geographic_terms
 from script_claim_traceability import (
     ScriptClaimTraceabilityError,
     enforce_script_claim_traceability,
@@ -681,6 +682,13 @@ REGRAS:
     roteiro = corrigido_final
     print("Language Guard: PASS")
 
+
+roteiro, geographic_term_fixes = normalize_dyatlov_geographic_terms(roteiro, assunto)
+if geographic_term_fixes:
+    print(
+        "SAP_SCRIPT_GEOGRAPHIC_TERMS="
+        + json.dumps(geographic_term_fixes, ensure_ascii=False, sort_keys=True)
+    )
 
 try:
     roteiro, claim_traceability = enforce_script_claim_traceability(roteiro, fonte, topic=assunto)
