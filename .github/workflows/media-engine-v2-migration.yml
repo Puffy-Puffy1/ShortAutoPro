@@ -34,6 +34,8 @@ on:
       - "media_engine_v2.py"
       - "render_plan_v2.py"
       - "render_engine_v2.py"
+      - "scene_director.py"
+      - "scene_segment_integrity.py"
       - "tests_sim/**"
       - "media_provider_v2.py"
       - "media_provider_router_v2.py"
