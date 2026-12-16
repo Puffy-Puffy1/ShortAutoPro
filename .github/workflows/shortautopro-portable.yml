@@ -15,7 +15,7 @@ on:
       - ".github/actions/setup-ffmpeg/action.yml"
       - ".gitignore"
   push:
-    branches: [main, termux-stable]
+    branches: [main, termux-stable, feat/studio-longform-stable-validated]
     paths:
       - "**.py"
       - "**.sh"
