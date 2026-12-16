@@ -53,7 +53,6 @@ NON_PRODUCTION_SEEDS = {
     "tools/repo_audit.py",
     "tools/deploy_smoke.py",
     "tests/test_media_acquisition_v2.py",
-    "generative_video_poc/brain.py",
 }
 
 SUPPORT_SEEDS = {
@@ -216,7 +215,10 @@ def build_analysis():
 
     seeds = set(DEFAULT_SEEDS)
     seeds |= SUPPORT_SEEDS & set(files)
-    seeds |= {rel for rel in files if rel.startswith(("tests_sim/", "tests_generative_video/")) and rel.endswith(".py")}
+    seeds |= {
+        rel for rel in files
+        if rel.startswith(("tests/", "tests_sim/", "tests_generative_video/")) and rel.endswith(".py")
+    }
     seeds |= {rel for rel in files if rel.startswith(".github/workflows/") and rel.endswith((".yml", ".yaml"))}
     seeds = {seed for seed in seeds if seed in files}
 

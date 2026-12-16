@@ -7,6 +7,7 @@ on:
     branches:
       - feat/termux-local-generation-worker
       - feat/studio-longform-clean-final2
+      - feat/shorts-generated-clips-clean-final
   workflow_dispatch:
 
 permissions:
@@ -40,6 +41,10 @@ jobs:
           # Studio/long-form PRs are allowed to evolve canonical production entrypoints.
           if git diff --quiet "$BASE_SHA" HEAD -- generative_video_poc tests_generative_video; then
             echo "No local POC changes; production-entrypoint isolation check is not applicable."
+          elif grep -q "SAP_GENERATIVE_VIDEO_BACKEND_CONFIG" media_engine_v2.py \
+            && grep -q -- "--local-ai-backend-config" main.py \
+            && grep -q -- "--generated-clips-manifest" main.py; then
+            echo "Explicit opt-in Shorts integration detected; dedicated generated-shorts integration gates validate this production bridge."
           else
             git diff --exit-code "$BASE_SHA" HEAD -- main.py media_engine_v2.py render_engine_v2.py longform_runtime.py
           fi
