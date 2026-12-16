@@ -36,6 +36,7 @@ on:
       - "render_engine_v2.py"
       - "scene_director.py"
       - "scene_segment_integrity.py"
+      - "roteiro.py"
       - "tests_sim/**"
       - "media_provider_v2.py"
       - "media_provider_router_v2.py"
