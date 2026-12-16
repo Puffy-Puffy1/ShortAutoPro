@@ -63,6 +63,27 @@ class GeneratedShortsCliTests(unittest.TestCase):
                 self.assertEqual(restored, str(config.resolve()))
                 self.assertEqual(os.environ["SAP_GENERATIVE_VIDEO_BACKEND_CONFIG"], str(config.resolve()))
 
+    def test_resume_rejects_changed_generated_manifest(self):
+        import hashlib
+        import json
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "generated_manifest.json"
+            manifest.write_text('{"version":1}', encoding="utf-8")
+            state_dir = root / ".sap_state"
+            state_dir.mkdir()
+            (state_dir / "pipeline_demo.json").write_text(json.dumps({
+                "generated_clips_manifest": str(manifest),
+                "generated_clips_manifest_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest(),
+            }), encoding="utf-8")
+            manifest.write_text('{"version":2}', encoding="utf-8")
+            with patch.object(resume_short_runtime.canonical, "STATE_DIR", state_dir):
+                with self.assertRaisesRegex(RuntimeError, "manifesto de clipes mudou"):
+                    resume_short_runtime.restore_generated_manifest("demo")
+
     def test_resume_rejects_changed_local_backend_config(self):
         import hashlib
         import json

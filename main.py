@@ -202,6 +202,14 @@ class Pipeline:
             "last_stage_status": "start",
             "status": "RUNNING",
             "generated_clips_manifest": os.getenv("SAP_GENERATED_CLIPS_MANIFEST", "").strip() or None,
+            "generated_clips_manifest_sha256": (
+                hashlib.sha256(
+                    Path(os.getenv("SAP_GENERATED_CLIPS_MANIFEST", "")).expanduser().read_bytes()
+                ).hexdigest()
+                if os.getenv("SAP_GENERATED_CLIPS_MANIFEST", "").strip()
+                and Path(os.getenv("SAP_GENERATED_CLIPS_MANIFEST", "")).expanduser().is_file()
+                else None
+            ),
             "local_ai_backend_config": os.getenv("SAP_GENERATIVE_VIDEO_BACKEND_CONFIG", "").strip() or None,
             "local_ai_backend_config_sha256": (
                 hashlib.sha256(

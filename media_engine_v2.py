@@ -4842,7 +4842,23 @@ def acquire_generated_scene(
     if digest != clip.get("sha256") or digest in used_asset_hashes:
         raise RuntimeError(f"MEDIA_GENERATED_CLIP_CHECKSUM_OR_DUPLICATE:scene_{number:02d}")
     target = media_dir / f"scene_{number:02d}.mp4"
-    shutil.copy2(source, target)
+    media_dir.mkdir(parents=True, exist_ok=True)
+    media_root = media_dir.resolve()
+    if not target.parent.resolve().is_relative_to(media_root):
+        raise RuntimeError(f"MEDIA_GENERATED_TARGET_SCOPE_INVALID:scene_{number:02d}")
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{target.name}.",
+        suffix=".tmp",
+        dir=str(media_root),
+    )
+    os.close(fd)
+    temporary_path = Path(temporary_name)
+    try:
+        shutil.copy2(source, temporary_path)
+        # os.replace replaces a pre-existing symlink itself; it never follows it.
+        os.replace(temporary_path, target)
+    finally:
+        temporary_path.unlink(missing_ok=True)
     validation = validate_asset(target)
     if validation.get("sha256") != digest:
         raise RuntimeError(f"MEDIA_GENERATED_CLIP_COPY_INVALID:scene_{number:02d}")

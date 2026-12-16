@@ -649,6 +649,10 @@ def restore_generated_manifest(sid: str) -> str | None:
         manifest = Path(saved_manifest).expanduser().resolve()
         if not manifest.is_file():
             raise RuntimeError(f"manifesto de clipes salvo não encontrado: {manifest}")
+        expected_sha = str(state.get("generated_clips_manifest_sha256") or "")
+        actual_sha = hashlib.sha256(manifest.read_bytes()).hexdigest()
+        if expected_sha and actual_sha != expected_sha:
+            raise RuntimeError("manifesto de clipes mudou desde a produção; use uma nova execução")
         os.environ["SAP_GENERATED_CLIPS_MANIFEST"] = str(manifest)
         return str(manifest)
     if saved_backend:
