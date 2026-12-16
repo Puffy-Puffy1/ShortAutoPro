@@ -53,6 +53,11 @@ normal, revalidados pelo Media Validator e passam pela verificação visual de
 quadros (MUST/AVOID/intenção da cena). Se a verificação visual bloquear um clipe,
 a produção falha de forma explícita e não o substitui silenciosamente.
 
+A verificação visual de quadros usa o verificador visual configurado (atualmente
+Gemini). Sem uma chave válida para essa etapa, o clipe é bloqueado: o prompt ou
+os metadados do gerador não substituem evidência visual. O CI usa backends e
+fixtures sintéticos; não executa inferência real nem valida desempenho no Android.
+
 Uso pelo entrypoint oficial:
 
 ```bash
