@@ -1,6 +1,8 @@
 name: ShortAutoPro Render Engine V2 Stress
 
 on:
+  push:
+    branches: [feat/studio-longform-clean-final2]
   pull_request:
     paths:
       - "render_engine_v2.py"

@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import caption_layout_guard
 import subtitle_style_policy
 import visual_quality_policy_v1 as visual_policy
 import visual_selection_runtime_bridge_v42 as runtime_bridge
@@ -111,9 +112,42 @@ class VisualDirectionReleaseIntegrityTests(unittest.TestCase):
         self.assertIn('PRO_CAPTION_1.1', text)
 
     def test_caption_layout_uses_higher_baseline(self):
-        text = Path("caption_layout_guard.py").read_text(encoding="utf-8")
-        self.assertIn("margin=335", text)
-        self.assertIn("margin=420", text)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            ass_path = root / "short_demo.ass"
+            map_path = root / "scene_map_demo.json"
+            report_path = root / "caption_layout_demo.json"
+
+            def run_layout(zones):
+                style = (
+                    "Style: Dynamic,DejaVu Sans,66,&H00FFFFFF,&H00D9E7FF,"
+                    "&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,4,0,2,110,110,284,1"
+                )
+                ass_path.write_text("[V4+ Styles]" + chr(10) + style + chr(10), encoding="utf-8")
+                map_path.write_text(
+                    json.dumps({"scenes": [{"protected_zone": zone} for zone in zones]}),
+                    encoding="utf-8",
+                )
+                with (
+                    mock.patch.object(caption_layout_guard, "ASS", ass_path),
+                    mock.patch.object(caption_layout_guard, "MAP", map_path),
+                    mock.patch.object(caption_layout_guard, "REPORT", report_path),
+                    mock.patch.dict(os.environ, {"SAP_STUDIO_HEIGHT": "1920"}, clear=False),
+                ):
+                    self.assertEqual(caption_layout_guard.main(), 0)
+                report = json.loads(report_path.read_text(encoding="utf-8"))
+                style_line = next(
+                    line for line in ass_path.read_text(encoding="utf-8").splitlines()
+                    if line.startswith("Style: Dynamic,")
+                )
+                self.assertEqual(int(style_line.split(",")[21]), report["margin_v"])
+                return report["margin_v"]
+
+            baseline = run_layout(["center", "center", "center", "center"])
+            protected = run_layout(["bottom", "bottom", "center", "center"])
+            self.assertEqual(baseline, round(1920 * 0.175))
+            self.assertEqual(protected, round(1920 * 0.219))
+            self.assertGreater(protected, baseline)
 
     def test_v6_persists_topic_fingerprint(self):
         text = Path("v6_professional.py").read_text(encoding="utf-8")
