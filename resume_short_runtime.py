@@ -621,6 +621,50 @@ def latest_incomplete() -> str | None:
     return ordered[0].stem if ordered else None
 
 
+def restore_generated_manifest(sid: str) -> str | None:
+    """Restore the immutable generated-media input before any resumed stage runs."""
+    state_path = canonical.STATE_DIR / f"pipeline_{sid}.json"
+    state = read_json(state_path)
+    env_manifest = os.getenv("SAP_GENERATED_CLIPS_MANIFEST", "").strip()
+    env_backend = os.getenv("SAP_GENERATIVE_VIDEO_BACKEND_CONFIG", "").strip()
+    if env_manifest and env_backend:
+        raise RuntimeError("ambas as fontes de mídia foram configuradas; escolha apenas uma")
+    if env_manifest:
+        path = Path(env_manifest).expanduser().resolve()
+        if not path.is_file():
+            raise RuntimeError(f"manifesto informado não encontrado: {path}")
+        os.environ["SAP_GENERATED_CLIPS_MANIFEST"] = str(path)
+        return str(path)
+    if env_backend:
+        path = Path(env_backend).expanduser().resolve()
+        if not path.is_file():
+            raise RuntimeError(f"configuração local informada não encontrada: {path}")
+        os.environ["SAP_GENERATIVE_VIDEO_BACKEND_CONFIG"] = str(path)
+        return str(path)
+    saved_manifest = str(state.get("generated_clips_manifest") or "").strip()
+    saved_backend = str(state.get("local_ai_backend_config") or "").strip()
+    if saved_manifest and saved_backend:
+        raise RuntimeError("estado contém duas fontes de geração de mídia; correção manual necessária")
+    if saved_manifest:
+        manifest = Path(saved_manifest).expanduser().resolve()
+        if not manifest.is_file():
+            raise RuntimeError(f"manifesto de clipes salvo não encontrado: {manifest}")
+        os.environ["SAP_GENERATED_CLIPS_MANIFEST"] = str(manifest)
+        return str(manifest)
+    if saved_backend:
+        backend = Path(saved_backend).expanduser().resolve()
+        if not backend.is_file():
+            raise RuntimeError(f"configuração do gerador local salva não encontrada: {backend}")
+        expected_sha = str(state.get("local_ai_backend_config_sha256") or "")
+        actual_sha = hashlib.sha256(backend.read_bytes()).hexdigest()
+        if expected_sha and actual_sha != expected_sha:
+            raise RuntimeError("configuração do gerador local mudou desde a produção; use uma nova execução")
+        os.environ["SAP_GENERATIVE_VIDEO_BACKEND_CONFIG"] = str(backend)
+        return str(backend)
+    return None
+
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Resume the canonical ShortAutoPro 3.0 pipeline")
     parser.add_argument("--short-id", default=None)
@@ -648,6 +692,11 @@ def main() -> int:
             )
         )
         return 0
+    try:
+        restore_generated_manifest(sid)
+    except Exception as exc:
+        print(f"RESUME_ERROR={type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
     return resume(sid)
 
 
