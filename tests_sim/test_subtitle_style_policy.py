@@ -35,8 +35,16 @@ class SubtitleStylePolicyTests(unittest.TestCase):
 
     def test_header_uses_documentary_safe_zone_and_restrained_style(self):
         header = style_header()
-        self.assertIn("Style: Dynamic,DejaVu Sans,66", header)
-        self.assertIn(",110,110,285,1", header)
+        width, height = __import__("subtitle_style_policy")._studio_resolution()
+        landscape = width >= height
+        font_size = 42 if landscape else 66
+        margin_lr = max(35, round(width * (0.047 if landscape else 0.102)))
+        margin_v = max(55, round(height * 0.148))
+        style = next(line for line in header.splitlines() if line.startswith("Style: Dynamic,"))
+        fields = style.split(",")
+        self.assertEqual(fields[1], "DejaVu Sans")
+        self.assertEqual(int(fields[2]), font_size)
+        self.assertEqual([int(fields[19]), int(fields[20]), int(fields[21])], [margin_lr, margin_lr, margin_v])
         self.assertIn("Outline,Shadow", header)
 
     def test_highlight_is_soft_and_content_preserving(self):
