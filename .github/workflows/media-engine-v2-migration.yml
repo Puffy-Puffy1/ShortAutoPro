@@ -25,6 +25,7 @@ on:
       - ".github/workflows/media-engine-v2-migration.yml"
       - ".github/actions/setup-ffmpeg/action.yml"
   push:
+    # Studio branch push also runs the migration contract before merge.
     branches:
       - "feature/retire-stage6-media-engine-v2"
       - "audit/media-acquisition-v2"
