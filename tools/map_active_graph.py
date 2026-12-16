@@ -53,7 +53,6 @@ NON_PRODUCTION_SEEDS = {
     "tools/repo_audit.py",
     "tools/deploy_smoke.py",
     "tests/test_media_acquisition_v2.py",
-    "generative_video_poc/brain.py",
 }
 
 SUPPORT_SEEDS = {
