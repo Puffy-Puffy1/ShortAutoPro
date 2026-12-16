@@ -123,3 +123,12 @@ aceitos pelo gerador que realmente estiver instalado):
 O worker passa cada item como argumento separado a `subprocess`, sem shell.
 O exemplo é apenas um contrato de configuração: não instala nem representa
 um gerador embutido no ShortAutoPro.
+
+## Long-form CLI
+
+O runtime de vídeos longos também pode ser operado diretamente:
+- `python main.py longform run --topic "assunto" --minutes 15 --profile true_crime`
+- `python main.py longform resume --run-id ID`
+- `python main.py longform status --run-id ID`
+
+Os identificadores de execução são validados antes de formar caminhos de estado ou mídia, bloqueando separadores e segmentos de caminho. Esse comando usa o runtime long-form separado; o Studio continua sendo a entrada simplificada para Shorts e vídeos de 10/15/20 minutos.
