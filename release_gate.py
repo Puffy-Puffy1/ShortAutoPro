@@ -86,7 +86,12 @@ def retention_repair_actions(report: dict[str, Any], score: float) -> list[str]:
     """Request pacing repair only when a valid retention report measured a defect."""
     if retention_report_issues(report):
         return ["retention_analysis_unavailable"]
-    if score < 80:
+    status = str(report.get("status", "")).upper()
+    threshold = num(report.get("threshold"), 78.0)
+    # Keep this decision aligned with retention_engine.score() and its
+    # --repair trigger. A PASS report above its own threshold is healthy,
+    # even when it is below the release score's unrelated 80-point band.
+    if status in {"REVIEW", "BLOCK"} or score < threshold:
         return ["repair_pacing"]
     return []
 
