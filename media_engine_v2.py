@@ -2964,7 +2964,7 @@ def _verify_scene_pixels(
     scene_intent: str,
     candidate: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Verify image pixels or a bounded midpoint frame from a video asset."""
+    """Verify images once and video clips at three distributed frames, failing closed."""
     from media_visual_verifier import verify_image_requirements
 
     asset_path = Path(path)
@@ -2985,10 +2985,10 @@ def _verify_scene_pixels(
             scene_intent=scene_intent,
         )
 
-    # Video clips remain supported, but metadata alone cannot prove their scene.
-    # Extract one midpoint frame into a temporary directory and verify those pixels.
-    with tempfile.TemporaryDirectory(prefix="sap-visual-frame-") as temp_dir:
-        frame_path = Path(temp_dir) / "scene-midpoint.jpg"
+    # A single midpoint can miss scene changes or inserted unrelated frames.
+    # Sample beginning, middle and end; every sample must satisfy the same
+    # MUST/AVOID and scene-intent contract. Any uncertainty blocks the clip.
+    with tempfile.TemporaryDirectory(prefix="sap-visual-frames-") as temp_dir:
         try:
             duration_result = subprocess.run(
                 [
@@ -3003,54 +3003,79 @@ def _verify_scene_pixels(
                 timeout=15,
             )
             duration = float((duration_result.stdout or "").strip())
-            if duration_result.returncode != 0 or duration <= 0:
+            if duration_result.returncode != 0 or not math.isfinite(duration) or duration <= 0:
                 return {
                     "status": "BLOCK",
-                    "method": "ffmpeg_video_frame",
+                    "method": "ffmpeg_video_frames",
                     "reason": "video_duration_unavailable",
                 }
-            timestamp = max(0.0, duration / 2.0)
-            extraction = subprocess.run(
-                [
-                    "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-                    "-ss", f"{timestamp:.3f}",
-                    "-i", str(asset_path),
-                    "-frames:v", "1",
-                    "-vf", "scale=1280:-2",
-                    "-q:v", "3",
-                    str(frame_path),
-                ],
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=20,
-            )
-        except (OSError, subprocess.SubprocessError, ValueError):
-            return {
-                "status": "BLOCK",
-                "method": "ffmpeg_video_frame",
-                "reason": "video_frame_extraction_failed",
-            }
-        if extraction.returncode != 0 or not frame_path.is_file() or frame_path.stat().st_size <= 0:
-            return {
-                "status": "BLOCK",
-                "method": "ffmpeg_video_frame",
-                "reason": "video_frame_extraction_failed",
-            }
 
-        result = verify_image_requirements(
-            frame_path,
-            requirements,
-            avoid,
-            scene_intent=scene_intent,
-        )
-        return {
-            **result,
-            "video_sample": {
-                "method": "midpoint_frame",
-                "timestamp_seconds": round(timestamp, 3),
-            },
-        }
+            fractions = (0.10, 0.50, 0.90)
+            samples = []
+            for index, fraction in enumerate(fractions, start=1):
+                timestamp = min(max(0.0, duration - 0.05), duration * fraction)
+                frame_path = Path(temp_dir) / f"scene-frame-{index:02d}.jpg"
+                extraction = subprocess.run(
+                    [
+                        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                        "-ss", f"{timestamp:.3f}",
+                        "-i", str(asset_path),
+                        "-frames:v", "1",
+                        "-vf", "scale=1280:-2",
+                        "-q:v", "3",
+                        str(frame_path),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=20,
+                )
+                if extraction.returncode != 0 or not frame_path.is_file() or frame_path.stat().st_size <= 0:
+                    return {
+                        "status": "BLOCK",
+                        "method": "ffmpeg_video_frames",
+                        "reason": "video_frame_extraction_failed",
+                        "failed_sample": index,
+                        "timestamp_seconds": round(timestamp, 3),
+                        "samples": samples,
+                    }
+                result = verify_image_requirements(
+                    frame_path,
+                    requirements,
+                    avoid,
+                    scene_intent=scene_intent,
+                )
+                samples.append({
+                    "sample": index,
+                    "timestamp_seconds": round(timestamp, 3),
+                    "status": str(result.get("status") or "BLOCK"),
+                    "reason": str(result.get("reason") or ""),
+                    "verification": result,
+                })
+                if result.get("status") != "PASS":
+                    return {
+                        "status": "BLOCK",
+                        "method": "gemini_video_multiframe",
+                        "reason": "video_frame_visual_qa_failed",
+                        "failed_sample": index,
+                        "timestamp_seconds": round(timestamp, 3),
+                        "samples": samples,
+                    }
+            return {
+                "status": "PASS",
+                "method": "gemini_video_multiframe",
+                "video_samples": {
+                    "method": "distributed_frames",
+                    "fractions": list(fractions),
+                    "samples": samples,
+                },
+            }
+        except (OSError, subprocess.SubprocessError, ValueError, OverflowError):
+            return {
+                "status": "BLOCK",
+                "method": "ffmpeg_video_frames",
+                "reason": "video_frame_extraction_failed",
+            }
 
 
 def _local_library_asset(
