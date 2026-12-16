@@ -24,6 +24,20 @@ class StudioConfigTests(unittest.TestCase):
         self.assertGreater(twenty["script_min_words"], ten["script_min_words"])
         self.assertGreater(twenty["script_max_output_tokens"], ten["script_max_output_tokens"])
 
+    def test_scene_director_preserves_exact_source_order_integrity(self):
+        root = Path(__file__).resolve().parents[1]
+        source = (root / "scene_director.py").read_text(encoding="utf-8")
+        self.assertIn(
+            "from scene_segment_integrity import retain_source_ordered_scenes",
+            source,
+        )
+        self.assertIn(
+            "scenes, trailing_scenes_dropped, source_order_valid = retain_source_ordered_scenes(",
+            source,
+        )
+        self.assertIn("SCENE_DIRECTOR_AI=FALLBACK_LOCAL", source)
+        self.assertNotIn("SCENE_DIRECTOR_AI=FAIL_OPEN", source)
+
     def test_script_length_validator_respects_short_and_long_ranges(self):
         from studio_config import script_length_valid
 
