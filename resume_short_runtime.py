@@ -634,12 +634,14 @@ def restore_generated_manifest(sid: str) -> str | None:
         if not path.is_file():
             raise RuntimeError(f"manifesto informado não encontrado: {path}")
         os.environ["SAP_GENERATED_CLIPS_MANIFEST"] = str(path)
+        os.environ["SAP_GENERATIVE_VIDEO_OPT_IN"] = "1"
         return str(path)
     if env_backend:
         path = Path(env_backend).expanduser().resolve()
         if not path.is_file():
             raise RuntimeError(f"configuração local informada não encontrada: {path}")
         os.environ["SAP_GENERATIVE_VIDEO_BACKEND_CONFIG"] = str(path)
+        os.environ["SAP_GENERATIVE_VIDEO_OPT_IN"] = "1"
         return str(path)
     saved_manifest = str(state.get("generated_clips_manifest") or "").strip()
     saved_backend = str(state.get("local_ai_backend_config") or "").strip()
@@ -654,6 +656,7 @@ def restore_generated_manifest(sid: str) -> str | None:
         if expected_sha and actual_sha != expected_sha:
             raise RuntimeError("manifesto de clipes mudou desde a produção; use uma nova execução")
         os.environ["SAP_GENERATED_CLIPS_MANIFEST"] = str(manifest)
+        os.environ["SAP_GENERATIVE_VIDEO_OPT_IN"] = "1"
         return str(manifest)
     if saved_backend:
         backend = Path(saved_backend).expanduser().resolve()
@@ -664,6 +667,7 @@ def restore_generated_manifest(sid: str) -> str | None:
         if expected_sha and actual_sha != expected_sha:
             raise RuntimeError("configuração do gerador local mudou desde a produção; use uma nova execução")
         os.environ["SAP_GENERATIVE_VIDEO_BACKEND_CONFIG"] = str(backend)
+        os.environ["SAP_GENERATIVE_VIDEO_OPT_IN"] = "1"
         return str(backend)
     return None
 

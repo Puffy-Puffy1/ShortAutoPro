@@ -29,6 +29,21 @@ class GeneratedShortsCliTests(unittest.TestCase):
                 self.assertEqual(restored, str(manifest.resolve()))
                 self.assertEqual(os.environ["SAP_GENERATED_CLIPS_MANIFEST"], str(manifest.resolve()))
 
+    def test_run_rejects_backend_environment_without_explicit_opt_in(self):
+        import os
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "backend.json"
+            config.write_text("{}", encoding="utf-8")
+            with patch.dict(os.environ, {
+                "SAP_GENERATIVE_VIDEO_BACKEND_CONFIG": str(config),
+                "SAP_GENERATED_CLIPS_MANIFEST": "",
+                "SAP_GENERATIVE_VIDEO_OPT_IN": "",
+            }), patch.object(main, "source_config"), patch.object(main, "setup_env"):
+                self.assertEqual(main.run_pipeline(), 2)
+
     def test_run_forwards_local_ai_backend_config(self):
         config = "/tmp/local-ai-backend.json"
         with patch.object(sys, "argv", [

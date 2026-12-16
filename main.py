@@ -201,6 +201,7 @@ class Pipeline:
             "current_stage": "pipeline",
             "last_stage_status": "start",
             "status": "RUNNING",
+            "generated_media_opt_in": os.getenv("SAP_GENERATIVE_VIDEO_OPT_IN", "").strip() == "1",
             "generated_clips_manifest": os.getenv("SAP_GENERATED_CLIPS_MANIFEST", "").strip() or None,
             "generated_clips_manifest_sha256": (
                 hashlib.sha256(
@@ -632,6 +633,8 @@ def run_pipeline(
     source_config()
     setup_env()
     explicit_media_input = bool(generated_clips_manifest or local_ai_backend_config)
+    if explicit_media_input:
+        os.environ["SAP_GENERATIVE_VIDEO_OPT_IN"] = "1"
     if generated_clips_manifest and local_ai_backend_config:
         print("ERRO: escolha manifesto pronto ou configuração do gerador local, não ambos.")
         return 2
@@ -653,6 +656,9 @@ def run_pipeline(
     env_backend = os.getenv("SAP_GENERATIVE_VIDEO_BACKEND_CONFIG", "").strip()
     if env_manifest and env_backend:
         print("ERRO: manifesto e configuração de geração local não podem ser usados juntos.")
+        return 2
+    if (env_manifest or env_backend) and os.getenv("SAP_GENERATIVE_VIDEO_OPT_IN", "").strip() != "1":
+        print("ERRO: geração local exige opt-in explícito por argumento CLI ou SAP_GENERATIVE_VIDEO_OPT_IN=1.")
         return 2
     if env_manifest:
         manifest_path = Path(env_manifest).expanduser().resolve()
@@ -696,6 +702,7 @@ def run_pipeline(
                             print(f"ERRO: manifesto salvo não encontrado: {saved_path}")
                             return 2
                         os.environ["SAP_GENERATED_CLIPS_MANIFEST"] = str(saved_path)
+                        os.environ["SAP_GENERATIVE_VIDEO_OPT_IN"] = "1"
                 if not os.getenv("SAP_GENERATIVE_VIDEO_BACKEND_CONFIG", "").strip():
                     saved_backend = str(saved.get("local_ai_backend_config") or "").strip()
                     if saved_backend:
@@ -709,10 +716,14 @@ def run_pipeline(
                             print("ERRO: configuração local mudou desde a produção; use uma nova execução.")
                             return 2
                         os.environ["SAP_GENERATIVE_VIDEO_BACKEND_CONFIG"] = str(saved_backend_path)
+                        os.environ["SAP_GENERATIVE_VIDEO_OPT_IN"] = "1"
             except (OSError, json.JSONDecodeError):
                 pass
     if os.getenv("SAP_GENERATED_CLIPS_MANIFEST", "").strip() and os.getenv("SAP_GENERATIVE_VIDEO_BACKEND_CONFIG", "").strip():
         print("ERRO: manifesto e configuração local não podem ser usados juntos.")
+        return 2
+    if (os.getenv("SAP_GENERATED_CLIPS_MANIFEST", "").strip() or os.getenv("SAP_GENERATIVE_VIDEO_BACKEND_CONFIG", "").strip()) and os.getenv("SAP_GENERATIVE_VIDEO_OPT_IN", "").strip() != "1":
+        print("ERRO: fonte de mídia gerada sem opt-in explícito.")
         return 2
     os.environ["SHORT_ID"] = sid
     STATE_DIR.mkdir(parents=True, exist_ok=True)

@@ -4930,6 +4930,8 @@ def build_manifest(short_id: str) -> dict[str, Any]:
     backend_config = os.getenv("SAP_GENERATIVE_VIDEO_BACKEND_CONFIG", "").strip()
     if generated_path and backend_config:
         raise RuntimeError("MEDIA_GENERATED_INPUT_AMBIGUOUS:choose_manifest_or_local_backend_config")
+    if (generated_path or backend_config) and os.getenv("SAP_GENERATIVE_VIDEO_OPT_IN", "").strip() != "1":
+        raise RuntimeError("MEDIA_GENERATED_INPUT_REQUIRES_EXPLICIT_OPT_IN")
     if backend_config and not generated_path:
         generated_path = _generate_local_shorts_manifest(short_id, scenes, backend_config)
     generated_manifest = _load_generated_shorts_manifest(generated_path, len(scenes)) if generated_path else None

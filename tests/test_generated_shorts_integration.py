@@ -152,6 +152,7 @@ class GeneratedShortsManifestTests(unittest.TestCase):
                  patch.dict("os.environ", {
                      "SAP_GENERATED_CLIPS_MANIFEST": str(manifest_path),
                      "SAP_GENERATIVE_VIDEO_BACKEND_CONFIG": "",
+                     "SAP_GENERATIVE_VIDEO_OPT_IN": "1",
                  }):
                 result = media_engine_v2.build_manifest("demo")
             provider.assert_not_called()
