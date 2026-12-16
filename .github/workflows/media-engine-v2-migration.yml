@@ -28,6 +28,7 @@ on:
     branches:
       - "feature/retire-stage6-media-engine-v2"
       - "audit/media-acquisition-v2"
+      - "feat/studio-longform-stable-validated"
     paths:
       - "media_engine_v2.py"
       - "render_plan_v2.py"

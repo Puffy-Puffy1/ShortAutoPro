@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - feat/termux-local-generation-worker
+      - feat/studio-longform-stable-validated
   workflow_dispatch:
 
 permissions:

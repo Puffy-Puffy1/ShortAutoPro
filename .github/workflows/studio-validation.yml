@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/studio-longform-stable-clean
+      - feat/studio-longform-stable-validated
   pull_request:
     branches:
       - termux-stable
