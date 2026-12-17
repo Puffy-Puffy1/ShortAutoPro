@@ -828,8 +828,10 @@ def cli() -> int:
     longform_run.add_argument("--minutes", type=int, default=15)
     longform_run.add_argument("--chapters", type=int, default=None)
     longform_run.add_argument("--profile", default="true_crime")
+    longform_run.add_argument("--generated-clips-manifest", default=None)
     longform_resume = longform_sub.add_parser("resume")
     longform_resume.add_argument("--run-id", default=None)
+    longform_resume.add_argument("--generated-clips-manifest", default=None)
     longform_status = longform_sub.add_parser("status")
     longform_status.add_argument("--run-id", default=None)
 
@@ -871,7 +873,14 @@ def cli() -> int:
             command.extend(["--topic", args.topic, "--minutes", str(args.minutes), "--profile", args.profile])
             if args.chapters is not None:
                 command.extend(["--chapters", str(args.chapters)])
-        elif args.longform_command in {"resume", "status"} and args.run_id:
+            if args.generated_clips_manifest:
+                command.extend(["--generated-clips-manifest", args.generated_clips_manifest])
+        elif args.longform_command == "resume":
+            if args.run_id:
+                command.extend(["--run-id", args.run_id])
+            if args.generated_clips_manifest:
+                command.extend(["--generated-clips-manifest", args.generated_clips_manifest])
+        elif args.longform_command == "status" and args.run_id:
             command.extend(["--run-id", args.run_id])
         try:
             return run_group(

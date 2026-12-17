@@ -93,5 +93,7 @@ Tests use fake local processes and fixture data; they validate contracts, concur
 3. Identify the exact GPU/driver before choosing a video runtime and model quantization.
 4. Generate a real local clip, inspect it and validate with FFprobe; measure time, peak memory and heat.
 5. Run the queue worker against the actual installed local model and test interruption/recovery.
-6. Connect READY clip assets to the existing media manifest and long-form chapter timeline without creating another renderer.
-7. Validate the complete MP4 in Termux with FFprobe before declaring the feature ready.
+6. Connect READY clip assets to the canonical long-form runtime with:
+   \`python main.py longform run --topic "assunto documentado" --minutes 30 --generated-clips-manifest "$HOME/.shortautopro/projects/meu-documentario/generated_manifest.json"\`
+   The opt-in runtime validates the immutable 16:9 timeline, creates source-grounded MUST/AVOID contracts per chapter, checks every used clip at distributed frames, and records QA evidence for safe resume.
+7. Validate the complete MP4 in Termux with FFprobe before declaring the feature ready. CI fixtures do not replace a real-device generation and thermal test.

@@ -32,6 +32,11 @@ import requests
 import profile_runtime
 import topic_engine_runtime
 from wiki_client import extract as wiki_extract_client
+from longform_generated import (
+    load_longform_generated_manifest,
+    prepare_chapter_clip_segments,
+    render_generated_chapter,
+)
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
 RUN_ROOT = BASE / "reports" / "evolution" / "longform_runs"
@@ -219,10 +224,24 @@ def chapter_script(
     chapter: dict[str, Any],
     target_words: int,
     prior: list[dict[str, str]],
+    *,
+    require_visual_contract: bool = False,
 ) -> dict[str, Any]:
     prior_text = "\n".join(f"- {x['title']}: {x['summary']}" for x in prior[-4:]) or "nenhum"
     low = max(170, round(target_words * 0.84))
     high = min(620, round(target_words * 1.16))
+    contract_rules = (
+        "- derive a visual contract from the source and this chapter's narration;\n"
+        "- return 2 to 5 MUST anchors as objects with 'anchor' and 'source_evidence';\n"
+        "- each source_evidence must be an exact, short excerpt copied from the factual source;\n"
+        "- return 1 to 5 AVOID anchors and one concise scene_intent;\n"
+        "- do not use a visual query as evidence; anchors must be concrete and chapter-specific.\n"
+        if require_visual_contract else ""
+    )
+    contract_schema = (
+        ',\n  "visual_contract": {"scene_intent":"...","must":[{"anchor":"...","source_evidence":"exact excerpt"}],"avoid":["..."]}\n'
+        if require_visual_contract else ""
+    )
     prompt = f"""
 Você escreve um capítulo de documentário factual para YouTube em português do Brasil.
 
@@ -248,13 +267,14 @@ REGRAS:
 - crie 6 a 10 buscas visuais em inglês, concretas e documentais;
 - cada busca visual deve corresponder a algo realmente mencionado/compatível com a fonte;
 - evite logos, thumbnails, interfaces e imagens sensacionalistas.
+{contract_rules}
 
 Responda SOMENTE JSON válido:
 {{
   "narration":"texto completo",
   "summary":"resumo factual em até 35 palavras",
   "visual_queries":["query one","query two"]
-}}
+{contract_schema}}}
 """
     last_error = ""
     for attempt in range(1, 4):
@@ -263,14 +283,54 @@ Responda SOMENTE JSON válido:
         summary = " ".join(str(data.get("summary", "")).split())
         queries = [str(x).strip() for x in data.get("visual_queries", []) if str(x).strip()] if isinstance(data.get("visual_queries"), list) else []
         count = len(words(narration))
-        if low <= count <= high and summary and 5 <= len(queries) <= 12:
-            return {
+        visual_contract = None
+        contract_error = ""
+        if require_visual_contract:
+            raw_contract = data.get("visual_contract")
+            if not isinstance(raw_contract, dict):
+                contract_error = "visual_contract ausente"
+            else:
+                scene_intent = " ".join(str(raw_contract.get("scene_intent") or "").split())
+                raw_must = raw_contract.get("must")
+                raw_avoid = raw_contract.get("avoid")
+                must_rows = raw_must if isinstance(raw_must, list) else []
+                avoid = [" ".join(str(value).split()) for value in raw_avoid if str(value).strip()] if isinstance(raw_avoid, list) else []
+                source_normalized = " ".join(source.casefold().split())
+                must = []
+                evidence_rows = []
+                for row in must_rows:
+                    if not isinstance(row, dict):
+                        contract_error = "MUST inválido"
+                        break
+                    anchor = " ".join(str(row.get("anchor") or "").split())
+                    evidence = " ".join(str(row.get("source_evidence") or "").split())
+                    evidence_normalized = evidence.casefold()
+                    if not anchor or len(anchor) > 120 or not evidence or len(evidence) > 220 or evidence_normalized not in source_normalized:
+                        contract_error = "MUST sem evidência literal na fonte"
+                        break
+                    must.append(anchor)
+                    evidence_rows.append({"anchor": anchor, "source_evidence": evidence})
+                if not contract_error and not (2 <= len(must) <= 5):
+                    contract_error = "MUST deve conter de 2 a 5 âncoras"
+                if not contract_error and not (1 <= len(avoid) <= 5):
+                    contract_error = "AVOID deve conter de 1 a 5 âncoras"
+                if not contract_error and not (30 <= len(scene_intent) <= 300):
+                    contract_error = "scene_intent inválida"
+                if not contract_error and (len({x.casefold() for x in must}) != len(must) or len({x.casefold() for x in avoid}) != len(avoid)):
+                    contract_error = "âncoras visuais duplicadas"
+                if not contract_error:
+                    visual_contract = {"scene_intent": scene_intent, "must": must, "avoid": avoid, "evidence": evidence_rows}
+        if low <= count <= high and summary and 5 <= len(queries) <= 12 and not contract_error:
+            result = {
                 "narration": narration,
                 "summary": summary,
                 "visual_queries": queries[:10],
                 "word_count": count,
             }
-        last_error = f"palavras={count}, queries={len(queries)}, summary={'sim' if summary else 'não'}"
+            if visual_contract is not None:
+                result["visual_contract"] = visual_contract
+            return result
+        last_error = f"palavras={count}, queries={len(queries)}, summary={'sim' if summary else 'não'}, contrato={contract_error or 'ok'}"
     raise RuntimeError("capítulo fora do contrato após 3 tentativas: " + last_error)
 
 
@@ -550,7 +610,10 @@ def credits_text(credits: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def execute(topic: str, minutes: int, chapters: int | None, profile_name: str, existing_id: str | None = None) -> dict[str, Any]:
+def execute(
+    topic: str, minutes: int, chapters: int | None, profile_name: str,
+    existing_id: str | None = None, generated_clips_manifest: str | None = None,
+) -> dict[str, Any]:
     require_runtime()
     profile = safe_profile(profile_name)
     minutes = max(5, min(int(minutes), 60))
@@ -569,6 +632,27 @@ def execute(topic: str, minutes: int, chapters: int | None, profile_name: str, e
             state = {}
     if state and str(state.get("topic")) != topic:
         raise RuntimeError("LONGFORM_ID existente pertence a outro tema")
+
+    generated_manifest = None
+    generated_identity = None
+    if generated_clips_manifest:
+        generated_manifest, generated_identity = load_longform_generated_manifest(generated_clips_manifest)
+        manifest_duration = float(generated_identity["target_duration_seconds"])
+        requested_duration = float(minutes * 60)
+        if (
+            not math.isfinite(manifest_duration)
+            or not requested_duration * 0.68 <= manifest_duration <= requested_duration * 1.35
+        ):
+            raise RuntimeError(
+                "manifest duration does not match the requested long-form target; "
+                "choose a matching duration or start a new manifest"
+            )
+        previous_identity = state.get("generated_media_manifest")
+        if isinstance(previous_identity, dict) and previous_identity.get("file_sha256") != generated_identity["file_sha256"]:
+            raise RuntimeError("manifesto de clipes mudou; inicie uma nova execução long-form")
+        state["generated_media_manifest"] = generated_identity
+    elif state.get("generated_media_manifest"):
+        raise RuntimeError("esta execução usa clipes gerados; retome com o manifesto salvo")
 
     state.update({
         "version": "1.0",
@@ -609,6 +693,7 @@ def execute(topic: str, minutes: int, chapters: int | None, profile_name: str, e
     all_credits: list[dict[str, Any]] = []
     chapter_paths: list[Path] = []
     used_urls: set[str] = set()
+    timeline_cursor = 0.0
 
     existing_items = {
         int(x.get("chapter")): x for x in state.get("chapters", [])
@@ -624,11 +709,21 @@ def execute(topic: str, minutes: int, chapters: int | None, profile_name: str, e
         chapter_json = chapter_dir / "chapter.json"
         credits_json = chapter_dir / "credits.json"
 
-        if item.get("status") == "PASS" and output.is_file() and output.stat().st_size > 100_000 and chapter_json.is_file():
+        speech_path = chapter_dir / "speech.wav"
+        can_skip = (
+            item.get("status") == "PASS" and output.is_file()
+            and output.stat().st_size > 100_000 and chapter_json.is_file()
+            and (generated_manifest is None or speech_path.is_file())
+        )
+        if can_skip:
             print(f"Capítulo {index}/{chapters}: já aprovado — pulando.")
             data = json.loads(chapter_json.read_text(encoding="utf-8"))
             prior.append({"title": chapter["title"], "summary": str(data.get("summary", ""))})
             chapter_paths.append(output)
+            if generated_manifest is not None:
+                if not isinstance(data.get("generated_clip_evidence"), list) or not data.get("visual_contract"):
+                    raise RuntimeError(f"capítulo {index} não tem evidência QA recuperável")
+                timeline_cursor += audio_duration(speech_path)
             if credits_json.is_file():
                 credits = json.loads(credits_json.read_text(encoding="utf-8"))
                 if isinstance(credits, list):
@@ -643,22 +738,51 @@ def execute(topic: str, minutes: int, chapters: int | None, profile_name: str, e
         atomic_json(state_path, state)
 
         try:
-            data = chapter_script(topic, source, chapter, target_words, prior)
+            data = chapter_script(
+                topic, source, chapter, target_words, prior,
+                require_visual_contract=generated_manifest is not None,
+            )
             atomic_json(chapter_json, {**chapter, **data})
-            desired_images = max(4, min(8, round((minutes * 60 / chapters) / 25)))
-            images, credits = download_visuals(chapter_dir, data["visual_queries"], topic, desired_images, used_urls)
-            atomic_json(credits_json, credits)
             audio, duration = tts_chapter(chapter_dir, data["narration"], profile)
+            credits: list[dict[str, Any]] = []
+            media_count = 0
+            if generated_manifest is not None:
+                segments, clip_evidence = prepare_chapter_clip_segments(
+                    generated_manifest,
+                    data["visual_contract"],
+                    timeline_cursor,
+                    duration,
+                    chapter_dir,
+                    __import__("media_engine_v2")._verify_scene_pixels,
+                )
+                data["generated_clip_evidence"] = clip_evidence
+                data["generated_clip_window"] = {
+                    "start_seconds": round(timeline_cursor, 3),
+                    "duration_seconds": round(duration, 3),
+                }
+                timeline_cursor += duration
+                media_count = len(clip_evidence)
+                atomic_json(chapter_json, {**chapter, **data})
+                atomic_json(credits_json, credits)
+            else:
+                desired_images = max(4, min(8, round((minutes * 60 / chapters) / 25)))
+                images, credits = download_visuals(chapter_dir, data["visual_queries"], topic, desired_images, used_urls)
+                atomic_json(credits_json, credits)
             caption_words = int(profile.get("captions", {}).get("max_words_per_event", 7)) if isinstance(profile.get("captions"), dict) else 7
             ass = chapter_dir / "captions.ass"
             make_ass(ass, data["narration"], duration, caption_words)
-            rendered = render_chapter(chapter_dir, images, audio, duration, ass)
+            if generated_manifest is not None:
+                rendered = render_generated_chapter(chapter_dir, segments, audio, duration, ass, ass_filter_path)
+            else:
+                rendered = render_chapter(chapter_dir, images, audio, duration, ass)
+                media_count = len(images)
             probe = probe_video(rendered)
             if probe["width"] != 1920 or probe["height"] != 1080 or probe["video_codec"] != "h264" or probe["audio_codec"] != "aac":
                 raise RuntimeError(f"contrato técnico do capítulo falhou: {probe}")
             item.update({
                 "status": "PASS", "finished_at": now_iso(), "duration": probe["duration"],
-                "word_count": data["word_count"], "media_count": len(images), "video": str(rendered),
+                "word_count": data["word_count"], "media_count": media_count, "video": str(rendered),
+                "generated_clip_count": media_count if generated_manifest is not None else 0,
             })
             prior.append({"title": chapter["title"], "summary": data["summary"]})
             all_credits.extend(credits)
@@ -674,6 +798,20 @@ def execute(topic: str, minutes: int, chapters: int | None, profile_name: str, e
         state["chapters"] = [existing_items[i] for i in sorted(existing_items)]
         state["updated_at"] = now_iso()
         atomic_json(state_path, state)
+
+    if generated_manifest is not None:
+        manifest_duration = float(generated_identity["target_duration_seconds"])
+        minimum_sync = manifest_duration * 0.68
+        maximum_sync = manifest_duration * 1.35
+        if not (minimum_sync <= timeline_cursor <= maximum_sync):
+            raise RuntimeError(
+                f"generated clip/audio synchronization outside tolerance: {timeline_cursor:.1f}s vs {manifest_duration:.1f}s"
+            )
+        state["generated_media_sync"] = {
+            "audio_duration_seconds": round(timeline_cursor, 3),
+            "manifest_duration_seconds": manifest_duration,
+            "within_tolerance": True,
+        }
 
     final = final_concat(run_dir, chapter_paths, rid)
     probe = probe_video(final)
@@ -715,6 +853,8 @@ def execute(topic: str, minutes: int, chapters: int | None, profile_name: str, e
             "all_chapters_pass": all(x.get("status") == "PASS" for x in state["chapters"]),
             "attribution_count": len(all_credits),
             "technical_contract": True,
+            "generated_media_verified": generated_manifest is not None,
+            "generated_media_synchronized": generated_manifest is not None,
         },
     })
     atomic_json(state_path, state)
@@ -733,7 +873,7 @@ def latest_run_id() -> str | None:
     return paths[0].stem if paths else None
 
 
-def resume(run_name: str | None) -> dict[str, Any]:
+def resume(run_name: str | None, generated_clips_manifest: str | None = None) -> dict[str, Any]:
     run_name = run_name or latest_run_id()
     if not run_name:
         raise SystemExit("ERRO: nenhum long-form salvo para retomar.")
@@ -743,9 +883,13 @@ def resume(run_name: str | None) -> dict[str, Any]:
         state = json.loads(path.read_text(encoding="utf-8"))
     except Exception as exc:
         raise SystemExit(f"ERRO: estado long-form inválido: {exc}")
+    saved_media = state.get("generated_media_manifest")
+    if generated_clips_manifest is None and isinstance(saved_media, dict):
+        generated_clips_manifest = str(saved_media.get("manifest_path") or "") or None
     return execute(
         str(state["topic"]), int(state["target_minutes"]), int(state["chapter_count"]),
         str(state.get("profile", "default")), existing_id=run_name,
+        generated_clips_manifest=generated_clips_manifest,
     )
 
 
@@ -757,16 +901,21 @@ def main() -> int:
     p.add_argument("--minutes", type=int, default=15)
     p.add_argument("--chapters", type=int, default=None)
     p.add_argument("--profile", default="true_crime")
+    p.add_argument("--generated-clips-manifest", default=None)
     p = sub.add_parser("resume")
     p.add_argument("--run-id", default=None)
+    p.add_argument("--generated-clips-manifest", default=None)
     p = sub.add_parser("status")
     p.add_argument("--run-id", default=None)
     args = parser.parse_args()
     try:
         if args.command == "run":
-            execute(args.topic.strip(), args.minutes, args.chapters, args.profile)
+            execute(
+                args.topic.strip(), args.minutes, args.chapters, args.profile,
+                generated_clips_manifest=args.generated_clips_manifest,
+            )
         elif args.command == "resume":
-            resume(args.run_id)
+            resume(args.run_id, args.generated_clips_manifest)
         else:
             rid = args.run_id or latest_run_id()
             if not rid:
