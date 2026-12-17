@@ -16,6 +16,8 @@ def load_longform_generated_manifest(path: str | Path) -> tuple[dict[str, Any], 
     manifest_path = Path(path).expanduser().resolve()
     raw = manifest_path.read_bytes()
     payload = verify_ready_manifest(manifest_path)
+    if manifest_path.read_bytes() != raw:
+        raise ValueError("generated manifest changed while being validated")
     project = payload.get("project")
     if not isinstance(project, dict) or project.get("kind") != "longform":
         raise ValueError("generated manifest must be a longform project")

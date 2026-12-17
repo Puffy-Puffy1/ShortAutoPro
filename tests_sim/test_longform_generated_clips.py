@@ -122,7 +122,7 @@ class LongformGeneratedClipTests(unittest.TestCase):
 
     def test_chapter_contract_requires_exact_source_evidence(self):
         source = "A cidade foi fundada em 1890. O porto ligava a região às rotas comerciais."
-        narration = " ".join(["A história documentada explica como a cidade cresceu e mudou ao longo dos anos."] * 25)
+        narration = " ".join(["A história documentada explica como a cidade cresceu e mudou ao longo dos anos."] * 15)
         response = {
             "narration": narration,
             "summary": "A cidade cresceu ao redor do porto.",
