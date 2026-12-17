@@ -162,7 +162,7 @@ class LongformGeneratedClipTests(unittest.TestCase):
                  patch.object(longform_runtime, "require_runtime"), \
                  patch.object(longform_runtime, "safe_profile", return_value={}), \
                  patch.object(longform_runtime, "load_longform_generated_manifest", return_value=(
-                     {}, {"manifest_path": str(root / "new.json"), "file_sha256": "new-sha"}
+                     {}, {"manifest_path": str(root / "new.json"), "file_sha256": "new-sha", "target_duration_seconds": 900}
                  )):
                 with self.assertRaisesRegex(RuntimeError, "manifesto de clipes mudou"):
                     longform_runtime.execute(
