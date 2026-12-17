@@ -32,6 +32,11 @@ import requests
 import profile_runtime
 import topic_engine_runtime
 from wiki_client import extract as wiki_extract_client
+from longform_generated import (
+    load_longform_generated_manifest,
+    prepare_chapter_clip_segments,
+    render_generated_chapter,
+)
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
 RUN_ROOT = BASE / "reports" / "evolution" / "longform_runs"
@@ -219,10 +224,24 @@ def chapter_script(
     chapter: dict[str, Any],
     target_words: int,
     prior: list[dict[str, str]],
+    *,
+    require_visual_contract: bool = False,
 ) -> dict[str, Any]:
     prior_text = "\n".join(f"- {x['title']}: {x['summary']}" for x in prior[-4:]) or "nenhum"
     low = max(170, round(target_words * 0.84))
     high = min(620, round(target_words * 1.16))
+    contract_rules = (
+        "- derive a visual contract from the source and this chapter's narration;\n"
+        "- return 2 to 5 MUST anchors as objects with 'anchor' and 'source_evidence';\n"
+        "- each source_evidence must be an exact, short excerpt copied from the factual source;\n"
+        "- return 1 to 5 AVOID anchors and one concise scene_intent;\n"
+        "- do not use a visual query as evidence; anchors must be concrete and chapter-specific.\n"
+        if require_visual_contract else ""
+    )
+    contract_schema = (
+        '  "visual_contract": {"scene_intent":"...","must":[{"anchor":"...","source_evidence":"exact excerpt"}],"avoid":["..."]},\n'
+        if require_visual_contract else ""
+    )
     prompt = f"""
 Você escreve um capítulo de documentário factual para YouTube em português do Brasil.
 
@@ -248,13 +267,14 @@ REGRAS:
 - crie 6 a 10 buscas visuais em inglês, concretas e documentais;
 - cada busca visual deve corresponder a algo realmente mencionado/compatível com a fonte;
 - evite logos, thumbnails, interfaces e imagens sensacionalistas.
+{contract_rules}
 
 Responda SOMENTE JSON válido:
 {{
   "narration":"texto completo",
   "summary":"resumo factual em até 35 palavras",
   "visual_queries":["query one","query two"]
-}}
+{contract_schema}}}
 """
     last_error = ""
     for attempt in range(1, 4):
@@ -263,14 +283,54 @@ Responda SOMENTE JSON válido:
         summary = " ".join(str(data.get("summary", "")).split())
         queries = [str(x).strip() for x in data.get("visual_queries", []) if str(x).strip()] if isinstance(data.get("visual_queries"), list) else []
         count = len(words(narration))
-        if low <= count <= high and summary and 5 <= len(queries) <= 12:
-            return {
+        visual_contract = None
+        contract_error = ""
+        if require_visual_contract:
+            raw_contract = data.get("visual_contract")
+            if not isinstance(raw_contract, dict):
+                contract_error = "visual_contract ausente"
+            else:
+                scene_intent = " ".join(str(raw_contract.get("scene_intent") or "").split())
+                raw_must = raw_contract.get("must")
+                raw_avoid = raw_contract.get("avoid")
+                must_rows = raw_must if isinstance(raw_must, list) else []
+                avoid = [" ".join(str(value).split()) for value in raw_avoid if str(value).strip()] if isinstance(raw_avoid, list) else []
+                source_normalized = " ".join(source.casefold().split())
+                must = []
+                evidence_rows = []
+                for row in must_rows:
+                    if not isinstance(row, dict):
+                        contract_error = "MUST inválido"
+                        break
+                    anchor = " ".join(str(row.get("anchor") or "").split())
+                    evidence = " ".join(str(row.get("source_evidence") or "").split())
+                    evidence_normalized = evidence.casefold()
+                    if not anchor or len(anchor) > 120 or not evidence or len(evidence) > 220 or evidence_normalized not in source_normalized:
+                        contract_error = "MUST sem evidência literal na fonte"
+                        break
+                    must.append(anchor)
+                    evidence_rows.append({"anchor": anchor, "source_evidence": evidence})
+                if not contract_error and not (2 <= len(must) <= 5):
+                    contract_error = "MUST deve conter de 2 a 5 âncoras"
+                if not contract_error and not (1 <= len(avoid) <= 5):
+                    contract_error = "AVOID deve conter de 1 a 5 âncoras"
+                if not contract_error and not (30 <= len(scene_intent) <= 300):
+                    contract_error = "scene_intent inválida"
+                if not contract_error and (len({x.casefold() for x in must}) != len(must) or len({x.casefold() for x in avoid}) != len(avoid)):
+                    contract_error = "âncoras visuais duplicadas"
+                if not contract_error:
+                    visual_contract = {"scene_intent": scene_intent, "must": must, "avoid": avoid, "evidence": evidence_rows}
+        if low <= count <= high and summary and 5 <= len(queries) <= 12 and not contract_error:
+            result = {
                 "narration": narration,
                 "summary": summary,
                 "visual_queries": queries[:10],
                 "word_count": count,
             }
-        last_error = f"palavras={count}, queries={len(queries)}, summary={'sim' if summary else 'não'}"
+            if visual_contract is not None:
+                result["visual_contract"] = visual_contract
+            return result
+        last_error = f"palavras={count}, queries={len(queries)}, summary={'sim' if summary else 'não'}, contrato={contract_error or 'ok'}"
     raise RuntimeError("capítulo fora do contrato após 3 tentativas: " + last_error)
 
 
