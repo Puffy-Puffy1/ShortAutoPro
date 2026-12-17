@@ -239,7 +239,7 @@ def chapter_script(
         if require_visual_contract else ""
     )
     contract_schema = (
-        '  "visual_contract": {"scene_intent":"...","must":[{"anchor":"...","source_evidence":"exact excerpt"}],"avoid":["..."]}\n'
+        ',\n  "visual_contract": {"scene_intent":"...","must":[{"anchor":"...","source_evidence":"exact excerpt"}],"avoid":["..."]}\n'
         if require_visual_contract else ""
     )
     prompt = f"""
