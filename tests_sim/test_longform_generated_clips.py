@@ -170,6 +170,24 @@ class LongformGeneratedClipTests(unittest.TestCase):
                         existing_id="resume-check", generated_clips_manifest=str(root / "new.json"),
                     )
 
+    def test_manifest_duration_must_match_requested_longform_before_generation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state_root = root / "state"
+            state_root.mkdir()
+            with patch.object(longform_runtime, "RUN_ROOT", state_root), \
+                 patch.object(longform_runtime, "MEDIA_ROOT", root / "media"), \
+                 patch.object(longform_runtime, "require_runtime"), \
+                 patch.object(longform_runtime, "safe_profile", return_value={}), \
+                 patch.object(longform_runtime, "load_longform_generated_manifest", return_value=(
+                     {}, {"manifest_path": str(root / "manifest.json"), "file_sha256": "sha", "target_duration_seconds": 20}
+                 )):
+                with self.assertRaisesRegex(RuntimeError, "manifest duration does not match"):
+                    longform_runtime.execute(
+                        "Tema factual", 15, 6, "true_crime",
+                        existing_id="duration-check", generated_clips_manifest=str(root / "manifest.json"),
+                    )
+
     def test_official_cli_forwards_generated_manifest_opt_in(self):
         argv = [
             "main.py", "longform", "run", "--topic", "História documentada",

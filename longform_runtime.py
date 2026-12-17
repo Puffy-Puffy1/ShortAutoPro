@@ -637,6 +637,16 @@ def execute(
     generated_identity = None
     if generated_clips_manifest:
         generated_manifest, generated_identity = load_longform_generated_manifest(generated_clips_manifest)
+        manifest_duration = float(generated_identity["target_duration_seconds"])
+        requested_duration = float(minutes * 60)
+        if (
+            not math.isfinite(manifest_duration)
+            or not requested_duration * 0.68 <= manifest_duration <= requested_duration * 1.35
+        ):
+            raise RuntimeError(
+                "manifest duration does not match the requested long-form target; "
+                "choose a matching duration or start a new manifest"
+            )
         previous_identity = state.get("generated_media_manifest")
         if isinstance(previous_identity, dict) and previous_identity.get("file_sha256") != generated_identity["file_sha256"]:
             raise RuntimeError("manifesto de clipes mudou; inicie uma nova execução long-form")
