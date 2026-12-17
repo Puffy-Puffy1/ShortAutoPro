@@ -610,7 +610,10 @@ def credits_text(credits: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def execute(topic: str, minutes: int, chapters: int | None, profile_name: str, existing_id: str | None = None) -> dict[str, Any]:
+def execute(
+    topic: str, minutes: int, chapters: int | None, profile_name: str,
+    existing_id: str | None = None, generated_clips_manifest: str | None = None,
+) -> dict[str, Any]:
     require_runtime()
     profile = safe_profile(profile_name)
     minutes = max(5, min(int(minutes), 60))
@@ -629,6 +632,17 @@ def execute(topic: str, minutes: int, chapters: int | None, profile_name: str, e
             state = {}
     if state and str(state.get("topic")) != topic:
         raise RuntimeError("LONGFORM_ID existente pertence a outro tema")
+
+    generated_manifest = None
+    generated_identity = None
+    if generated_clips_manifest:
+        generated_manifest, generated_identity = load_longform_generated_manifest(generated_clips_manifest)
+        previous_identity = state.get("generated_media_manifest")
+        if isinstance(previous_identity, dict) and previous_identity.get("file_sha256") != generated_identity["file_sha256"]:
+            raise RuntimeError("manifesto de clipes mudou; inicie uma nova execução long-form")
+        state["generated_media_manifest"] = generated_identity
+    elif state.get("generated_media_manifest"):
+        raise RuntimeError("esta execução usa clipes gerados; retome com o manifesto salvo")
 
     state.update({
         "version": "1.0",
@@ -669,6 +683,7 @@ def execute(topic: str, minutes: int, chapters: int | None, profile_name: str, e
     all_credits: list[dict[str, Any]] = []
     chapter_paths: list[Path] = []
     used_urls: set[str] = set()
+    timeline_cursor = 0.0
 
     existing_items = {
         int(x.get("chapter")): x for x in state.get("chapters", [])
@@ -684,11 +699,21 @@ def execute(topic: str, minutes: int, chapters: int | None, profile_name: str, e
         chapter_json = chapter_dir / "chapter.json"
         credits_json = chapter_dir / "credits.json"
 
-        if item.get("status") == "PASS" and output.is_file() and output.stat().st_size > 100_000 and chapter_json.is_file():
+        speech_path = chapter_dir / "speech.wav"
+        can_skip = (
+            item.get("status") == "PASS" and output.is_file()
+            and output.stat().st_size > 100_000 and chapter_json.is_file()
+            and (generated_manifest is None or speech_path.is_file())
+        )
+        if can_skip:
             print(f"Capítulo {index}/{chapters}: já aprovado — pulando.")
             data = json.loads(chapter_json.read_text(encoding="utf-8"))
             prior.append({"title": chapter["title"], "summary": str(data.get("summary", ""))})
             chapter_paths.append(output)
+            if generated_manifest is not None:
+                if not isinstance(data.get("generated_clip_evidence"), list) or not data.get("visual_contract"):
+                    raise RuntimeError(f"capítulo {index} não tem evidência QA recuperável")
+                timeline_cursor += audio_duration(speech_path)
             if credits_json.is_file():
                 credits = json.loads(credits_json.read_text(encoding="utf-8"))
                 if isinstance(credits, list):
@@ -703,22 +728,51 @@ def execute(topic: str, minutes: int, chapters: int | None, profile_name: str, e
         atomic_json(state_path, state)
 
         try:
-            data = chapter_script(topic, source, chapter, target_words, prior)
+            data = chapter_script(
+                topic, source, chapter, target_words, prior,
+                require_visual_contract=generated_manifest is not None,
+            )
             atomic_json(chapter_json, {**chapter, **data})
-            desired_images = max(4, min(8, round((minutes * 60 / chapters) / 25)))
-            images, credits = download_visuals(chapter_dir, data["visual_queries"], topic, desired_images, used_urls)
-            atomic_json(credits_json, credits)
             audio, duration = tts_chapter(chapter_dir, data["narration"], profile)
+            credits: list[dict[str, Any]] = []
+            media_count = 0
+            if generated_manifest is not None:
+                segments, clip_evidence = prepare_chapter_clip_segments(
+                    generated_manifest,
+                    data["visual_contract"],
+                    timeline_cursor,
+                    duration,
+                    chapter_dir,
+                    __import__("media_engine_v2")._verify_scene_pixels,
+                )
+                data["generated_clip_evidence"] = clip_evidence
+                data["generated_clip_window"] = {
+                    "start_seconds": round(timeline_cursor, 3),
+                    "duration_seconds": round(duration, 3),
+                }
+                timeline_cursor += duration
+                media_count = len(clip_evidence)
+                atomic_json(chapter_json, {**chapter, **data})
+                atomic_json(credits_json, credits)
+            else:
+                desired_images = max(4, min(8, round((minutes * 60 / chapters) / 25)))
+                images, credits = download_visuals(chapter_dir, data["visual_queries"], topic, desired_images, used_urls)
+                atomic_json(credits_json, credits)
             caption_words = int(profile.get("captions", {}).get("max_words_per_event", 7)) if isinstance(profile.get("captions"), dict) else 7
             ass = chapter_dir / "captions.ass"
             make_ass(ass, data["narration"], duration, caption_words)
-            rendered = render_chapter(chapter_dir, images, audio, duration, ass)
+            if generated_manifest is not None:
+                rendered = render_generated_chapter(chapter_dir, segments, audio, duration, ass, ass_filter_path)
+            else:
+                rendered = render_chapter(chapter_dir, images, audio, duration, ass)
+                media_count = len(images)
             probe = probe_video(rendered)
             if probe["width"] != 1920 or probe["height"] != 1080 or probe["video_codec"] != "h264" or probe["audio_codec"] != "aac":
                 raise RuntimeError(f"contrato técnico do capítulo falhou: {probe}")
             item.update({
                 "status": "PASS", "finished_at": now_iso(), "duration": probe["duration"],
-                "word_count": data["word_count"], "media_count": len(images), "video": str(rendered),
+                "word_count": data["word_count"], "media_count": media_count, "video": str(rendered),
+                "generated_clip_count": media_count if generated_manifest is not None else 0,
             })
             prior.append({"title": chapter["title"], "summary": data["summary"]})
             all_credits.extend(credits)
@@ -734,6 +788,20 @@ def execute(topic: str, minutes: int, chapters: int | None, profile_name: str, e
         state["chapters"] = [existing_items[i] for i in sorted(existing_items)]
         state["updated_at"] = now_iso()
         atomic_json(state_path, state)
+
+    if generated_manifest is not None:
+        manifest_duration = float(generated_identity["target_duration_seconds"])
+        minimum_sync = manifest_duration * 0.68
+        maximum_sync = manifest_duration * 1.35
+        if not (minimum_sync <= timeline_cursor <= maximum_sync):
+            raise RuntimeError(
+                f"generated clip/audio synchronization outside tolerance: {timeline_cursor:.1f}s vs {manifest_duration:.1f}s"
+            )
+        state["generated_media_sync"] = {
+            "audio_duration_seconds": round(timeline_cursor, 3),
+            "manifest_duration_seconds": manifest_duration,
+            "within_tolerance": True,
+        }
 
     final = final_concat(run_dir, chapter_paths, rid)
     probe = probe_video(final)
@@ -775,6 +843,8 @@ def execute(topic: str, minutes: int, chapters: int | None, profile_name: str, e
             "all_chapters_pass": all(x.get("status") == "PASS" for x in state["chapters"]),
             "attribution_count": len(all_credits),
             "technical_contract": True,
+            "generated_media_verified": generated_manifest is not None,
+            "generated_media_synchronized": generated_manifest is not None,
         },
     })
     atomic_json(state_path, state)
@@ -793,7 +863,7 @@ def latest_run_id() -> str | None:
     return paths[0].stem if paths else None
 
 
-def resume(run_name: str | None) -> dict[str, Any]:
+def resume(run_name: str | None, generated_clips_manifest: str | None = None) -> dict[str, Any]:
     run_name = run_name or latest_run_id()
     if not run_name:
         raise SystemExit("ERRO: nenhum long-form salvo para retomar.")
@@ -803,9 +873,13 @@ def resume(run_name: str | None) -> dict[str, Any]:
         state = json.loads(path.read_text(encoding="utf-8"))
     except Exception as exc:
         raise SystemExit(f"ERRO: estado long-form inválido: {exc}")
+    saved_media = state.get("generated_media_manifest")
+    if generated_clips_manifest is None and isinstance(saved_media, dict):
+        generated_clips_manifest = str(saved_media.get("manifest_path") or "") or None
     return execute(
         str(state["topic"]), int(state["target_minutes"]), int(state["chapter_count"]),
         str(state.get("profile", "default")), existing_id=run_name,
+        generated_clips_manifest=generated_clips_manifest,
     )
 
 
@@ -817,16 +891,21 @@ def main() -> int:
     p.add_argument("--minutes", type=int, default=15)
     p.add_argument("--chapters", type=int, default=None)
     p.add_argument("--profile", default="true_crime")
+    p.add_argument("--generated-clips-manifest", default=None)
     p = sub.add_parser("resume")
     p.add_argument("--run-id", default=None)
+    p.add_argument("--generated-clips-manifest", default=None)
     p = sub.add_parser("status")
     p.add_argument("--run-id", default=None)
     args = parser.parse_args()
     try:
         if args.command == "run":
-            execute(args.topic.strip(), args.minutes, args.chapters, args.profile)
+            execute(
+                args.topic.strip(), args.minutes, args.chapters, args.profile,
+                generated_clips_manifest=args.generated_clips_manifest,
+            )
         elif args.command == "resume":
-            resume(args.run_id)
+            resume(args.run_id, args.generated_clips_manifest)
         else:
             rid = args.run_id or latest_run_id()
             if not rid:
