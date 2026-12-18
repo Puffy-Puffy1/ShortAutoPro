@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import secrets
@@ -29,6 +30,7 @@ import production_profiler
 import production_watchdog
 from subprocess_guard import run_group
 from runtime_config import env_int
+from studio_config import STYLES, apply_studio_config, build_studio_config
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
 EVOLUTION = BASE / "shortautopro_evolution.py"
@@ -199,6 +201,25 @@ class Pipeline:
             "current_stage": "pipeline",
             "last_stage_status": "start",
             "status": "RUNNING",
+            "generated_media_opt_in": os.getenv("SAP_GENERATIVE_VIDEO_OPT_IN", "").strip() == "1",
+            "generated_clips_manifest": os.getenv("SAP_GENERATED_CLIPS_MANIFEST", "").strip() or None,
+            "generated_clips_manifest_sha256": (
+                hashlib.sha256(
+                    Path(os.getenv("SAP_GENERATED_CLIPS_MANIFEST", "")).expanduser().read_bytes()
+                ).hexdigest()
+                if os.getenv("SAP_GENERATED_CLIPS_MANIFEST", "").strip()
+                and Path(os.getenv("SAP_GENERATED_CLIPS_MANIFEST", "")).expanduser().is_file()
+                else None
+            ),
+            "local_ai_backend_config": os.getenv("SAP_GENERATIVE_VIDEO_BACKEND_CONFIG", "").strip() or None,
+            "local_ai_backend_config_sha256": (
+                hashlib.sha256(
+                    Path(os.getenv("SAP_GENERATIVE_VIDEO_BACKEND_CONFIG", "")).expanduser().read_bytes()
+                ).hexdigest()
+                if os.getenv("SAP_GENERATIVE_VIDEO_BACKEND_CONFIG", "").strip()
+                and Path(os.getenv("SAP_GENERATIVE_VIDEO_BACKEND_CONFIG", "")).expanduser().is_file()
+                else None
+            ),
             "stages": [],
         }
         atomic_json(self.state_path, self.state)
@@ -236,14 +257,24 @@ class Pipeline:
 
     def _stage_timeout_seconds(self, file: str) -> int:
         """Return a bounded timeout appropriate for the production stage."""
+        name = str(file or "").strip().lower()
+        long_form_stages = {
+            "media_engine_v2.py", "audio.py", "legenda_dinamica.py",
+            "render_engine_v2.py", "audio_finalizer.py", "visual_qa.py",
+            "quality_check.py", "professional_caption_director.py",
+        }
+        if (
+            os.getenv("SAP_STUDIO_FORMAT", "short").strip().lower() == "long"
+            and name in long_form_stages
+        ):
+            return env_int("SAP_STUDIO_LONG_STAGE_TIMEOUT_SECONDS", 7200, 300, 21600)
+
         explicit = os.getenv("SAP_STAGE_TIMEOUT_SECONDS", "").strip()
         if explicit:
             try:
                 return max(60, min(int(explicit), 7200))
             except ValueError:
                 pass
-
-        name = str(file or "").strip().lower()
 
         # Network/AI refinement stages already have their own short retry logic.
         if name in {
@@ -260,6 +291,8 @@ class Pipeline:
 
         # Media acquisition is explicitly bounded and has emergency completion.
         if name == "media_engine_v2.py":
+            if os.getenv("SAP_GENERATIVE_VIDEO_BACKEND_CONFIG", "").strip():
+                return env_int("SAP_STAGE_TIMEOUT_GENERATIVE_MEDIA_SECONDS", 7200, 900, 21600)
             return env_int("SAP_STAGE_TIMEOUT_MEDIA_ENGINE_V2_SECONDS", 900, 180, 1800)
 
         # Pre-render recovery may rerun media plus downstream planning once.
@@ -430,6 +463,7 @@ def stages_before_render(p: Pipeline) -> None:
     p.run("MEDIA QUALITY REPORT - INDEPENDENT MANIFEST AUDIT", "media_quality_report.py", "--short-id", p.sid)
     p.run("CINEMATIC MOTION DIRECTOR - VALIDATED PER-SCENE MOTION", "motion_director.py")
     p.run("RENDER PLAN V2 - DETERMINISTIC TIMELINE INPUT", "render_plan_v2.py", "--short-id", p.sid)
+    p.run("RETENTION REVIEW + BOUNDED PACING REPAIR", "retention_engine.py", "--repair")
     p.run("6F - SPEECH DIRECTOR", "speech_director.py")
     p.run("7 - VOZ PIPER", "audio.py", retries=1)
     p.run("8 - WHISPER + LEGENDA DINÂMICA", "legenda_dinamica.py", retries=1)
@@ -589,10 +623,108 @@ def export(p: Pipeline) -> Path:
     return destination
 
 
-def run_pipeline(*, reuse_short_id: bool = False) -> int:
+def run_pipeline(
+    *,
+    reuse_short_id: bool = False,
+    studio_options: dict[str, Any] | None = None,
+    generated_clips_manifest: str | None = None,
+    local_ai_backend_config: str | None = None,
+) -> int:
     source_config()
     setup_env()
+    explicit_media_input = bool(generated_clips_manifest or local_ai_backend_config)
+    if explicit_media_input:
+        os.environ["SAP_GENERATIVE_VIDEO_OPT_IN"] = "1"
+    if generated_clips_manifest and local_ai_backend_config:
+        print("ERRO: escolha manifesto pronto ou configuração do gerador local, não ambos.")
+        return 2
+    if generated_clips_manifest:
+        manifest_path = Path(generated_clips_manifest).expanduser().resolve()
+        if not manifest_path.is_file():
+            print(f"ERRO: manifesto de clipes gerados não encontrado: {manifest_path}")
+            return 2
+        os.environ["SAP_GENERATED_CLIPS_MANIFEST"] = str(manifest_path)
+        os.environ.pop("SAP_GENERATIVE_VIDEO_BACKEND_CONFIG", None)
+    if local_ai_backend_config:
+        backend_path = Path(local_ai_backend_config).expanduser().resolve()
+        if not backend_path.is_file():
+            print(f"ERRO: configuração do gerador local não encontrada: {backend_path}")
+            return 2
+        os.environ["SAP_GENERATIVE_VIDEO_BACKEND_CONFIG"] = str(backend_path)
+        os.environ.pop("SAP_GENERATED_CLIPS_MANIFEST", None)
+    env_manifest = os.getenv("SAP_GENERATED_CLIPS_MANIFEST", "").strip()
+    env_backend = os.getenv("SAP_GENERATIVE_VIDEO_BACKEND_CONFIG", "").strip()
+    if env_manifest and env_backend:
+        print("ERRO: manifesto e configuração de geração local não podem ser usados juntos.")
+        return 2
+    if (env_manifest or env_backend) and os.getenv("SAP_GENERATIVE_VIDEO_OPT_IN", "").strip() != "1":
+        print("ERRO: geração local exige opt-in explícito por argumento CLI ou SAP_GENERATIVE_VIDEO_OPT_IN=1.")
+        return 2
+    if env_manifest:
+        manifest_path = Path(env_manifest).expanduser().resolve()
+        if not manifest_path.is_file():
+            print(f"ERRO: manifesto de clipes gerados não encontrado: {manifest_path}")
+            return 2
+        os.environ["SAP_GENERATED_CLIPS_MANIFEST"] = str(manifest_path)
+    if env_backend:
+        backend_path = Path(env_backend).expanduser().resolve()
+        if not backend_path.is_file():
+            print(f"ERRO: configuração do gerador local não encontrada: {backend_path}")
+            return 2
+        os.environ["SAP_GENERATIVE_VIDEO_BACKEND_CONFIG"] = str(backend_path)
+    if studio_options is not None:
+        apply_studio_config(studio_options)
+        print("\nSHORTAUTOPRO STUDIO PROFILE")
+        print(
+            f"Formato: {studio_options['format']} | "
+            f"Duração desejada: {studio_options['duration_seconds']}s"
+        )
+        print(
+            f"Quadro: {studio_options['width']}x{studio_options['height']} "
+            f"@ {studio_options['fps']}fps | "
+            f"Cenas: {studio_options['scene_count']}"
+        )
+        print(
+            f"Estilo: {studio_options['style']} | "
+            f"IA em nuvem: {'opcional/ativada' if studio_options.get('free_mode') is False else 'desligada (modo gratuito)'}"
+        )
     sid = allocate_id(reuse_existing=reuse_short_id)
+    if reuse_short_id and not explicit_media_input:
+        prior_state = STATE_DIR / f"pipeline_{sid}.json"
+        if prior_state.is_file():
+            try:
+                saved = json.loads(prior_state.read_text(encoding="utf-8"))
+                if not os.getenv("SAP_GENERATED_CLIPS_MANIFEST", "").strip():
+                    saved_manifest = str(saved.get("generated_clips_manifest") or "").strip()
+                    if saved_manifest:
+                        saved_path = Path(saved_manifest).expanduser().resolve()
+                        if not saved_path.is_file():
+                            print(f"ERRO: manifesto salvo não encontrado: {saved_path}")
+                            return 2
+                        os.environ["SAP_GENERATED_CLIPS_MANIFEST"] = str(saved_path)
+                        os.environ["SAP_GENERATIVE_VIDEO_OPT_IN"] = "1"
+                if not os.getenv("SAP_GENERATIVE_VIDEO_BACKEND_CONFIG", "").strip():
+                    saved_backend = str(saved.get("local_ai_backend_config") or "").strip()
+                    if saved_backend:
+                        saved_backend_path = Path(saved_backend).expanduser().resolve()
+                        if not saved_backend_path.is_file():
+                            print(f"ERRO: configuração local salva não encontrada: {saved_backend_path}")
+                            return 2
+                        expected_sha = str(saved.get("local_ai_backend_config_sha256") or "")
+                        actual_sha = hashlib.sha256(saved_backend_path.read_bytes()).hexdigest()
+                        if expected_sha and actual_sha != expected_sha:
+                            print("ERRO: configuração local mudou desde a produção; use uma nova execução.")
+                            return 2
+                        os.environ["SAP_GENERATIVE_VIDEO_BACKEND_CONFIG"] = str(saved_backend_path)
+                        os.environ["SAP_GENERATIVE_VIDEO_OPT_IN"] = "1"
+            except (OSError, json.JSONDecodeError):
+                pass
+    if os.getenv("SAP_GENERATED_CLIPS_MANIFEST", "").strip() and os.getenv("SAP_GENERATIVE_VIDEO_BACKEND_CONFIG", "").strip():
+        print("ERRO: manifesto e configuração local não podem ser usados juntos.")
+        return 2
+    if (os.getenv("SAP_GENERATED_CLIPS_MANIFEST", "").strip() or os.getenv("SAP_GENERATIVE_VIDEO_BACKEND_CONFIG", "").strip()) and os.getenv("SAP_GENERATIVE_VIDEO_OPT_IN", "").strip() != "1":
+        print("ERRO: fonte de mídia gerada sem opt-in explícito.")
+        return 2
     os.environ["SHORT_ID"] = sid
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     with RunLock(sid):
@@ -650,6 +782,17 @@ def cli() -> int:
     parser = argparse.ArgumentParser(description="ShortAutoPro official entrypoint")
     sub = parser.add_subparsers(dest="command")
     run_cmd = sub.add_parser("run")
+    media_input = run_cmd.add_mutually_exclusive_group()
+    media_input.add_argument(
+        "--local-ai-backend-config",
+        default=None,
+        help="gera um clipe por cena usando o backend local configurado (opt-in)",
+    )
+    media_input.add_argument(
+        "--generated-clips-manifest",
+        default=None,
+        help="usa um manifesto verificado de clipes gerados, um por cena",
+    )
     run_cmd.add_argument(
         "--reuse-short-id",
         action="store_true",
@@ -664,13 +807,92 @@ def cli() -> int:
     storage = sub.add_parser("storage")
     storage.add_argument("storage_command", choices=["status", "preflight", "cleanup"], default="status", nargs="?")
     storage.add_argument("--execute", action="store_true")
+    studio = sub.add_parser(
+        "studio",
+        help="Gerar um Short ou vídeo longo usando o pipeline canônico",
+    )
+    studio.add_argument("--format", dest="video_format", choices=("short", "long"), default="short")
+    studio.add_argument(
+        "--duration",
+        type=int,
+        default=None,
+        help="Short: 30/45/60 segundos. Long: 10/15/20 minutos.",
+    )
+    studio.add_argument("--theme", default="", help="Tema amplo, como ciência, história ou games")
+    studio.add_argument("--topic", default="", help="Assunto exato documentado; não usar junto com --theme")
+    studio.add_argument("--style", choices=tuple(sorted(STYLES)), default="documentary")
+    longform = sub.add_parser("longform", help="criar, retomar ou consultar vídeos longos")
+    longform_sub = longform.add_subparsers(dest="longform_command", required=True)
+    longform_run = longform_sub.add_parser("run")
+    longform_run.add_argument("--topic", required=True)
+    longform_run.add_argument("--minutes", type=int, default=15)
+    longform_run.add_argument("--chapters", type=int, default=None)
+    longform_run.add_argument("--profile", default="true_crime")
+    longform_run.add_argument("--generated-clips-manifest", default=None)
+    longform_resume = longform_sub.add_parser("resume")
+    longform_resume.add_argument("--run-id", default=None)
+    longform_resume.add_argument("--generated-clips-manifest", default=None)
+    longform_status = longform_sub.add_parser("status")
+    longform_status.add_argument("--run-id", default=None)
+
+    studio.add_argument(
+        "--cloud-ai",
+        action="store_true",
+        help="Permite usar a chave de IA em nuvem configurada; por padrão ela é desativada.",
+    )
     args = parser.parse_args()
     command_name = args.command or "run"
 
     if command_name == "run":
         return run_pipeline(
-            reuse_short_id=bool(getattr(args, "reuse_short_id", False))
+            reuse_short_id=bool(getattr(args, "reuse_short_id", False)),
+            generated_clips_manifest=getattr(args, "generated_clips_manifest", None),
+            local_ai_backend_config=getattr(args, "local_ai_backend_config", None),
         )
+
+    if command_name == "studio":
+        try:
+            options = build_studio_config(
+                args.video_format,
+                args.duration,
+                theme=args.theme,
+                exact_topic=args.topic,
+                style=args.style,
+                cloud_ai=args.cloud_ai,
+            )
+        except (TypeError, ValueError) as exc:
+            print(f"STUDIO_CONFIG_INVALID: {exc}")
+            return 2
+        return run_pipeline(studio_options=options)
+
+    if command_name == "longform":
+        source_config()
+        setup_env()
+        command = [sys.executable, str(BASE / "longform_runtime.py"), args.longform_command]
+        if args.longform_command == "run":
+            command.extend(["--topic", args.topic, "--minutes", str(args.minutes), "--profile", args.profile])
+            if args.chapters is not None:
+                command.extend(["--chapters", str(args.chapters)])
+            if args.generated_clips_manifest:
+                command.extend(["--generated-clips-manifest", args.generated_clips_manifest])
+        elif args.longform_command == "resume":
+            if args.run_id:
+                command.extend(["--run-id", args.run_id])
+            if args.generated_clips_manifest:
+                command.extend(["--generated-clips-manifest", args.generated_clips_manifest])
+        elif args.longform_command == "status" and args.run_id:
+            command.extend(["--run-id", args.run_id])
+        try:
+            return run_group(
+                command,
+                cwd=BASE,
+                env=os.environ.copy(),
+                check=False,
+                timeout=env_int("SAP_CONTROL_COMMAND_TIMEOUT", 7200, 300, 21600),
+            ).returncode
+        except subprocess.TimeoutExpired:
+            print("ERRO: produção long-form excedeu o timeout de controle")
+            return 124
 
     setup_env()
     control_timeout = env_int("SAP_CONTROL_COMMAND_TIMEOUT", 7200, 300, 21600)

@@ -1,6 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
-set -u
-set -o pipefail
+set -euo pipefail
 BASE="${SHORTAUTOPRO_BASE:-$HOME/ShortAutoPro}"
-# Compatibility wrapper: all batch semantics live in batch_runtime.py.
-exec python "$BASE/batch_runtime.py" "$@"
+QTD="${1:-${SHORT_LOTE:-3}}"
+exec python "$BASE/batch_runtime.py" run "$QTD"

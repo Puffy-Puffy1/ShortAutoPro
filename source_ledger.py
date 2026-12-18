@@ -249,6 +249,48 @@ def carregar_proveniencia_atual():
     return records
 
 
+def creditos_por_proveniencia(records, creditos_existentes=()):
+    """Build credits for selected Commons assets not already credited manually."""
+    existing_assets = {
+        (
+            int(item.get("scene", 0) or 0),
+            _wikimedia_asset_key(item.get("page", "")),
+        )
+        for item in creditos_existentes
+    }
+    saida = []
+    for item in records:
+        provider = str(item.get("provider", "") or "").casefold()
+        source_url = str(item.get("source_url", "") or "").casefold()
+        if "wikimedia" not in provider and "commons.wikimedia.org" not in source_url:
+            continue
+        scene = _scene_from_local_path(item.get("local_path"))
+        if scene is None or not 1 <= scene <= QTD_CENAS:
+            raise RuntimeError("proveniência Wikimedia sem cena válida")
+        page = str(item.get("source_url", "") or "").strip()
+        license_name = str(item.get("license", "") or "").strip()
+        author = str(item.get("artist", "") or item.get("author", "") or "").strip()
+        if not page.startswith("https://commons.wikimedia.org/wiki/"):
+            raise RuntimeError(
+                f"proveniência Wikimedia sem página de crédito na cena {scene}"
+            )
+        if not license_name:
+            raise RuntimeError(
+                f"proveniência Wikimedia sem licença na cena {scene}: {page}"
+            )
+        asset_key = _wikimedia_asset_key(page)
+        if (scene, asset_key) in existing_assets:
+            continue
+        saida.append({
+            "scene": scene,
+            "source": "Wikimedia Commons",
+            "author": author,
+            "license": license_name,
+            "page": page,
+        })
+    return saida
+
+
 def cenas_wikimedia_por_proveniencia(records):
     scenes = set()
     for item in records:
@@ -324,6 +366,11 @@ def main():
             raise RuntimeError("SHORT_ID vazio")
         creditos_raw, arquivo_creditos_presente = carregar_creditos()
         provenance_records = carregar_proveniencia_atual()
+        provenance_credits = creditos_por_proveniencia(
+            provenance_records,
+            creditos_existentes=creditos_raw,
+        )
+        creditos_raw.extend(provenance_credits)
         creditos, reconciliados = reconciliar_creditos_duplicados(
             creditos_raw,
             provenance_records,
@@ -342,7 +389,8 @@ def main():
         "version": "3.9",
         "credits_file_present": arquivo_creditos_presente,
         "total_scene_credits": len(creditos),
-        "raw_scene_credit_blocks": len(creditos_raw),
+        "raw_scene_credit_blocks": len(creditos_raw) - len(provenance_credits),
+        "provenance_credit_blocks": len(provenance_credits),
         "reconciled_duplicate_scenes": reconciliados,
         "unique_assets": len(unicos),
         "attribution_required": bool(bloco),

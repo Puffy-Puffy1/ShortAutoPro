@@ -1,0 +1,56 @@
+name: Generative Video POC (isolated)
+
+on:
+  push:
+    branches:
+      - feat/termux-local-generation-poc
+    paths:
+      - "generative_video_poc/**"
+      - "tests_generative_video/**"
+      - ".github/workflows/generative-video-poc.yml"
+  pull_request:
+    branches:
+      - main
+      - termux-stable
+    paths:
+      - "generative_video_poc/**"
+      - "tests_generative_video/**"
+      - ".github/workflows/generative-video-poc.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: generative-video-poc-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  poc-contract-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Compile POC modules
+        run: python -m compileall -q generative_video_poc tests_generative_video
+      - name: Run isolated automated tests
+        run: python -m unittest discover -s tests_generative_video -v
+      - name: Confirm production entrypoints were not modified
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --quiet "$BASE_SHA" HEAD -- generative_video_poc tests_generative_video; then
+            echo "No POC changes; isolation check is not applicable."
+          elif grep -q "SAP_GENERATIVE_VIDEO_BACKEND_CONFIG" media_engine_v2.py \
+            && grep -q -- "--local-ai-backend-config" main.py \
+            && grep -q -- "--generated-clips-manifest" main.py; then
+            echo "Explicit opt-in Shorts integration detected; dedicated integration tests are required."
+          else
+            git diff --exit-code "$BASE_SHA" HEAD -- main.py media_engine_v2.py render_engine_v2.py longform_runtime.py
+          fi

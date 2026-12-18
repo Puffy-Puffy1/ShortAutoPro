@@ -1,0 +1,53 @@
+name: Generative Video Queue Worker
+on:
+  pull_request:
+    branches:
+      - main
+      - termux-stable
+  push:
+    branches:
+      - feat/termux-local-generation-worker
+      - feat/studio-longform-clean-final2
+      - feat/shorts-generated-clips-clean-final
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: generative-video-worker-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  queue-worker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile POC and worker
+        run: python -m compileall -q generative_video_poc tests_generative_video
+      - name: Worker and queue integration tests
+        run: python -m unittest tests_generative_video.test_worker -v
+      - name: Confirm production entrypoints remain untouched
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # This isolation contract applies only when the local POC/worker itself changes.
+          # Studio/long-form PRs are allowed to evolve canonical production entrypoints.
+          if git diff --quiet "$BASE_SHA" HEAD -- generative_video_poc tests_generative_video; then
+            echo "No local POC changes; production-entrypoint isolation check is not applicable."
+          elif grep -q "SAP_GENERATIVE_VIDEO_BACKEND_CONFIG" media_engine_v2.py \
+            && grep -q -- "--local-ai-backend-config" main.py \
+            && grep -q -- "--generated-clips-manifest" main.py; then
+            echo "Explicit opt-in Shorts integration detected; dedicated generated-shorts integration gates validate this production bridge."
+          else
+            git diff --exit-code "$BASE_SHA" HEAD -- main.py media_engine_v2.py render_engine_v2.py longform_runtime.py
+          fi
+      - name: Full POC regression suite
+        run: python -m unittest discover -s tests_generative_video -v

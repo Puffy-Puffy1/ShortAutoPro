@@ -131,6 +131,9 @@ class MediaExternalResilienceTests(unittest.TestCase):
                                 "ImageDescription": {
                                     "value": "Photograph of a car beside a <b>steep embankment</b>"
                                 },
+                                "Artist": {"value": "Archive Example"},
+                                "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                                "LicenseUrl": {"value": "https://creativecommons.org/licenses/by-sa/4.0/"},
                             },
                         }],
                     }

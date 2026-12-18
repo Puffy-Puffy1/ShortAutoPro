@@ -42,6 +42,8 @@ class SourceLedgerTests(unittest.TestCase):
         provenance = {
             "provider": "Wikimedia Commons",
             "source_url": "https://commons.wikimedia.org/wiki/File:Example.jpg",
+            "license": "CC BY 4.0",
+            "artist": "Example Artist",
             "local_path": str(self.media.resolve()),
         }
         (self.base / "manifests" / "source_provenance_live" / "source_test_scene_01.json").write_text(
@@ -71,10 +73,31 @@ class SourceLedgerTests(unittest.TestCase):
             timeout=20,
         )
 
-    def test_wikimedia_provenance_without_credit_blocks(self):
+    def test_wikimedia_provenance_generates_attribution_without_manual_credit_file(self):
+        result = self.run_ledger()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        ledger = json.loads(
+            (self.base / "credits" / "ledger_case.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(ledger["wikimedia_scenes_from_provenance"], [1])
+        self.assertEqual(ledger["provenance_credit_blocks"], 1)
+        self.assertEqual(ledger["raw_scene_credit_blocks"], 0)
+
+        attribution = (self.base / "credits" / "attribution_case.txt").read_text(encoding="utf-8")
+        self.assertIn("Example Artist", attribution)
+        self.assertIn("CC BY 4.0", attribution)
+        self.assertIn("https://commons.wikimedia.org/wiki/File:Example.jpg", attribution)
+
+    def test_wikimedia_provenance_requires_creator_for_attribution_license(self):
+        record_path = self.base / "manifests" / "source_provenance_live" / "source_test_scene_01.json"
+        provenance = json.loads(record_path.read_text(encoding="utf-8"))
+        provenance.pop("artist")
+        record_path.write_text(json.dumps(provenance), encoding="utf-8")
+
         result = self.run_ledger()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("sem crédito", result.stdout)
+        self.assertIn("sem autor", result.stdout)
 
     def test_matching_wikimedia_credit_passes(self):
         (self.base / "credits" / "short_case.txt").write_text(
