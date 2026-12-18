@@ -5,6 +5,7 @@ on:
       - feat/shorts-generated-clips-clean-final
   pull_request:
     branches:
+      - main
       - termux-stable
   workflow_dispatch:
 
