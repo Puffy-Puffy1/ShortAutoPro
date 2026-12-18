@@ -10,6 +10,7 @@ on:
       - ".github/workflows/generative-video-poc.yml"
   pull_request:
     branches:
+      - main
       - termux-stable
     paths:
       - "generative_video_poc/**"
