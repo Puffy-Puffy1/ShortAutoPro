@@ -2,6 +2,7 @@ name: Generative Video Queue Worker
 on:
   pull_request:
     branches:
+      - main
       - termux-stable
   push:
     branches:
