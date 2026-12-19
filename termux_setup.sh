@@ -35,6 +35,9 @@ log "Instalando ferramentas gratuitas do repositório Termux..."
 pkg update -y
 pkg install -y python ffmpeg git cmake clang make pkg-config curl wget coreutils
 
+log "Criando config.sh local sem sobrescrever configurações existentes..."
+python "$BASE/tools/ensure_local_config.py" --base "$BASE"
+
 log "Instalando dependência Python usada pela pesquisa pública..."
 python -m pip install --upgrade requests
 

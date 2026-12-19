@@ -37,6 +37,8 @@ class LocalRuntimeAuditScopeTests(unittest.TestCase):
             self.assertIn("generative_video_poc/brain.py", production)
             self.assertIn("generative_video_poc/termux_runtime.py", production)
             self.assertIn("automation/install_termux_bridge.sh", support)
+            self.assertIn("config.example.sh", support)
+            self.assertNotIn("config.example.sh", inactive)
             self.assertEqual(payload.get("support_code_count"), len(support))
             self.assertIn("tests/test_generated_shorts_integration.py", test_only)
             self.assertIn("tests_generative_video/test_manifest.py", test_only)

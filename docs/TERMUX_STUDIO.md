@@ -38,7 +38,7 @@ git pull --ff-only origin main
 bash termux_setup.sh
 ```
 
-O instalador instala Python/FFmpeg, compila Whisper.cpp e baixa o modelo Whisper base e a voz pt-BR Faber. A voz é verificada por SHA-256. O executável Piper para Termux é fornecido por um projeto comunitário separado; por segurança, o instalador **não instala automaticamente um pacote binário de terceiros**. Ele mostra a página de releases para você revisar e instalar a versão ARM64. Depois, execute novamente `bash termux_setup.sh`.
+O instalador instala Python/FFmpeg, compila Whisper.cpp e baixa o modelo Whisper base e a voz pt-BR Faber. A voz é verificada por SHA-256. Na primeira execução, também cria o arquivo local `config.sh` a partir de `config.example.sh` se ele ainda não existir; um `config.sh` existente nunca é sobrescrito. Edite somente `config.sh` para adicionar chaves opcionais e mantenha os segredos fora do Git. O executável Piper para Termux é fornecido por um projeto comunitário separado; por segurança, o instalador **não instala automaticamente um pacote binário de terceiros**. Ele mostra a página de releases para você revisar e instalar a versão ARM64. Depois, execute novamente `bash termux_setup.sh`.
 
 3. Abra o painel:
 
