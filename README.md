@@ -27,7 +27,7 @@ git pull --ff-only origin main
 bash termux_setup.sh
 ```
 
-O instalador prepara Python, FFmpeg/FFprobe, Whisper.cpp e a voz pt-BR. O executável Piper para Termux é distribuído separadamente por terceiros e precisa ser revisado e instalado manualmente; o instalador informa essa etapa. Consulte [o guia completo do Studio](docs/TERMUX_STUDIO.md) antes da primeira produção.
+O instalador prepara Python, FFmpeg/FFprobe, Whisper.cpp e a voz pt-BR. Na primeira execução, cria `config.sh` a partir do modelo sem segredos `config.example.sh`, sem sobrescrever uma configuração existente. Guarde chaves de API somente nesse arquivo local, que é ignorado pelo Git. O executável Piper para Termux é distribuído separadamente por terceiros e precisa ser revisado e instalado manualmente; o instalador informa essa etapa. Consulte [o guia completo do Studio](docs/TERMUX_STUDIO.md) antes da primeira produção.
 
 ## Comandos do Studio
 
