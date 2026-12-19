@@ -28,8 +28,8 @@ pkg update -y
 pkg install -y git
 git clone https://github.com/Puffy-Puffy1/ShortAutoPro.git
 cd ~/ShortAutoPro
-git fetch origin feat/termux-longform-studio-20261118
-git checkout feat/termux-longform-studio-20261118
+git switch main
+git pull --ff-only origin main
 ```
 
 2. Execute o instalador:

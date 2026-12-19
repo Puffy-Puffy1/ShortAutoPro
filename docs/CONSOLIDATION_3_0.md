@@ -131,4 +131,4 @@ O runtime de vídeos longos também pode ser operado diretamente:
 - `python main.py longform resume --run-id ID`
 - `python main.py longform status --run-id ID`
 
-Os identificadores de execução são validados antes de formar caminhos de estado ou mídia, bloqueando separadores e segmentos de caminho. Esse comando usa o runtime long-form separado; o Studio continua sendo a entrada simplificada para Shorts e vídeos de 10/15/20 minutos.
+Os identificadores de execução são validados antes de formar caminhos de estado ou mídia, bloqueando separadores e segmentos de caminho. Esse comando usa o runtime long-form separado; ele exige `GEMINI_API_KEY`, acesso à internet, Piper, FFmpeg e FFprobe. Não confunda esse runtime com o modo gratuito padrão do Studio, que desativa a chave Gemini. O Studio continua sendo a entrada simplificada para Shorts e vídeos de 10/15/20 minutos.

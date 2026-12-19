@@ -109,5 +109,5 @@ log "Instalação local concluída. Rodando pré-verificação do projeto..."
 if [ -f "$BASE/preflight_check.sh" ]; then
     SHORTAUTOPRO_BASE="$BASE" bash "$BASE/preflight_check.sh"
 else
-    log "Clone o branch Studio e repita a pré-verificação."
+    log "ERRO: preflight_check.sh não encontrado em $BASE. Confirme o checkout de main e atualize com: git -C \"$BASE\" pull --ff-only origin main."
 fi
