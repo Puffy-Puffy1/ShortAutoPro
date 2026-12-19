@@ -55,8 +55,10 @@ NON_PRODUCTION_SEEDS = {
     "tests/test_media_acquisition_v2.py",
 }
 
+# Installer assets are support inputs, not production pipeline modules.
 SUPPORT_SEEDS = {
     "automation/install_termux_bridge.sh",
+    "config.example.sh",
 }
 
 PRODUCTION_SEEDS = DEFAULT_SEEDS - NON_PRODUCTION_SEEDS - SUPPORT_SEEDS
