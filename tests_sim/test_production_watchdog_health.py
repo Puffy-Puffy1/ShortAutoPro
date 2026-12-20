@@ -30,14 +30,16 @@ class ProductionWatchdogHealthTests(unittest.TestCase):
                 path = base / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("# test\\n", encoding="utf-8")
-            with mock.patch.object(production_health, "BASE", base), \\
-                 mock.patch.object(production_health, "REPORT_DIR", base / "reports" / "production"), \\
-                 mock.patch.object(production_health.shutil, "which", return_value="/bin/tool"), \\
-                 mock.patch.object(
-                     production_health.shutil,
-                     "disk_usage",
-                     return_value=SimpleNamespace(free=2 * 1024 * 1024 * 1024),
-                 ):
+            with (
+                mock.patch.object(production_health, "BASE", base),
+                mock.patch.object(production_health, "REPORT_DIR", base / "reports" / "production"),
+                mock.patch.object(production_health.shutil, "which", return_value="/bin/tool"),
+                mock.patch.object(
+                    production_health.shutil,
+                    "disk_usage",
+                    return_value=SimpleNamespace(free=2 * 1024 * 1024 * 1024),
+                ),
+            ):
                 report = production_health.snapshot("missing-renderer", "test")
             self.assertEqual(report["status"], "BLOCKED")
             self.assertIn("render_engine_v2.py", report["core_files"]["missing"])
