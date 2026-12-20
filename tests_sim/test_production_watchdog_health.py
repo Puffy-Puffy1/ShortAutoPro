@@ -12,6 +12,38 @@ import production_watchdog
 
 
 class ProductionWatchdogHealthTests(unittest.TestCase):
+    def test_health_contract_tracks_canonical_v2_runtime_not_retired_runtimes(self):
+        self.assertIn("media_engine_v2.py", production_health.CORE_FILES)
+        self.assertIn("render_plan_v2.py", production_health.CORE_FILES)
+        self.assertIn("render_preflight.py", production_health.CORE_FILES)
+        self.assertIn("render_engine_v2.py", production_health.CORE_FILES)
+        self.assertNotIn("media_stage_runtime.py", production_health.CORE_FILES)
+        self.assertNotIn("video_professional.py", production_health.CORE_FILES)
+        self.assertNotIn("v6_professional.py", production_health.CORE_FILES)
+
+    def test_missing_canonical_renderer_blocks_health(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            for name in production_health.CORE_FILES:
+                if name == "render_engine_v2.py":
+                    continue
+                path = base / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("# test\\n", encoding="utf-8")
+            with (
+                mock.patch.object(production_health, "BASE", base),
+                mock.patch.object(production_health, "REPORT_DIR", base / "reports" / "production"),
+                mock.patch.object(production_health.shutil, "which", return_value="/bin/tool"),
+                mock.patch.object(
+                    production_health.shutil,
+                    "disk_usage",
+                    return_value=SimpleNamespace(free=2 * 1024 * 1024 * 1024),
+                ),
+            ):
+                report = production_health.snapshot("missing-renderer", "test")
+            self.assertEqual(report["status"], "BLOCKED")
+            self.assertIn("render_engine_v2.py", report["core_files"]["missing"])
+
     def test_watchdog_detects_stale_orphaned_run(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

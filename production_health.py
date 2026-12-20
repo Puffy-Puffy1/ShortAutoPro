@@ -19,12 +19,14 @@ BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))
 REPORT_DIR = BASE / "reports" / "production"
 CORE_FILES = (
     "main.py",
-    "media_stage_runtime.py",
+    "runtime_config.py",
+    "subprocess_guard.py",
+    "media_engine_v2.py",
+    "render_plan_v2.py",
     "render_preflight.py",
+    "render_engine_v2.py",
     "production_recovery.py",
     "production_watchdog.py",
-    "video_professional.py",
-    "v6_professional.py",
     "release_gate.py",
     "resume_short_runtime.py",
 )
