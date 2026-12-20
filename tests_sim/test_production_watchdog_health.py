@@ -9,9 +9,27 @@ from unittest import mock
 
 import production_health
 import production_watchdog
+import main as canonical
 
 
 class ProductionWatchdogHealthTests(unittest.TestCase):
+    def test_short_id_validation_accepts_safe_ids(self):
+        for sid in ("20261220_173000_123456_ab12cd", "manual_run-02", "a"):
+            self.assertEqual(canonical.validate_short_id(sid), sid)
+
+    def test_short_id_validation_rejects_path_segments_and_unsafe_chars(self):
+        for sid in ("../escape", "folder/name", r"folder\\name", "..", "id with spaces", "x" * 81, ""):
+            with self.subTest(short_id=sid):
+                with self.assertRaises(ValueError):
+                    canonical.validate_short_id(sid)
+
+    def test_run_lock_rejects_unsafe_short_id_before_creating_lock_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(canonical, "LOCK_DIR", Path(tmp) / "locks"):
+                with self.assertRaises(ValueError):
+                    canonical.RunLock("../outside")
+                self.assertFalse((Path(tmp) / "outside.lock").exists())
+
     def test_health_contract_tracks_canonical_v2_runtime_not_retired_runtimes(self):
         self.assertIn("media_engine_v2.py", production_health.CORE_FILES)
         self.assertIn("render_plan_v2.py", production_health.CORE_FILES)
