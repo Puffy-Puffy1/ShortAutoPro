@@ -6,8 +6,10 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from runtime_config import env_short_id
+
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
-SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat()).strip()
+SHORT_ID = env_short_id()
 SCENE_MAP = BASE / "roteiros" / f"scene_map_{SHORT_ID}.json"
 REPORT = BASE / "roteiros" / f"visual_continuity_{SHORT_ID}.json"
 
