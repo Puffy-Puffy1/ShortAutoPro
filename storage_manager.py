@@ -5,8 +5,8 @@ import argparse,fcntl,json,os,shutil,tempfile,time
 from datetime import date
 from pathlib import Path
 from typing import Any
-from runtime_config import env_float, env_int
-BASE=Path(os.getenv("SHORTAUTOPRO_BASE",os.path.expanduser("~/ShortAutoPro"))).resolve();SID=os.getenv("SHORT_ID",date.today().isoformat()).strip();OUT=BASE/"reports"/"evolution"/f"storage_{SID}.json"
+from runtime_config import env_float, env_int, env_short_id
+BASE=Path(os.getenv("SHORTAUTOPRO_BASE",os.path.expanduser("~/ShortAutoPro"))).resolve();SID=env_short_id();OUT=BASE/"reports"/"evolution"/f"storage_{SID}.json"
 def atomic(p:Path,x:Any)->None:
  p.parent.mkdir(parents=True,exist_ok=True);fd,t=tempfile.mkstemp(prefix=f".{p.name}.",suffix=".tmp",dir=str(p.parent))
  try:
