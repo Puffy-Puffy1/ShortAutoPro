@@ -26,6 +26,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
+from runtime_config import validate_short_id
+
 VERSION = "1.0.0"
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
 STATE_DIR = BASE / ".sap_state"
@@ -51,7 +53,7 @@ def now_iso() -> str:
 
 def short_id() -> str:
     value = os.getenv("SHORT_ID", "").strip()
-    return value or datetime.now().strftime("%Y-%m-%d")
+    return validate_short_id(value or datetime.now().strftime("%Y-%m-%d"))
 
 
 def safe_float(value: Any, default: float = 0.0) -> float:
@@ -145,7 +147,7 @@ def resolve_profile(name: str | None = None) -> tuple[str, dict[str, Any]]:
 
 
 def state_path(sid: str | None = None) -> Path:
-    return STATE_DIR / f"{sid or short_id()}.json"
+    return STATE_DIR / f"{validate_short_id(sid or short_id())}.json"
 
 
 def load_state(sid: str | None = None) -> dict[str, Any]:
@@ -160,7 +162,7 @@ def load_state(sid: str | None = None) -> dict[str, Any]:
 
 
 def checkpoint(stage: str, status: str, title: str = "", sid: str | None = None) -> dict[str, Any]:
-    sid = sid or short_id()
+    sid = validate_short_id(sid or short_id())
     state = load_state(sid)
     stages = state.setdefault("stages", {})
     entry = stages.get(stage, {}) if isinstance(stages.get(stage), dict) else {}
@@ -192,7 +194,7 @@ def checkpoint(stage: str, status: str, title: str = "", sid: str | None = None)
 
 
 def finish_production(status: str = "SUCCESS", sid: str | None = None) -> dict[str, Any]:
-    sid = sid or short_id()
+    sid = validate_short_id(sid or short_id())
     state = load_state(sid)
     state["production_status"] = status.upper()
     state["finished_at"] = now_iso()
@@ -355,7 +357,7 @@ def build_inventory() -> dict[str, Any]:
 
 
 def visual_audit(sid: str | None = None) -> dict[str, Any]:
-    sid = sid or short_id()
+    sid = validate_short_id(sid or short_id())
     scene_map_path = BASE / "roteiros" / f"scene_map_{sid}.json"
     supervisor_path = BASE / "roteiros" / f"supervisor_{sid}.json"
     media_quality_path = BASE / "roteiros" / f"media_quality_{sid}.json"
@@ -466,7 +468,7 @@ def find_caption_file(sid: str) -> Path | None:
 
 
 def caption_audit(sid: str | None = None, profile_name: str | None = None) -> dict[str, Any]:
-    sid = sid or short_id()
+    sid = validate_short_id(sid or short_id())
     profile_name, profile = resolve_profile(profile_name)
     policy = profile.get("captions", {}) if isinstance(profile.get("captions"), dict) else {}
     max_words = int(policy.get("max_words_per_event", 7) or 7)
@@ -611,7 +613,7 @@ def e2e_validate(sid: str | None = None, check_black: bool = False) -> dict[str,
 
 
 def quality_score(sid: str | None = None) -> dict[str, Any]:
-    sid = sid or short_id()
+    sid = validate_short_id(sid or short_id())
     visual = visual_audit(sid)
     captions = caption_audit(sid)
     video = latest_video(sid)
