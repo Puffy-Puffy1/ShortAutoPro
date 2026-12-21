@@ -605,20 +605,60 @@ def resume(sid: str) -> int:
 
 
 def latest_incomplete() -> str | None:
+    """Select the latest production ID across both persisted state formats.
+
+    The canonical pipeline writes pipeline_<short_id>.json while the
+    evolution layer writes <short_id>.json in the same directory. Never
+    return a technical filename stem as if it were a production ID.
+    """
     if not evo.STATE_DIR.is_dir():
         return None
-    states = []
+
+    latest_by_id: dict[str, tuple[float, str]] = {}
     for path in evo.STATE_DIR.glob("*.json"):
         try:
-            states.append((path.stat().st_mtime, path))
-        except OSError:
+            modified = path.stat().st_mtime
+            data = read_json(path)
+        except (OSError, ValueError, TypeError):
             continue
-    ordered = [path for _, path in sorted(states, key=lambda item: item[0], reverse=True)]
-    for path in ordered:
-        data = read_json(path)
-        if str(data.get("production_status", "")).upper() != "SUCCESS":
-            return path.stem
-    return ordered[0].stem if ordered else None
+        if not isinstance(data, dict):
+            continue
+
+        if path.stem.startswith("pipeline_"):
+            short_id = str(
+                data.get("short_id") or path.stem[len("pipeline_"):]
+            ).strip()
+            status = str(data.get("status", "INCOMPLETE") or "INCOMPLETE").upper()
+        else:
+            short_id = str(data.get("short_id") or "").strip()
+            if not short_id or path.stem != short_id:
+                continue
+            status = str(
+                data.get("production_status", "INCOMPLETE") or "INCOMPLETE"
+            ).upper()
+
+        try:
+            short_id = canonical.validate_short_id(short_id)
+        except ValueError:
+            continue
+
+        previous = latest_by_id.get(short_id)
+        if previous is None or modified >= previous[0]:
+            latest_by_id[short_id] = (modified, status)
+
+    if not latest_by_id:
+        return None
+
+    incomplete = [
+        (short_id, modified)
+        for short_id, (modified, status) in latest_by_id.items()
+        if status != "SUCCESS"
+    ]
+    candidates = incomplete or [
+        (short_id, modified)
+        for short_id, (modified, _status) in latest_by_id.items()
+    ]
+    return max(candidates, key=lambda item: (item[1], item[0]))[0]
 
 
 def restore_generated_manifest(sid: str) -> str | None:
