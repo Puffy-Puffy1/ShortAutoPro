@@ -13,6 +13,24 @@ class LongformCliContractTests(unittest.TestCase):
     def test_run_id_accepts_safe_identifiers(self):
         self.assertEqual(longform_runtime.validate_run_id("long_20261216_abc-123"), "long_20261216_abc-123")
 
+    def test_automatic_run_ids_are_unique_within_the_same_second(self):
+        ticks = iter([
+            "20261221_200000_000001",
+            "20261221_200000_000002",
+        ])
+
+        def fake_now():
+            stamp = next(ticks)
+            return SimpleNamespace(strftime=lambda _format: stamp)
+
+        with patch.object(longform_runtime, "datetime", SimpleNamespace(now=fake_now)):
+            first = longform_runtime.run_id("História documentada")
+            second = longform_runtime.run_id("História documentada")
+
+        self.assertNotEqual(first, second)
+        self.assertEqual(longform_runtime.validate_run_id(first), first)
+        self.assertEqual(longform_runtime.validate_run_id(second), second)
+
     def test_run_id_rejects_path_segments_and_separators(self):
         for value in ("../escape", "a/b", r"a\\b", ".", "..", " "):
             with self.subTest(value=value):
