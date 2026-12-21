@@ -146,6 +146,12 @@ class LatestProductionSelectionTests(unittest.TestCase):
             )
             self._write_state(
                 state_dir,
+                "pipeline_filename_id.json",
+                {"short_id": "other_valid_id", "status": "RUNNING"},
+                400,
+            )
+            self._write_state(
+                state_dir,
                 "pipeline_good_id.json",
                 {"short_id": "good_id", "status": "RUNNING"},
                 100,
