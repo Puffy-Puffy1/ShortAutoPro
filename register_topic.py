@@ -4,6 +4,8 @@ import json
 import os
 from datetime import datetime
 
+from runtime_config import validate_short_id
+
 from topic_memory import normalizar
 
 try:
@@ -16,6 +18,10 @@ SHORT_ID = os.getenv("SHORT_ID", "").strip()
 
 if not SHORT_ID:
     raise SystemExit("ERRO: SHORT_ID ausente; assunto não será registrado.")
+try:
+    SHORT_ID = validate_short_id(SHORT_ID)
+except ValueError as exc:
+    raise SystemExit(f"SHORT_ID_INVALID={exc}") from exc
 
 ROTEIROS = os.path.join(BASE, "roteiros")
 USED_TOPIC = os.path.join(ROTEIROS, f"used_topic_{SHORT_ID}.txt")
