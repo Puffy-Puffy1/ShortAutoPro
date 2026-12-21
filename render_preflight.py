@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 from subprocess_guard import run_group
@@ -27,6 +28,14 @@ from media_emergency_fallback import editorial_scene_metadata
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
 MEDIA_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov", ".webm", ".mkv"}
 REPORT_DIR = BASE / "reports" / "production"
+_SHORT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
+
+
+def _validated_short_id(value: str) -> str:
+    sid = str(value or "").strip()
+    if not _SHORT_ID_RE.fullmatch(sid):
+        raise ValueError("short_id deve conter 1-80 caracteres: letras, números, _ ou -")
+    return sid
 
 
 def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
@@ -135,6 +144,9 @@ def _probe_media(path: Path) -> None:
 
 
 def inspect(short_id: str) -> dict[str, Any]:
+    short_id = str(short_id or "").strip()
+    if short_id:
+        short_id = _validated_short_id(short_id)
     expected = env_int("SHORT_QTD_CENAS", 12, 6, 80)
     scene_map_path = BASE / "roteiros" / f"scene_map_{short_id}.json"
     pro_plan_path = BASE / "roteiros" / f"pro_edit_plan_{short_id}.json"
@@ -366,7 +378,11 @@ def main() -> int:
     parser.add_argument("--short-id", default=os.getenv("SHORT_ID", ""))
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
-    report = inspect(args.short_id.strip())
+    try:
+        report = inspect(args.short_id)
+    except ValueError as exc:
+        print(f"RENDER_PREFLIGHT_ERROR={exc}", file=sys.stderr)
+        return 2
     if report.get("short_id"):
         _atomic_json(
             REPORT_DIR / f"render_preflight_{report['short_id']}.json",

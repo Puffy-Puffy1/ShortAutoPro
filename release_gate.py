@@ -1,11 +1,26 @@
 #!/usr/bin/env python3
 """Unified ShortAutoPro confidence score and final release decision."""
 from __future__ import annotations
-import argparse,hashlib,json,math,os,tempfile
+import argparse,hashlib,json,math,os,re,tempfile
 from datetime import date,datetime
 from pathlib import Path
 from typing import Any
-BASE=Path(os.getenv("SHORTAUTOPRO_BASE",os.path.expanduser("~/ShortAutoPro"))).resolve();SID=os.getenv("SHORT_ID",date.today().isoformat()).strip();R=BASE/"roteiros";M=BASE/"manifests";E=BASE/"reports"/"evolution";I=BASE/"reports"/"intelligence";OUT=M/f"{SID}_release.json";RENDER_IDENTITY=M/f"{SID}_render_identity.json";PRODUCTION_MANIFEST=M/f"{SID}.json";FINAL_QUALITY=M/f"{SID}_quality.json"
+BASE=Path(os.getenv("SHORTAUTOPRO_BASE",os.path.expanduser("~/ShortAutoPro"))).resolve()
+_SHORT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
+
+
+def _validated_short_id(value: str) -> str:
+ sid = str(value or "").strip()
+ if not _SHORT_ID_RE.fullmatch(sid):
+  raise ValueError("SHORT_ID deve conter 1-80 caracteres: letras, números, _ ou -")
+ return sid
+
+
+try:
+ SID=_validated_short_id(os.getenv("SHORT_ID",date.today().isoformat()))
+except ValueError as exc:
+ raise SystemExit(f"SHORT_ID_INVALID={exc}") from exc
+R=BASE/"roteiros";M=BASE/"manifests";E=BASE/"reports"/"evolution";I=BASE/"reports"/"intelligence";OUT=M/f"{SID}_release.json";RENDER_IDENTITY=M/f"{SID}_render_identity.json";PRODUCTION_MANIFEST=M/f"{SID}.json";FINAL_QUALITY=M/f"{SID}_quality.json"
 def load(p:Path)->dict[str,Any]:
  try:
   x=json.loads(p.read_text(encoding="utf-8"));return x if isinstance(x,dict) else {}
