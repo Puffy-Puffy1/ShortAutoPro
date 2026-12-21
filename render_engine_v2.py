@@ -13,6 +13,7 @@ retry/resume, and never publishes a file before output validation succeeds.
 """
 from __future__ import annotations
 import argparse
+import fcntl
 import hashlib
 import json
 import math
@@ -144,6 +145,54 @@ def validate_short_id(short_id: str) -> str:
     if not sid or not re.fullmatch(r"[A-Za-z0-9._-]+", sid) or ".." in sid:
         raise RuntimeError("RENDER_INPUT_INVALID:short_id")
     return sid
+
+class RenderLock:
+    """Exclusive per-Short lock for standalone and pipeline-driven render calls."""
+
+    def __init__(self, short_id: str):
+        self.short_id = validate_short_id(short_id)
+        self.path = BASE / ".locks" / "renders" / f"{self.short_id}.lock"
+        self.handle = None
+
+    def __enter__(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.handle = self.path.open("a+", encoding="utf-8")
+        try:
+            fcntl.flock(self.handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            self.handle.close()
+            self.handle = None
+            raise RuntimeError(f"RENDER_LOCK_ACTIVE:{self.short_id}") from exc
+        except BaseException:
+            self.handle.close()
+            self.handle = None
+            raise
+        try:
+            self.handle.seek(0)
+            self.handle.truncate()
+            self.handle.write(json.dumps({
+                "short_id": self.short_id,
+                "pid": os.getpid(),
+                "started_at": now(),
+            }))
+            self.handle.flush()
+        except BaseException:
+            try:
+                fcntl.flock(self.handle.fileno(), fcntl.LOCK_UN)
+            finally:
+                self.handle.close()
+                self.handle = None
+            raise
+        return self
+
+    def __exit__(self, *_):
+        if self.handle is not None:
+            try:
+                fcntl.flock(self.handle.fileno(), fcntl.LOCK_UN)
+            finally:
+                self.handle.close()
+                self.handle = None
+
 
 def choose_render_id(job_root: Path) -> str:
     if not job_root.exists():
@@ -648,12 +697,7 @@ def write_render_identity(short_id: str, job: Path, final_video: Path) -> Path:
     return destination
 
 
-def main() -> int:
-    parser=argparse.ArgumentParser()
-    parser.add_argument("--short-id",required=True)
-    args=parser.parse_args()
-    sid=args.short_id.strip()
-    if not sid: print("RENDER_INPUT_INVALID:empty_short_id"); return 1
+def _render_locked(sid: str) -> int:
     try:
         job=build_job(sid)
         state=read_json(job/"state.json") if (job/"state.json").is_file() else {"status":"CREATED"}
@@ -702,6 +746,30 @@ def main() -> int:
                 transition(job,"FAILED",error_code=str(exc).split(":",1)[0],error=str(exc)[-2000:])
         except Exception: pass
         print(f"RENDER_ENGINE_V2_FAILED: {exc}"); return 1
+
+
+def main() -> int:
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--short-id",required=True)
+    args=parser.parse_args()
+    try:
+        sid = validate_short_id(args.short_id)
+    except RuntimeError as exc:
+        print(str(exc))
+        return 2
+    try:
+        with RenderLock(sid):
+            return _render_locked(sid)
+    except RuntimeError as exc:
+        if str(exc).startswith("RENDER_LOCK_ACTIVE:"):
+            print(str(exc))
+            return 2
+        print(f"RENDER_ENGINE_V2_FAILED: {exc}")
+        return 1
+    except OSError as exc:
+        print(f"RENDER_LOCK_ERROR: {exc}")
+        return 1
+
 
 if __name__=="__main__":
     raise SystemExit(main())
