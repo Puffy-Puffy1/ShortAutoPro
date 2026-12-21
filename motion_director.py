@@ -3,6 +3,8 @@ import json, os, math, tempfile, re
 from datetime import date
 from pathlib import Path
 
+from runtime_config import env_short_id
+
 
 def _scene_count():
     try:
@@ -14,7 +16,7 @@ def _scene_count():
 
 EXPECTED_SCENES = _scene_count()
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro")))
-SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat()).strip()
+SHORT_ID = env_short_id()
 SCENE_MAP = BASE / "roteiros" / f"scene_map_{SHORT_ID}.json"
 MEDIA_DIR = BASE / "imagens" / f"short_{SHORT_ID}"
 OUTPUT = BASE / "roteiros" / f"motion_plan_{SHORT_ID}.json"
