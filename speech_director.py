@@ -9,7 +9,8 @@ import json,os,re,tempfile
 from datetime import date
 from pathlib import Path
 from typing import Any
-BASE=Path(os.getenv("SHORTAUTOPRO_BASE",os.path.expanduser("~/ShortAutoPro"))).resolve();SID=os.getenv("SHORT_ID",date.today().isoformat()).strip();PROFILE=os.getenv("SAP_CHANNEL_PROFILE","default").strip() or "default";R=BASE/"roteiros";SRC=R/f"short_{SID}.txt";OUT=R/f"speech_{SID}.txt";REPORT=R/f"speech_{SID}.json"
+from runtime_config import env_short_id
+BASE=Path(os.getenv("SHORTAUTOPRO_BASE",os.path.expanduser("~/ShortAutoPro"))).resolve();SID=env_short_id();PROFILE=os.getenv("SAP_CHANNEL_PROFILE","default").strip() or "default";R=BASE/"roteiros";SRC=R/f"short_{SID}.txt";OUT=R/f"speech_{SID}.txt";REPORT=R/f"speech_{SID}.json"
 PRESETS={
  "true_crime":{"hook_tempo":1.02,"body_tempo":0.99,"long_tempo":1.025,"impact_tempo":0.96,"final_tempo":0.94,"pause_ms":170,"impact_pause_ms":260},
  "cinepulsar":{"hook_tempo":1.05,"body_tempo":1.03,"long_tempo":1.06,"impact_tempo":1.00,"final_tempo":0.98,"pause_ms":120,"impact_pause_ms":190},
