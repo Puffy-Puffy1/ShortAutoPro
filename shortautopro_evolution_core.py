@@ -564,6 +564,7 @@ def ffprobe_video(path: Path) -> dict[str, Any]:
 
 def latest_video(sid: str | None = None) -> Path | None:
     if sid:
+        sid = validate_short_id(sid)
         candidate = BASE / "videos" / f"short_v6_{sid}.mp4"
         if candidate.is_file():
             return candidate
@@ -589,6 +590,7 @@ def black_frame_check(path: Path) -> dict[str, Any]:
 
 
 def e2e_validate(sid: str | None = None, check_black: bool = False) -> dict[str, Any]:
+    sid = validate_short_id(sid) if sid else None
     video = latest_video(sid)
     if video is None:
         return {"status": "BLOCK", "score": 0.0, "errors": ["video_not_found"]}
@@ -601,7 +603,7 @@ def e2e_validate(sid: str | None = None, check_black: bool = False) -> dict[str,
         if isinstance(black.get("black_events"), int) and black["black_events"] > 0:
             result["score"] = max(0.0, result["score"] - min(20.0, black["black_events"] * 5.0))
             result["status"] = "REVIEW"
-    sid_final = sid or re.sub(r"^short_v6_|\.mp4$", "", video.name)
+    sid_final = validate_short_id(sid or re.sub(r"^short_v6_|\.mp4$", "", video.name))
     result["short_id"] = sid_final
     atomic_json(REPORT_DIR / f"e2e_{sid_final}.json", result)
     return result
