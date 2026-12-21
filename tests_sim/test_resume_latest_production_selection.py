@@ -66,6 +66,48 @@ class LatestProductionSelectionTests(unittest.TestCase):
             with mock.patch.object(resume.evo, "STATE_DIR", state_dir):
                 self.assertEqual(resume.latest_incomplete(), "interrupted_01")
 
+    def test_running_evolution_stage_overrides_older_pipeline_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp)
+            self._write_state(
+                state_dir,
+                "pipeline_resuming_case.json",
+                {"short_id": "resuming_case", "status": "SUCCESS"},
+                100,
+            )
+            self._write_state(
+                state_dir,
+                "resuming_case.json",
+                {
+                    "short_id": "resuming_case",
+                    "production_status": "SUCCESS",
+                    "stages": {"render_engine_v2.py": {"status": "RUNNING"}},
+                },
+                300,
+            )
+
+            with mock.patch.object(resume.evo, "STATE_DIR", state_dir):
+                self.assertEqual(resume.latest_incomplete(), "resuming_case")
+
+    def test_newer_pipeline_success_overrides_older_evolution_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp)
+            self._write_state(
+                state_dir,
+                "completed_case.json",
+                {"short_id": "completed_case", "production_status": "FAILED"},
+                100,
+            )
+            self._write_state(
+                state_dir,
+                "pipeline_completed_case.json",
+                {"short_id": "completed_case", "status": "SUCCESS"},
+                300,
+            )
+
+            with mock.patch.object(resume.evo, "STATE_DIR", state_dir):
+                self.assertEqual(resume.latest_incomplete(), "completed_case")
+
     def test_latest_incomplete_skips_newer_successful_productions(self):
         with tempfile.TemporaryDirectory() as tmp:
             state_dir = Path(tmp)
