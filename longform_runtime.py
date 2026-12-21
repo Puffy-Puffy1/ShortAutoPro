@@ -121,7 +121,7 @@ def run_id(topic: str) -> str:
     forced = os.getenv("LONGFORM_ID", "").strip()
     if forced:
         return slugify(forced, 80)
-    return datetime.now().strftime("%Y%m%d_%H%M%S") + "_" + slugify(topic, 28)
+    return datetime.now().strftime("%Y%m%d_%H%M%S_%f") + "_" + slugify(topic, 28)
 
 
 def atomic_json(path: Path, payload: Any) -> None:
