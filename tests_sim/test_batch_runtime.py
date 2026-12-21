@@ -44,6 +44,46 @@ class BatchRuntimeTests(unittest.TestCase):
         self.assertEqual(len(set(ids)), 10)
         self.assertEqual([x["index"] for x in state["items"]], list(range(1, 11)))
 
+    def test_validate_state_rejects_unsafe_batch_and_production_ids(self):
+        self.sandbox()
+        state = br.make_state(1)
+        state["items"][0]["short_id"] = "../../outside"
+        with self.assertRaisesRegex(RuntimeError, "short_id"):
+            br.validate_state(state)
+
+        state = br.make_state(1)
+        state["batch_id"] = "../../outside"
+        with self.assertRaisesRegex(RuntimeError, "batch_id"):
+            br.validate_state(state)
+
+    def test_legacy_migration_rejects_unsafe_batch_id_before_artifact_checks(self):
+        self.sandbox()
+        data = {
+            "version": "BATCH_STATE_2.0_CONTIGUOUS",
+            "batch_id": "../../outside",
+            "total": 2,
+            "current": 1,
+        }
+        with (
+            mock.patch.object(br, "release_ok", side_effect=AssertionError("artifact access")),
+            mock.patch.object(br, "artifacts_exist", side_effect=AssertionError("artifact access")),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "batch_id"):
+                br.migrate_legacy(data)
+
+    def test_path_helpers_reject_unsafe_production_ids(self):
+        self.sandbox()
+        with self.assertRaises(ValueError):
+            br.artifact_paths("../../outside")
+        with self.assertRaises(ValueError):
+            br.last_stage("../../outside")
+        with self.assertRaises(ValueError):
+            br.output_path("../../outside")
+        with self.assertRaises(ValueError):
+            br.release_ok("../../outside")
+        with self.assertRaises(ValueError):
+            br.item_short_id("../../outside", 1)
+
     def test_partial_item_uses_resume_same_short_id(self):
         base = self.sandbox()
         state = br.make_state(2)
