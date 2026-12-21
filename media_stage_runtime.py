@@ -14,6 +14,7 @@ import subprocess
 from subprocess_guard import run_group
 from runtime_config import env_int
 from runtime_config import env_float, env_short_id
+SID = env_short_id()
 import sys
 import time
 from datetime import date
@@ -28,7 +29,6 @@ from media_provenance_capture_v1 import write_provenance
 import visual_engine_unified
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
-SID = env_short_id()
 REPORT = BASE / "reports" / "media" / f"acquisition_missing_{SID}.json"
 
 def read_report() -> dict[str, Any]:
