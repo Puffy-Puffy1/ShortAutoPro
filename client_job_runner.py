@@ -314,8 +314,25 @@ def run_job(path: Path, job: dict[str, Any], execute: bool) -> int:
         job_id = validate_safe_id(job.get("job_id"), field="job_id")
     except (AttributeError, ValueError) as exc:
         raise SystemExit(f"ERRO: {exc}") from exc
+    safe_path = _validated_job_path(path)
+    if safe_path.stem != job_id:
+        raise SystemExit("ERRO: job_id não corresponde ao nome do arquivo.")
     with ClientJobLock(job_id):
-        return _run_job_unlocked(path, job, execute)
+        # Reload under the lock so an invocation that read the file before
+        # another runner finished cannot overwrite a newer persisted state.
+        try:
+            current_job = json.loads(safe_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise SystemExit(f"ERRO: não foi possível reler o job após adquirir o lock: {exc}") from exc
+        if not isinstance(current_job, dict):
+            raise SystemExit("ERRO: job precisa ser um objeto JSON.")
+        try:
+            current_job_id = validate_safe_id(current_job.get("job_id"), field="job_id")
+        except ValueError as exc:
+            raise SystemExit(f"ERRO: {exc}") from exc
+        if current_job_id != job_id:
+            raise SystemExit("ERRO: job_id mudou antes da execução.")
+        return _run_job_unlocked(safe_path, current_job, execute)
 
 
 def main() -> int:
