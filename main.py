@@ -15,6 +15,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -36,6 +37,16 @@ BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))
 EVOLUTION = BASE / "shortautopro_evolution.py"
 STATE_DIR = BASE / ".sap_state"
 LOCK_DIR = BASE / ".locks" / "runs"
+
+_SHORT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
+
+
+def validate_short_id(value: str) -> str:
+    """Validate production IDs before using them in state or lock paths."""
+    sid = str(value or "").strip()
+    if not _SHORT_ID_RE.fullmatch(sid):
+        raise ValueError("short_id deve conter 1-80 caracteres: letras, números, _ ou -")
+    return sid
 
 DEFAULT_ENV = {
     "SAP_VQE5": "1",
@@ -126,6 +137,7 @@ def allocate_id(*, reuse_existing: bool = False) -> str:
     existing = os.getenv("SHORT_ID", "").strip()
 
     if existing:
+        existing = validate_short_id(existing)
         if reuse_existing:
             return existing
 
@@ -150,6 +162,7 @@ class RunLock:
     """Per-production lock: different Short IDs may run concurrently."""
 
     def __init__(self, sid: str):
+        sid = validate_short_id(sid)
         LOCK_DIR.mkdir(parents=True, exist_ok=True)
         self.path = LOCK_DIR / f"{sid}.lock"
         self.handle = None
@@ -189,6 +202,7 @@ class RunLock:
 
 class Pipeline:
     def __init__(self, sid: str):
+        sid = validate_short_id(sid)
         self.sid = sid
         self.state_path = STATE_DIR / f"pipeline_{sid}.json"
         self.state = {

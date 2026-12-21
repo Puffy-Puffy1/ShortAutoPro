@@ -685,6 +685,11 @@ def main() -> int:
     if not sid:
         print("Nenhuma produção encontrada para retomar.")
         return 0
+    try:
+        sid = canonical.validate_short_id(sid)
+    except ValueError as exc:
+        print(f"RESUME_ERROR=ValueError: {exc}", file=sys.stderr)
+        return 2
     if args.status:
         print(
             json.dumps(
