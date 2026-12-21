@@ -366,27 +366,47 @@ def load_state() -> dict[str, Any]:
 
 def validate_state(state: dict[str, Any]) -> None:
     try:
-        validate_short_id(state.get("batch_id"))
+        batch_id = validate_short_id(state.get("batch_id"))
     except (AttributeError, ValueError) as exc:
         raise RuntimeError("STATE_CORRUPT batch_id") from exc
     if state.get("version") != VERSION:
         raise RuntimeError("STATE_CORRUPT version")
     items = state.get("items")
-    if not isinstance(items, list) or len(items) != int(state.get("total") or 0):
+    total = state.get("total")
+    if (
+        not isinstance(items, list)
+        or isinstance(total, bool)
+        or not isinstance(total, int)
+        or len(items) != total
+        or total < 1
+        or total > MAX_TOTAL
+    ):
         raise RuntimeError("STATE_CORRUPT items")
-    seen = set()
+    seen_ids: set[str] = set()
+    seen_indices: set[int] = set()
     for item in items:
         if not isinstance(item, dict):
             raise RuntimeError("STATE_CORRUPT item")
+        index = item.get("index")
+        if isinstance(index, bool) or not isinstance(index, int) or not 1 <= index <= total:
+            raise RuntimeError("STATE_CORRUPT item_index")
+        if index in seen_indices:
+            raise RuntimeError("STATE_CORRUPT duplicate_item_index")
+        seen_indices.add(index)
         try:
             sid = validate_short_id(item.get("short_id"))
+            expected_sid = item_short_id(batch_id, index)
         except ValueError as exc:
             raise RuntimeError("STATE_CORRUPT short_id") from exc
-        if sid in seen:
+        if sid != expected_sid:
+            raise RuntimeError("STATE_CORRUPT item_identity")
+        if sid in seen_ids:
             raise RuntimeError("STATE_CORRUPT duplicate_short_id")
-        seen.add(sid)
+        seen_ids.add(sid)
         if str(item.get("status")) not in ITEM_STATES:
             raise RuntimeError("STATE_CORRUPT item_status")
+    if seen_indices != set(range(1, total + 1)):
+        raise RuntimeError("STATE_CORRUPT missing_item_index")
 
 
 def save_state(state: dict[str, Any]) -> None:
