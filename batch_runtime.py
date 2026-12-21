@@ -443,6 +443,7 @@ def command_for(item: dict[str, Any], env: dict[str, str] | None = None) -> tupl
 
 
 def run_item(state: dict[str, Any], item: dict[str, Any], recovering: bool = False) -> Failure | None:
+    validate_state(state)
     sid = validate_short_id(item["short_id"])
     index = int(item["index"])
     env = clean_env(sid)
