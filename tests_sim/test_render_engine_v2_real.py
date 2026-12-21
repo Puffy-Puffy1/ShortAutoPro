@@ -33,7 +33,7 @@ class RenderEngineV2RealTests(unittest.TestCase):
             audio=base/"audios"/f"short_{sid}.mp3"
             subprocess.run(["ffmpeg","-y","-loglevel","error","-f","lavfi","-i","sine=frequency=440:sample_rate=48000:duration=3","-c:a","libmp3lame",str(audio)],check=True,timeout=30)
             scenes=[{"scene":i,"segment":f"cena {i}","words":3} for i in range(1,7)]
-            plan=[{"scene":i,"pace_multiplier":1.0,"zoom_start":1.0,"zoom_end":1.01,"pan":"center","transition_duration":0.05} for i in range(1,7)]
+            plan=[{"scene":i,"pace_multiplier":1.0,"zoom_start":1.0,"zoom_end":1.15,"pan":"center","transition_duration":0.05} for i in range(1,7)]
             (base/"roteiros"/f"used_topic_{sid}.txt").write_text("Remotion renderer integration fixture",encoding="utf-8")
             (base/"roteiros"/f"scene_map_{sid}.json").write_text(json.dumps({"scenes":scenes}),encoding="utf-8")
             (base/"roteiros"/f"pro_edit_plan_{sid}.json").write_text(json.dumps({"scenes":plan}),encoding="utf-8")
@@ -50,6 +50,32 @@ class RenderEngineV2RealTests(unittest.TestCase):
             streams=probe["streams"]
             self.assertTrue(any(x.get("codec_type")=="video" for x in streams))
             self.assertTrue(any(x.get("codec_type")=="audio" for x in streams))
+
+            # Scene 2 starts after frame 0. This catches accidental use of
+            # composition-global time inside a Sequence-local animation.
+            def frame_signature(timestamp: float) -> bytes:
+                sample = subprocess.run(
+                    [
+                        "ffmpeg", "-v", "error", "-i", str(final),
+                        "-ss", f"{timestamp:.3f}", "-vf", "scale=96:96,format=gray",
+                        "-frames:v", "1", "-f", "rawvideo", "pipe:1",
+                    ],
+                    check=True, capture_output=True, timeout=30,
+                ).stdout
+                self.assertEqual(len(sample), 96 * 96)
+                return sample
+
+            scene_two_early = frame_signature(0.55)
+            scene_two_late = frame_signature(0.95)
+            mean_frame_delta = sum(
+                abs(left - right)
+                for left, right in zip(scene_two_early, scene_two_late)
+            ) / len(scene_two_early)
+            self.assertGreater(
+                mean_frame_delta,
+                2.0,
+                "Remotion zoom must advance within scenes after the first Sequence",
+            )
 
 if __name__=="__main__":
     unittest.main()
