@@ -45,6 +45,86 @@ class RenderEngineV2ContractTests(unittest.TestCase):
                     engine.RenderLock("../outside")
             self.assertFalse((base / ".locks").exists())
 
+    def test_prepare_render_attempt_recovers_failed_state_without_changing_job_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp)
+            (job / "state.json").write_text(
+                json.dumps({
+                    "job_id": "retry_case:render_001",
+                    "status": "FAILED",
+                    "history": [{"status": "FAILED", "at": "2026-12-21T00:00:00+00:00"}],
+                    "error_code": "FFMPEG_FAILED",
+                }),
+                encoding="utf-8",
+            )
+
+            state = engine.prepare_render_attempt(job)
+
+            self.assertEqual(state["status"], "VALIDATING_INPUT")
+            self.assertEqual(state["job_id"], "retry_case:render_001")
+            self.assertIsNone(state["error_code"])
+            self.assertEqual(
+                [entry["status"] for entry in state["history"][-3:]],
+                ["RECOVERY_PENDING", "RETRYING", "VALIDATING_INPUT"],
+            )
+
+    def test_prepare_render_attempt_recovers_every_interrupted_stage(self):
+        interrupted = (
+            "VALIDATING_INPUT",
+            "READY",
+            "RENDERING",
+            "RENDERED",
+            "VALIDATING_OUTPUT",
+        )
+        for previous_status in interrupted:
+            with self.subTest(previous_status=previous_status), tempfile.TemporaryDirectory() as tmp:
+                job = Path(tmp)
+                (job / "state.json").write_text(
+                    json.dumps({
+                        "job_id": "interrupted_case:render_001",
+                        "status": previous_status,
+                        "history": [{"status": previous_status, "at": "2026-12-21T00:00:00+00:00"}],
+                    }),
+                    encoding="utf-8",
+                )
+
+                state = engine.prepare_render_attempt(job)
+
+                self.assertEqual(state["status"], "VALIDATING_INPUT")
+                self.assertEqual(state["job_id"], "interrupted_case:render_001")
+                statuses = [entry["status"] for entry in state["history"]]
+                self.assertIn("RENDER_INTERRUPTED", [entry.get("error_code") for entry in state["history"]])
+                self.assertEqual(statuses[-4:], ["FAILED", "RECOVERY_PENDING", "RETRYING", "VALIDATING_INPUT"])
+
+    def test_prepare_render_attempt_starts_created_job_normally(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp)
+            (job / "state.json").write_text(
+                json.dumps({"job_id": "fresh_case:render_001", "status": "CREATED", "history": []}),
+                encoding="utf-8",
+            )
+
+            state = engine.prepare_render_attempt(job)
+
+            self.assertEqual(state["status"], "VALIDATING_INPUT")
+            self.assertEqual(state["job_id"], "fresh_case:render_001")
+            self.assertEqual([entry["status"] for entry in state["history"]], ["VALIDATING_INPUT"])
+
+    def test_cancelled_render_cannot_be_restarted_implicitly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp)
+            cancelled = {
+                "job_id": "cancelled_case:render_001",
+                "status": "CANCELLED",
+                "history": [{"status": "CANCELLED", "at": "2026-12-21T00:00:00+00:00"}],
+            }
+            (job / "state.json").write_text(json.dumps(cancelled), encoding="utf-8")
+
+            with self.assertRaisesRegex(RuntimeError, "RENDER_RESUME_INVALID:state:CANCELLED"):
+                engine.prepare_render_attempt(job)
+
+            self.assertEqual(json.loads((job / "state.json").read_text(encoding="utf-8")), cancelled)
+
     def test_state_machine_rejects_arbitrary_transition(self):
         with tempfile.TemporaryDirectory() as tmp:
             job = Path(tmp)
