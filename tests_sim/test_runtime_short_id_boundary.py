@@ -52,6 +52,13 @@ STAGES = (
     "midia",
     "register_topic",
     "professional_quality_gate",
+    "v6_professional",
+    "video_professional",
+    "visual_director",
+    "visual_qa",
+    "visual_continuity_engine",
+    "visual_media_refresh",
+    "visual_score_engine",
 )
 
 CLI_STAGES = (
@@ -112,6 +119,51 @@ class RuntimeShortIdBoundaryTests(unittest.TestCase):
                     f"{module} created artifacts before ID validation",
                 )
 
+
+    def test_visual_state_helpers_reject_unsafe_ids_before_path_access(self):
+        code = """
+import visual_engine_unified as unified
+import visual_selection_engine_v4 as vse
+
+checks = (
+    (unified._sid, ({"short_id": "../outside"},)),
+    (unified._state_path, ("../outside",)),
+    (unified._selection_path, ("../outside",)),
+    (vse.load_state, ("../outside",)),
+    (vse.save_state, ("../outside", {})),
+    (vse.write_audit, ("../outside", 1, {})),
+)
+for function, args in checks:
+    try:
+        function(*args)
+    except ValueError:
+        continue
+    raise SystemExit(f"unsafe ID accepted by {function.__name__}")
+print("VISUAL_SHORT_ID_BOUNDARY=PASS")
+"""
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            env = os.environ.copy()
+            env.update({
+                "SHORTAUTOPRO_BASE": str(base),
+                "SHORT_ID": "safe_default",
+            })
+            proc = subprocess.run(
+                [sys.executable, "-c", code],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+            self.assertEqual(
+                proc.returncode, 0,
+                f"visual path boundary failed: {proc.stdout}\\n{proc.stderr}",
+            )
+            self.assertIn("VISUAL_SHORT_ID_BOUNDARY=PASS", proc.stdout)
+            self.assertFalse((base / "temp").exists())
+            self.assertFalse((base / "manifests" / "vse4").exists())
 
     def test_cli_sidecars_reject_unsafe_ids_before_writing_reports(self):
         for module, *command in CLI_STAGES:
