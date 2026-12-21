@@ -15,10 +15,11 @@ from datetime import date
 from pathlib import Path
 
 from visual_shot_policy import resolve_shot_type
+from runtime_config import env_short_id
 
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro")))
-SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat()).strip()
+SHORT_ID = env_short_id()
 try:
     EXPECTED = int(os.getenv("SHORT_QTD_CENAS", "12"))
 except (TypeError, ValueError):
