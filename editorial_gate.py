@@ -5,16 +5,15 @@ import json
 import glob
 from datetime import date
 
+from runtime_config import env_short_id
+
 BASE = os.path.abspath(
     os.path.expanduser(
         os.getenv("SHORTAUTOPRO_BASE", "~/ShortAutoPro")
     )
 )
 
-SHORT_ID = os.getenv(
-    "SHORT_ID",
-    date.today().isoformat()
-)
+SHORT_ID = env_short_id()
 
 try:
     QTD_CENAS = int(
