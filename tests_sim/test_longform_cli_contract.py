@@ -1,3 +1,5 @@
+import json
+import os
 import sys
 import tempfile
 import unittest
@@ -100,6 +102,168 @@ class LongformCliContractTests(unittest.TestCase):
     def test_resume_rejects_unsafe_run_id(self):
         with self.assertRaises(ValueError):
             longform_runtime.resume("../escape")
+
+    def test_resume_rejects_changed_minutes_chapters_or_profile(self):
+        original = {
+            "run_id": "immutable_run",
+            "topic": "Tema factual",
+            "target_minutes": 15,
+            "chapter_count": 6,
+            "profile": "true_crime",
+            "status": "PARTIAL",
+            "chapters": [],
+        }
+        requests = (
+            (20, 6, "true_crime", "target_minutes"),
+            (15, 8, "true_crime", "chapter_count"),
+            (15, 6, "documentary", "profile"),
+        )
+
+        for minutes, chapters, profile, field in requests:
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                state_root = root / "state"
+                state_root.mkdir()
+                state_path = state_root / "immutable_run.json"
+                original_text = json.dumps(original)
+                state_path.write_text(original_text, encoding="utf-8")
+
+                with (
+                    patch.object(longform_runtime, "BASE", root),
+                    patch.object(longform_runtime, "RUN_ROOT", state_root),
+                    patch.object(longform_runtime, "MEDIA_ROOT", root / "media"),
+                    patch.object(longform_runtime, "require_runtime"),
+                    patch.object(longform_runtime, "safe_profile", return_value={}),
+                ):
+                    with self.assertRaisesRegex(
+                        RuntimeError, f"LONGFORM_RESUME_CONFIG_MISMATCH:{field}"
+                    ):
+                        longform_runtime.execute(
+                            "Tema factual", minutes, chapters, profile,
+                            existing_id="immutable_run",
+                        )
+
+                self.assertEqual(state_path.read_text(encoding="utf-8"), original_text)
+                self.assertFalse((root / "media" / "immutable_run").exists())
+
+    def test_resume_rejects_corrupt_or_non_object_state_without_overwriting(self):
+        for invalid_text in ("{not-json", "[]"):
+            with self.subTest(state=invalid_text), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                state_root = root / "state"
+                state_root.mkdir()
+                state_path = state_root / "corrupt_run.json"
+                state_path.write_text(invalid_text, encoding="utf-8")
+
+                with (
+                    patch.object(longform_runtime, "BASE", root),
+                    patch.object(longform_runtime, "RUN_ROOT", state_root),
+                    patch.object(longform_runtime, "MEDIA_ROOT", root / "media"),
+                    patch.object(longform_runtime, "require_runtime"),
+                    patch.object(longform_runtime, "safe_profile", return_value={}),
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "LONGFORM_STATE_INVALID"):
+                        longform_runtime.execute(
+                            "Tema factual", 15, 6, "true_crime",
+                            existing_id="corrupt_run",
+                        )
+
+                self.assertEqual(state_path.read_text(encoding="utf-8"), invalid_text)
+                self.assertFalse((root / "media" / "corrupt_run").exists())
+
+    def test_resume_rejects_mismatched_or_missing_saved_run_identity(self):
+        states = (
+            {
+                "run_id": "different_run",
+                "topic": "Tema factual",
+                "target_minutes": 15,
+                "chapter_count": 6,
+                "profile": "true_crime",
+            },
+            {
+                "run_id": "identity_run",
+                "target_minutes": 15,
+                "chapter_count": 6,
+                "profile": "true_crime",
+            },
+        )
+
+        for state in states:
+            with self.subTest(state=state), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                state_root = root / "state"
+                state_root.mkdir()
+                state_path = state_root / "identity_run.json"
+                original_text = json.dumps(state)
+                state_path.write_text(original_text, encoding="utf-8")
+
+                with (
+                    patch.object(longform_runtime, "BASE", root),
+                    patch.object(longform_runtime, "RUN_ROOT", state_root),
+                    patch.object(longform_runtime, "MEDIA_ROOT", root / "media"),
+                    patch.object(longform_runtime, "require_runtime"),
+                    patch.object(longform_runtime, "safe_profile", return_value={}),
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "LONGFORM_STATE_INVALID"):
+                        longform_runtime.execute(
+                            "Tema factual", 15, 6, "true_crime",
+                            existing_id="identity_run",
+                        )
+
+                self.assertEqual(state_path.read_text(encoding="utf-8"), original_text)
+                self.assertFalse((root / "media" / "identity_run").exists())
+
+    def test_latest_run_id_skips_disappearing_corrupt_and_mismatched_states(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            valid = root / "valid_run.json"
+            valid.write_text(
+                json.dumps({"run_id": "valid_run", "topic": "Tema válido"}),
+                encoding="utf-8",
+            )
+            os.utime(valid, (100, 100))
+
+            corrupt = root / "corrupt_run.json"
+            corrupt.write_text("{not-json", encoding="utf-8")
+            os.utime(corrupt, (400, 400))
+
+            mismatched = root / "mismatched_name.json"
+            mismatched.write_text(
+                json.dumps({"run_id": "different_run", "topic": "Outro tema"}),
+                encoding="utf-8",
+            )
+            os.utime(mismatched, (300, 300))
+
+            missing = root / "disappeared.json"
+
+            class StateDirectory:
+                def is_dir(self):
+                    return True
+
+                def glob(self, _pattern):
+                    return iter((missing, corrupt, mismatched, valid))
+
+            with patch.object(longform_runtime, "RUN_ROOT", StateDirectory()):
+                self.assertEqual(longform_runtime.latest_run_id(), "valid_run")
+
+    def test_latest_run_id_returns_newest_valid_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            older = root / "older_run.json"
+            older.write_text(
+                json.dumps({"run_id": "older_run", "topic": "Tema antigo"}),
+                encoding="utf-8",
+            )
+            os.utime(older, (100, 100))
+            newer = root / "newer_run.json"
+            newer.write_text(
+                json.dumps({"run_id": "newer_run", "topic": "Tema novo"}),
+                encoding="utf-8",
+            )
+            os.utime(newer, (200, 200))
+
+            with patch.object(longform_runtime, "RUN_ROOT", root):
+                self.assertEqual(longform_runtime.latest_run_id(), "newer_run")
 
     def test_main_dispatches_longform_run_command(self):
         argv = [
