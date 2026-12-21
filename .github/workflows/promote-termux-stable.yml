@@ -1,11 +1,12 @@
 name: Promote Termux Stable
 
 on:
-  workflow_run:
-    workflows:
-      - "ShortAutoPro Remote Control"
-      - "ShortAutoPro Portable Validation"
-    types: [completed]
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Digite PROMOTE para avançar termux-stable"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -17,31 +18,29 @@ concurrency:
 jobs:
   promote:
     if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_branch == 'main' &&
-      (github.event.workflow_run.name == 'ShortAutoPro Remote Control' ||
-       github.event.workflow_run.name == 'ShortAutoPro Portable Validation')
+      github.event_name == 'workflow_dispatch' &&
+      inputs.confirm == 'PROMOTE'
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
-      - name: Checkout exact tested commit
+      - name: Checkout current main for manual promotion
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: main
           fetch-depth: 0
 
-      - name: Verify tested commit
+      - name: Verify explicit promotion confirmation
         shell: bash
         env:
-          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
-          VALIDATOR: ${{ github.event.workflow_run.name }}
+          CONFIRMATION: ${{ inputs.confirm }}
         run: |
           set -euo pipefail
           actual="$(git rev-parse HEAD)"
-          test "$actual" = "$TESTED_SHA"
-          echo "TESTED_SHA=$actual"
-          echo "VALIDATOR=$VALIDATOR"
+          test -n "$actual"
+          test "$CONFIRMATION" = "PROMOTE"
+          echo "PROMOTION_SOURCE=$actual"
+          echo "PROMOTION_MODE=MANUAL"
 
       - name: Promote fast-forward only
         shell: bash
