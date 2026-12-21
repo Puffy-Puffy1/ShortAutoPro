@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Unified ShortAutoPro confidence score and final release decision."""
 from __future__ import annotations
-import argparse,hashlib,json,math,os,re,sys,tempfile
+import argparse,hashlib,json,math,os,re,tempfile
 from datetime import date,datetime
 from pathlib import Path
 from typing import Any
