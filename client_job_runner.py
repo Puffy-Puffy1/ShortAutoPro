@@ -128,12 +128,12 @@ def ensure_items(job: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def output_ok(short_id: str) -> bool:
-    video = BASE / "videos" / f"short_v6_{short_id}.mp4"
-    quality = BASE / "manifests" / f"{short_id}_quality.json"
     try:
         short_id = validate_safe_id(short_id, field="short_id")
     except ValueError:
         return False
+    video = BASE / "videos" / f"short_v6_{short_id}.mp4"
+    quality = BASE / "manifests" / f"{short_id}_quality.json"
     if not video.is_file() or video.stat().st_size <= 0 or not quality.is_file():
         return False
     try:
