@@ -13,12 +13,14 @@ import shutil
 import tempfile
 from datetime import date
 from pathlib import Path
+
+from runtime_config import env_short_id
 from typing import Any
 
 import professional_edit_director as director
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
-SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat()).strip()
+SHORT_ID = env_short_id()
 PLAN = BASE / "roteiros" / f"pro_edit_plan_{SHORT_ID}.json"
 BACKUP = BASE / "roteiros" / f"pro_edit_plan_pre_repair_{SHORT_ID}.json"
 

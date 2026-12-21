@@ -18,10 +18,10 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 from subprocess_guard import check_output_group, run_group
-from runtime_config import env_int
+from runtime_config import env_int, env_short_id
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
-SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat()).strip()
+SHORT_ID = env_short_id()
 
 
 def expected_scenes() -> int:

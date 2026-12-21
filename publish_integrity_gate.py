@@ -8,11 +8,12 @@ import tempfile
 from datetime import date
 from pathlib import Path
 
+from runtime_config import env_short_id
 from source_identity import detectar_alias
 
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro")))
-SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat()).strip()
+SHORT_ID = env_short_id()
 R = BASE / "roteiros"
 
 PUBLISH_TXT = R / f"publish_{SHORT_ID}.txt"

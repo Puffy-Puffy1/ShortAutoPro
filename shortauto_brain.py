@@ -20,6 +20,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from runtime_config import validate_short_id
+
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
 SID = os.getenv("SHORT_ID", "").strip()
 CHANNEL = os.getenv("SAP_CHANNEL_PROFILE", "default").strip() or "default"
@@ -638,10 +640,20 @@ def main() -> int:
     record_cmd.add_argument("--subscribers", type=float, default=0)
     args = parser.parse_args()
     if args.command == "record":
+        try:
+            args.short_id = validate_short_id(args.short_id)
+        except ValueError as exc:
+            print(f"ERRO SHORTAUTO BRAIN: {exc}")
+            return 1
         return record_metrics(args)
     sid = str(args.short_id or "").strip()
     if not sid:
         print("ERRO SHORTAUTO BRAIN: SHORT_ID vazio")
+        return 1
+    try:
+        sid = validate_short_id(sid)
+    except ValueError as exc:
+        print(f"ERRO SHORTAUTO BRAIN: {exc}")
         return 1
     if args.command == "prepare":
         prepare(sid)

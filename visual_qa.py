@@ -18,14 +18,14 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from runtime_config import env_float, env_int
+from runtime_config import env_float, env_int, env_short_id
 from media_emergency_fallback import editorial_scene_metadata
 from subprocess_guard import check_output_group, run_group
 
 BASE = Path(
     os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))
 ).resolve()
-SID = os.getenv("SHORT_ID", date.today().isoformat()).strip()
+SID = env_short_id()
 MEDIA = BASE / "imagens" / f"short_{SID}"
 VIDEO = BASE / "videos" / f"short_v6_{SID}.mp4"
 MAP = BASE / "roteiros" / f"scene_map_{SID}.json"

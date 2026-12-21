@@ -19,6 +19,7 @@ from pathlib import Path
 import main as canonical
 from production_profiler import begin_run as profile_begin_run
 from production_profiler import record as profile_record
+from runtime_config import validate_short_id
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
 
@@ -165,6 +166,10 @@ def main() -> int:
     sid = args.short_id.strip()
     if not sid:
         raise SystemExit("--short-id vazio")
+    try:
+        sid = validate_short_id(sid)
+    except ValueError as exc:
+        raise SystemExit(f"SHORT_ID_INVALID={exc}") from exc
 
     canonical.source_config()
     canonical.setup_env()

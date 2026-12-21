@@ -18,10 +18,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 from subprocess_guard import run_group
-from runtime_config import env_float
+from runtime_config import env_float, validate_short_id
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
 SHORT_ID = os.getenv("SHORT_ID", "").strip()
+if SHORT_ID:
+    try:
+        SHORT_ID = validate_short_id(SHORT_ID)
+    except ValueError as exc:
+        raise SystemExit(f"SHORT_ID_INVALID={exc}") from exc
 PLAN = BASE / "roteiros" / f"pro_edit_plan_{SHORT_ID}.json"
 RUNTIME = BASE / "roteiros" / f"pro_edit_runtime_{SHORT_ID}.json"
 CAPTION = BASE / "roteiros" / f"pro_caption_{SHORT_ID}.json"

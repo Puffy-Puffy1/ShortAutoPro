@@ -18,8 +18,10 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from runtime_config import env_short_id
+
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
-SID = os.getenv("SHORT_ID", date.today().isoformat()).strip()
+SID = env_short_id()
 R = BASE / "roteiros"
 MAP = R / f"scene_map_{SID}.json"
 VI = R / f"visual_intelligence_6_{SID}.json"

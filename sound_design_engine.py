@@ -3,10 +3,11 @@
 from __future__ import annotations
 import json, os, tempfile
 from datetime import date
+from runtime_config import env_short_id
 from pathlib import Path
 from typing import Any
 
-BASE=Path(os.getenv("SHORTAUTOPRO_BASE",os.path.expanduser("~/ShortAutoPro"))).resolve(); SID=os.getenv("SHORT_ID",date.today().isoformat()).strip(); PROFILE=os.getenv("SAP_CHANNEL_PROFILE","default").strip() or "default"
+BASE=Path(os.getenv("SHORTAUTOPRO_BASE",os.path.expanduser("~/ShortAutoPro"))).resolve(); SID=env_short_id(); PROFILE=os.getenv("SAP_CHANNEL_PROFILE","default").strip() or "default"
 R=BASE/"roteiros"; MAP=R/f"scene_map_{SID}.json"; PLAN=R/f"pro_edit_plan_{SID}.json"; OUT=R/f"sound_design_{SID}.json"
 PRESETS={
  "true_crime":{"music_mood":"dark_tension","music_volume":0.035,"duck_ratio":7.0,"ambience":"restrained","sfx_density":0.24},

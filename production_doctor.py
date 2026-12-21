@@ -17,6 +17,7 @@ from typing import Any
 
 import production_profiler
 import release_artifact_guard
+from runtime_config import validate_short_id
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
 REPORT_DIR = BASE / "reports" / "production"
@@ -82,7 +83,13 @@ def latest_short_id() -> str:
         except OSError:
             pass
 
-    return max(candidates, default=(0.0, ""))[1]
+    valid_candidates = []
+    for modified, sid in candidates:
+        try:
+            valid_candidates.append((modified, validate_short_id(sid)))
+        except ValueError:
+            continue
+    return max(valid_candidates, default=(0.0, ""))[1]
 
 
 def media_inventory(sid: str) -> dict[str, Any]:
@@ -151,6 +158,7 @@ def _missing_scenes(sid: str) -> list[int]:
 
 
 def diagnose(sid: str) -> dict[str, Any]:
+    sid = validate_short_id(sid)
     state = read_json(BASE / ".sap_state" / f"pipeline_{sid}.json", {})
     release = read_json(BASE / "manifests" / f"{sid}_release.json", {})
     quality = read_json(BASE / "manifests" / f"{sid}_quality.json", {})
@@ -337,7 +345,11 @@ def main() -> int:
     if not sid:
         print("ERRO: nenhuma produção encontrada")
         return 1
-    report = diagnose(sid)
+    try:
+        report = diagnose(sid)
+    except ValueError as exc:
+        print(f"SHORT_ID_INVALID={exc}")
+        return 1
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:

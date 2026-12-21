@@ -15,10 +15,12 @@ import re
 import tempfile
 from datetime import date, datetime
 from pathlib import Path
+
+from runtime_config import env_short_id
 from typing import Any
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
-SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat()).strip()
+SHORT_ID = env_short_id()
 PROFILE = os.getenv("SAP_CHANNEL_PROFILE", "default").strip() or "default"
 ASS = BASE / "videos" / f"short_{SHORT_ID}.ass"
 AUDIT_ASS = BASE / "temp" / SHORT_ID / f"short_{SHORT_ID}.ass"

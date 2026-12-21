@@ -9,8 +9,8 @@ import requests
 from wikimedia_source import buscar_wikimedia_fotos,salvar_credito
 from evidence_guard import avaliar_evidencia
 from subprocess_guard import run_group
-from runtime_config import env_float, env_int
-BASE=Path(os.getenv("SHORTAUTOPRO_BASE",os.path.expanduser("~/ShortAutoPro"))).resolve();SID=os.getenv("SHORT_ID",date.today().isoformat()).strip();R=BASE/"roteiros";MAP=R/f"scene_map_{SID}.json";PLAN=R/f"pro_edit_plan_{SID}.json";OUT=R/f"multi_asset_{SID}.json";DIR=BASE/"imagens"/f"short_{SID}_secondary"
+from runtime_config import env_float, env_int, env_short_id
+BASE=Path(os.getenv("SHORTAUTOPRO_BASE",os.path.expanduser("~/ShortAutoPro"))).resolve();SID=env_short_id();R=BASE/"roteiros";MAP=R/f"scene_map_{SID}.json";PLAN=R/f"pro_edit_plan_{SID}.json";OUT=R/f"multi_asset_{SID}.json";DIR=BASE/"imagens"/f"short_{SID}_secondary"
 MAX_ASSET_BYTES=env_int("SAP_MULTI_ASSET_MAX_BYTES",40*1024*1024,2*1024*1024,100*1024*1024)
 MAX_DOWNLOAD_SECONDS=env_float("SAP_MULTI_ASSET_DOWNLOAD_SECONDS",20.0,8.0,60.0)
 def load(p:Path)->dict[str,Any]:

@@ -11,6 +11,8 @@ import json
 
 import inspect
 
+from runtime_config import validate_short_id
+
 
 ROOT = os.path.abspath(os.environ.get("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro")))
 
@@ -2278,6 +2280,7 @@ def resolution_bonus(candidate):
 
 def load_state(short_id):
 
+    short_id = validate_short_id(short_id)
     path = (
         ROOT
         / "temp"
@@ -2312,6 +2315,7 @@ def load_state(short_id):
 
 def save_state(short_id, state):
 
+    short_id = validate_short_id(short_id)
     path = (
         ROOT
         / "temp"
@@ -4553,6 +4557,7 @@ def write_audit(
     data,
 ):
 
+    short_id = validate_short_id(short_id)
     directory = (
         ROOT
         / "manifests"
@@ -4622,6 +4627,7 @@ def choose_from_context(
         "SHORT_ID",
         "unknown",
     ).strip() or "unknown"
+    sid = validate_short_id(sid)
 
     scene_no = scene_number(
         local_ns

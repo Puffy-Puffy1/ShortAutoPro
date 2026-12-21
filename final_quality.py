@@ -9,8 +9,10 @@ import tempfile
 from datetime import date
 from pathlib import Path
 
+from runtime_config import env_short_id
+
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro")))
-SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat()).strip()
+SHORT_ID = env_short_id()
 
 try:
     QTD_CENAS = int(os.getenv("SHORT_QTD_CENAS", "12"))

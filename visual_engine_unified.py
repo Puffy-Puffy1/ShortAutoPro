@@ -15,6 +15,7 @@ from typing import Any
 
 import visual_selection_engine_v4 as vse
 from media_must_verifier import verified_must
+from runtime_config import validate_short_id
 
 ROOT = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
 VERSION = "5.3_CANONICAL_COMMIT_LEDGER"
@@ -26,11 +27,12 @@ def _sid(ctx: Any = None) -> str:
         for key in ("SHORT_ID", "short_id"):
             value = ctx.get(key)
             if value:
-                return str(value)
-    return os.getenv("SHORT_ID", "default")
+                return validate_short_id(value)
+    return validate_short_id(os.getenv("SHORT_ID", "default"))
 
 
 def _state_path(sid: str) -> Path:
+    sid = validate_short_id(sid)
     return ROOT / "temp" / f"visual_unified_state_{sid}.json"
 
 
@@ -39,6 +41,7 @@ def _empty_state() -> dict[str, list[Any]]:
 
 
 def _selection_path(sid: str) -> Path:
+    sid = validate_short_id(sid)
     return ROOT / "roteiros" / f"selected_media_{sid}.json"
 
 

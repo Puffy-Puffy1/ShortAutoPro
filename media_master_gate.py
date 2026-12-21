@@ -8,6 +8,8 @@ import subprocess
 import time
 from datetime import date
 
+from runtime_config import env_short_id
+
 from media_emergency_fallback import editorial_scene_metadata
 
 try:
@@ -16,7 +18,7 @@ except Exception:
     _sap_provider_snapshot = None
 
 BASE = os.path.abspath(os.path.expanduser(os.getenv("SHORTAUTOPRO_BASE", "~/ShortAutoPro")))
-SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat())
+SHORT_ID = env_short_id()
 
 try:
     QTD_CENAS = int(os.getenv("SHORT_QTD_CENAS", "12"))

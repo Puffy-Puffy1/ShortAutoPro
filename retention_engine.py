@@ -10,8 +10,10 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from runtime_config import env_short_id
+
 BASE=Path(os.getenv("SHORTAUTOPRO_BASE",os.path.expanduser("~/ShortAutoPro"))).resolve()
-SID=os.getenv("SHORT_ID",date.today().isoformat()).strip()
+SID=env_short_id()
 R=BASE/"roteiros"; SCRIPT=R/f"short_{SID}.txt"; MAP=R/f"scene_map_{SID}.json"; PLAN=R/f"pro_edit_plan_{SID}.json"; REPORT=R/f"retention_{SID}.json"
 
 

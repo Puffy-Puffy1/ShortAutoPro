@@ -8,7 +8,7 @@ import time
 from datetime import date
 
 from gemini_runtime import generate_text
-from runtime_config import env_int
+from runtime_config import env_int, env_short_id
 
 VERSION = "3.7"
 if __name__ == "__main__" and "--version" in sys.argv[1:]:
@@ -16,7 +16,7 @@ if __name__ == "__main__" and "--version" in sys.argv[1:]:
     raise SystemExit(0)
 
 BASE = os.path.abspath(os.path.expanduser(os.getenv("SHORTAUTOPRO_BASE", "~/ShortAutoPro")))
-SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat())
+SHORT_ID = env_short_id()
 API_KEY = os.getenv("GEMINI_API_KEY", "")
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 QTD_CENAS = env_int("SHORT_QTD_CENAS", 12, 6, 80)

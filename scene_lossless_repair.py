@@ -6,8 +6,10 @@ import re
 import unicodedata
 from datetime import date
 
+from runtime_config import env_short_id
+
 BASE = os.path.abspath(os.environ.get("SHORTAUTOPRO_BASE") or os.path.expanduser("~/ShortAutoPro"))
-SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat())
+SHORT_ID = env_short_id()
 
 try:
     QTD_CENAS = int(os.getenv("SHORT_QTD_CENAS", "12"))

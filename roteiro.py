@@ -7,6 +7,8 @@ import sys
 import time
 from datetime import date
 
+from runtime_config import env_short_id
+
 from gemini_runtime import (
     GeminiInvalidResponse,
     GeminiTemporaryUnavailable,
@@ -32,7 +34,7 @@ BASE = os.path.abspath(os.path.expanduser(os.getenv("SHORTAUTOPRO_BASE", "~/Shor
 ROTEIRO_DIR = os.path.join(BASE, "roteiros")
 os.makedirs(ROTEIRO_DIR, exist_ok=True)
 
-SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat())
+SHORT_ID = env_short_id()
 GEMINI_KEY = os.getenv("GEMINI_API_KEY")
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 TEMA = os.getenv("SHORT_TEMA", "mistérios, casos inexplicáveis e true crime")
