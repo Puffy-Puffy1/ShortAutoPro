@@ -170,6 +170,48 @@ class LongformCliContractTests(unittest.TestCase):
                 self.assertEqual(state_path.read_text(encoding="utf-8"), invalid_text)
                 self.assertFalse((root / "media" / "corrupt_run").exists())
 
+    def test_resume_rejects_mismatched_or_missing_saved_run_identity(self):
+        states = (
+            {
+                "run_id": "different_run",
+                "topic": "Tema factual",
+                "target_minutes": 15,
+                "chapter_count": 6,
+                "profile": "true_crime",
+            },
+            {
+                "run_id": "identity_run",
+                "target_minutes": 15,
+                "chapter_count": 6,
+                "profile": "true_crime",
+            },
+        )
+
+        for state in states:
+            with self.subTest(state=state), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                state_root = root / "state"
+                state_root.mkdir()
+                state_path = state_root / "identity_run.json"
+                original_text = json.dumps(state)
+                state_path.write_text(original_text, encoding="utf-8")
+
+                with (
+                    patch.object(longform_runtime, "BASE", root),
+                    patch.object(longform_runtime, "RUN_ROOT", state_root),
+                    patch.object(longform_runtime, "MEDIA_ROOT", root / "media"),
+                    patch.object(longform_runtime, "require_runtime"),
+                    patch.object(longform_runtime, "safe_profile", return_value={}),
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "LONGFORM_STATE_INVALID"):
+                        longform_runtime.execute(
+                            "Tema factual", 15, 6, "true_crime",
+                            existing_id="identity_run",
+                        )
+
+                self.assertEqual(state_path.read_text(encoding="utf-8"), original_text)
+                self.assertFalse((root / "media" / "identity_run").exists())
+
     def test_main_dispatches_longform_run_command(self):
         argv = [
             "main.py", "longform", "run",
