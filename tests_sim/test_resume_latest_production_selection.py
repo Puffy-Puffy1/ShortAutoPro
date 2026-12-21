@@ -110,6 +110,25 @@ class LatestProductionSelectionTests(unittest.TestCase):
             with mock.patch.object(resume.evo, "STATE_DIR", state_dir):
                 self.assertEqual(resume.latest_incomplete(), "completed_latest")
 
+    def test_evolution_id_starting_with_pipeline_prefix_is_not_misclassified(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp)
+            self._write_state(
+                state_dir,
+                "pipeline_project.json",
+                {"short_id": "pipeline_project", "production_status": "SUCCESS"},
+                300,
+            )
+            self._write_state(
+                state_dir,
+                "current_incomplete.json",
+                {"short_id": "current_incomplete", "production_status": "FAILED"},
+                200,
+            )
+
+            with mock.patch.object(resume.evo, "STATE_DIR", state_dir):
+                self.assertEqual(resume.latest_incomplete(), "current_incomplete")
+
     def test_invalid_or_mismatched_state_files_are_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:
             state_dir = Path(tmp)
