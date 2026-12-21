@@ -46,6 +46,37 @@ class ClientJobStatusReportingTests(unittest.TestCase):
             cjr.ClientJobLock("../outside")
         self.assertFalse((self.base / ".locks").exists())
 
+    def test_runner_reloads_current_job_state_after_acquiring_lock(self):
+        stored_job = {
+            "job_id": "job_fresh",
+            "client": "teste",
+            "topic": "Caso real",
+            "topic_mode": "exact",
+            "quantity": 1,
+            "language": "pt-BR",
+            "profile": "default",
+            "status": "PASS",
+            "items": [{
+                "index": 1,
+                "short_id": "client_job_fresh_001",
+                "status": "PASS",
+            }],
+        }
+        stale_snapshot = json.loads(json.dumps(stored_job))
+        stale_snapshot["status"] = "QUEUED"
+        stale_snapshot["items"][0]["status"] = "PENDING"
+        path = cjr.JOBS / "job_fresh.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(stored_job), encoding="utf-8")
+
+        with mock.patch.object(cjr, "output_ok", return_value=True):
+            rc = cjr.run_job(path, stale_snapshot, execute=False)
+
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(rc, 0)
+        self.assertEqual(saved["status"], "PASS")
+        self.assertEqual(saved["items"][0]["status"], "PASS")
+
     def test_explicit_job_id_cannot_traverse_outside_jobs_directory(self):
         outside = self.base / "outside.json"
         original = '{"safe": true}'
