@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
 
-# SHORTAUTOPRO VSE42 IMPORT
-from visual_pipeline_bridge_v42 import (
-    enabled as _vse42_enabled,
-    finalize_pool as _vse42_finalize_pool,
-    note_success as _vse42_note_success,
-    commit_media as _vse42_commit_media,
-    install_search_rescue as _vse42_install_search_rescue,
-)
-
-
 import subprocess
 import os
 import sys
@@ -32,6 +22,16 @@ from subprocess_guard import run_group
 from runtime_config import env_float, env_int, env_short_id
 BASE = os.path.abspath(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro")))
 SHORT_ID = env_short_id()
+
+# Import the visual bridge only after the production ID is validated.
+from visual_pipeline_bridge_v42 import (
+    enabled as _vse42_enabled,
+    finalize_pool as _vse42_finalize_pool,
+    note_success as _vse42_note_success,
+    commit_media as _vse42_commit_media,
+    install_search_rescue as _vse42_install_search_rescue,
+)
+
 from media_must_priority import prioritize as _sap_prioritize_must
 from media_provenance_capture_v1 import write_provenance as _sap_write_provenance
 from media_emergency_fallback import (
