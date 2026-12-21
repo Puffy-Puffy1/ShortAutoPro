@@ -3,6 +3,8 @@ import json, math, os, tempfile
 from datetime import date
 from pathlib import Path
 
+from runtime_config import env_short_id
+
 from visual_editorial_policy import apply_editorial_policy
 from visual_shot_policy import resolve_shot_type
 
@@ -17,7 +19,7 @@ def _scene_count():
 
 EXPECTED_SCENES = _scene_count()
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro")))
-SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat()).strip()
+SHORT_ID = env_short_id()
 MOTION_PLAN = BASE / "roteiros" / f"motion_plan_{SHORT_ID}.json"
 SCENE_MAP = BASE / "roteiros" / f"scene_map_{SHORT_ID}.json"
 OUTPUT = BASE / "roteiros" / f"rhythm_plan_{SHORT_ID}.json"
