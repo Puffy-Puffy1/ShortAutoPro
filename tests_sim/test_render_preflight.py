@@ -66,6 +66,14 @@ class RenderPreflightTests(unittest.TestCase):
         self.assertEqual(report["valid_assets"], 6)
         self.assertTrue(report["checks"]["subtitles"])
 
+    def test_preflight_rejects_unsafe_id_before_artifact_inspection(self):
+        with (
+            mock.patch.object(render_preflight, "BASE", self.base),
+            mock.patch.object(render_preflight, "editorial_scene_metadata", side_effect=AssertionError("artifact access")),
+        ):
+            with self.assertRaises(ValueError):
+                render_preflight.inspect("../../outside")
+
     def test_ass_rejects_timestamp_start_regression(self):
         path = self.base / "bad.ass"
         path.write_text(
