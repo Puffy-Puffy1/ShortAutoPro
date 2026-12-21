@@ -65,19 +65,21 @@ def record(
     **meta: Any,
 ) -> None:
     try:
+        # Validate before creating the report directory or touching any file.
+        sid = _sid(short_id)
         REPORT_DIR.mkdir(parents=True, exist_ok=True)
         payload = {
             "at": datetime.now().astimezone().isoformat(timespec="seconds"),
-            "short_id": _sid(short_id),
+            "short_id": sid,
             "name": str(name),
             "category": str(category),
             "elapsed_seconds": round(max(0.0, float(elapsed_seconds)), 4),
-            "run_id": str(run_id or current_run_id(short_id) or ""),
+            "run_id": str(run_id or current_run_id(sid) or ""),
             "meta": meta,
         }
         line = json.dumps(payload, ensure_ascii=False) + "\n"
         with _WRITE_LOCK:
-            with _path(short_id).open("a", encoding="utf-8") as handle:
+            with _path(sid).open("a", encoding="utf-8") as handle:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
                 try:
                     handle.write(line)
