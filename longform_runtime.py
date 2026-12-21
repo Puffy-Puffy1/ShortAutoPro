@@ -157,6 +157,35 @@ def atomic_text(path: Path, text: str) -> None:
             pass
 
 
+def atomic_copy_file(source: Path, target: Path) -> bool:
+    """Copy a completed artifact without exposing a partial destination file."""
+    temp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
+    try:
+        before = source.stat()
+        if not source.is_file() or before.st_size <= 0:
+            return False
+        with source.open("rb") as src, temp.open("wb") as dst:
+            shutil.copyfileobj(src, dst, length=1024 * 1024)
+            dst.flush()
+            os.fsync(dst.fileno())
+        shutil.copystat(source, temp)
+        after = source.stat()
+        if (
+            temp.stat().st_size != before.st_size
+            or after.st_size != before.st_size
+            or after.st_mtime_ns != before.st_mtime_ns
+        ):
+            raise RuntimeError("arquivo de origem mudou ou cópia ficou incompleta")
+        os.replace(temp, target)
+        return True
+    except Exception:
+        try:
+            temp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return False
+
+
 def words(text: str) -> list[str]:
     return re.findall(r"\b[\wÀ-ÿ'-]+\b", str(text), flags=re.UNICODE)
 
@@ -991,12 +1020,8 @@ def _execute_unlocked(
     destination = final
     if DOWNLOADS.is_dir():
         candidate = DOWNLOADS / f"ShortAutoPro_LONG_{rid}.mp4"
-        try:
-            shutil.copy2(final, candidate)
-            if candidate.stat().st_size > 0:
-                destination = candidate
-        except Exception:
-            pass
+        if atomic_copy_file(final, candidate):
+            destination = candidate
 
     state.update({
         "status": "PASS",
