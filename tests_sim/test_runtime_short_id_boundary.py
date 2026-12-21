@@ -24,6 +24,41 @@ STAGES = (
     "production_supervisor",
     "caption_layout_guard",
     "topic_engine_runtime",
+    "production_manifest",
+    "storage_manager",
+    "audio_finalizer",
+    "documentary_director",
+    "editorial_continuity",
+    "editorial_gate",
+    "final_quality",
+    "multi_asset_director",
+    "professional_edit_director",
+    "publish_pack",
+    "post_script_truth_lock",
+    "publish_integrity_gate",
+    "sound_design_engine",
+    "source_ledger",
+    "motion_director",
+    "professional_caption_director",
+    "professional_edit_repair",
+    "rhythm_director",
+    "scene_truth_refiner_6_7",
+    "semantic_integrity_gate",
+    "scene_lossless_repair",
+    "media_master_gate",
+    "media_stage_runtime",
+    "roteiro",
+    "retention_engine",
+    "midia",
+    "register_topic",
+    "professional_quality_gate",
+)
+
+CLI_STAGES = (
+    ("shortauto_brain", "prepare"),
+    ("shortauto_director_ai",),
+    ("shortauto_intelligence_layer", "pre"),
+    ("shortauto_repair_engine",),
 )
 
 
@@ -72,6 +107,46 @@ class RuntimeShortIdBoundaryTests(unittest.TestCase):
                     (base / "audios").exists(),
                     f"{module} created artifacts before ID validation",
                 )
+
+
+    def test_cli_sidecars_reject_unsafe_ids_before_writing_reports(self):
+        for module, *command in CLI_STAGES:
+            with self.subTest(module=module), tempfile.TemporaryDirectory() as temp:
+                base = Path(temp)
+                env = os.environ.copy()
+                env.update({
+                    "SHORTAUTOPRO_BASE": str(base),
+                    "SHORT_ID": "safe_default",
+                })
+                proc = subprocess.run(
+                    [
+                        sys.executable,
+                        str(ROOT / f"{module}.py"),
+                        *command,
+                        "--short-id",
+                        "../outside",
+                    ],
+                    cwd=ROOT,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=20,
+                    check=False,
+                )
+                self.assertNotEqual(
+                    proc.returncode, 0,
+                    f"{module} accepted an unsafe CLI SHORT_ID",
+                )
+                self.assertIn(
+                    "SHORT_ID",
+                    proc.stdout + "\\n" + proc.stderr,
+                    f"{module} failed for an unrelated reason: {proc.stdout}\\n{proc.stderr}",
+                )
+                self.assertFalse(
+                    (base / "manifests" / "outside.json").exists(),
+                    f"{module} wrote an artifact for an unsafe ID",
+                )
+
 
 
 if __name__ == "__main__":
