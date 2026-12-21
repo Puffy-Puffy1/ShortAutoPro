@@ -631,6 +631,8 @@ def latest_incomplete() -> str | None:
         )
         if is_pipeline_state:
             short_id = stored_id or path.stem[len("pipeline_"):]
+            if path.stem != f"pipeline_{short_id}":
+                continue
             status = str(data.get("status", "INCOMPLETE") or "INCOMPLETE").upper()
         else:
             short_id = stored_id
