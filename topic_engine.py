@@ -8,6 +8,8 @@ import sys
 import time
 from datetime import date
 
+from runtime_config import env_short_id
+
 from gemini_runtime import GeminiTemporaryUnavailable, generate_text
 from source_identity import validar_identidade
 from script_fallback import count_words
@@ -18,7 +20,7 @@ from wiki_client import extract as wiki_extract_client
 from wiki_client import search as wiki_search_client
 
 BASE = os.path.abspath(os.path.expanduser(os.getenv("SHORTAUTOPRO_BASE", "~/ShortAutoPro")))
-SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat())
+SHORT_ID = env_short_id()
 TEMA = os.getenv("SHORT_TEMA", "mistérios, casos inexplicáveis e true crime")
 API_KEY = os.getenv("GEMINI_API_KEY")
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
