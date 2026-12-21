@@ -9,6 +9,7 @@ blocked until its dedicated future phase.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import re
@@ -40,6 +41,48 @@ def _validated_job_path(path: Path) -> Path:
     if candidate.parent != root or candidate.suffix.lower() != ".json":
         raise SystemExit("ERRO: caminho do job fora do diretório permitido.")
     return candidate
+
+
+class ClientJobLock:
+    """Exclusive cross-process lock for one client job JSON and its items."""
+
+    def __init__(self, job_id: str):
+        self.job_id = validate_safe_id(job_id, field="job_id")
+        self.path = BASE / ".locks" / "client_jobs" / f"{self.job_id}.lock"
+        self.handle = None
+
+    def __enter__(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.handle = self.path.open("a+", encoding="utf-8")
+        try:
+            fcntl.flock(self.handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            self.handle.close()
+            self.handle = None
+            raise RuntimeError(f"CLIENT_JOB_LOCK_ACTIVE: {self.job_id}") from exc
+        try:
+            self.handle.seek(0)
+            self.handle.truncate()
+            self.handle.write(json.dumps({
+                "job_id": self.job_id,
+                "pid": os.getpid(),
+                "started_at": now_iso(),
+            }))
+            self.handle.flush()
+        except BaseException:
+            fcntl.flock(self.handle.fileno(), fcntl.LOCK_UN)
+            self.handle.close()
+            self.handle = None
+            raise
+        return self
+
+    def __exit__(self, *_):
+        if self.handle is not None:
+            try:
+                fcntl.flock(self.handle.fileno(), fcntl.LOCK_UN)
+            finally:
+                self.handle.close()
+                self.handle = None
 
 
 def now_iso() -> str:
@@ -151,7 +194,7 @@ def all_items_approved(items: list[dict[str, Any]]) -> bool:
     )
 
 
-def run_job(path: Path, job: dict[str, Any], execute: bool) -> int:
+def _run_job_unlocked(path: Path, job: dict[str, Any], execute: bool) -> int:
     validate_job(job)
     path = _validated_job_path(path)
     job_id = validate_safe_id(job["job_id"], field="job_id")
@@ -264,6 +307,32 @@ def run_job(path: Path, job: dict[str, Any], execute: bool) -> int:
     print()
     print(f"JOB_STATUS={job['status']}")
     return 0 if job["status"] in {"PASS", "QUEUED"} else 1
+
+
+def run_job(path: Path, job: dict[str, Any], execute: bool) -> int:
+    try:
+        job_id = validate_safe_id(job.get("job_id"), field="job_id")
+    except (AttributeError, ValueError) as exc:
+        raise SystemExit(f"ERRO: {exc}") from exc
+    safe_path = _validated_job_path(path)
+    if safe_path.stem != job_id:
+        raise SystemExit("ERRO: job_id não corresponde ao nome do arquivo.")
+    with ClientJobLock(job_id):
+        # Reload under the lock so an invocation that read the file before
+        # another runner finished cannot overwrite a newer persisted state.
+        try:
+            current_job = json.loads(safe_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise SystemExit(f"ERRO: não foi possível reler o job após adquirir o lock: {exc}") from exc
+        if not isinstance(current_job, dict):
+            raise SystemExit("ERRO: job precisa ser um objeto JSON.")
+        try:
+            current_job_id = validate_safe_id(current_job.get("job_id"), field="job_id")
+        except ValueError as exc:
+            raise SystemExit(f"ERRO: {exc}") from exc
+        if current_job_id != job_id:
+            raise SystemExit("ERRO: job_id mudou antes da execução.")
+        return _run_job_unlocked(safe_path, current_job, execute)
 
 
 def main() -> int:
