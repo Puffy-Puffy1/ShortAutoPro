@@ -25,6 +25,27 @@ class ClientJobStatusReportingTests(unittest.TestCase):
         cjr.PROFILE_RUN = self.old_profile_run
         self.temp.cleanup()
 
+    def test_client_job_lock_blocks_a_second_runner_for_same_job(self):
+        with cjr.ClientJobLock("job_lock"):
+            contender = cjr.ClientJobLock("job_lock")
+            with self.assertRaisesRegex(RuntimeError, "CLIENT_JOB_LOCK_ACTIVE"):
+                contender.__enter__()
+            self.assertIsNone(contender.handle)
+
+        with cjr.ClientJobLock("job_lock"):
+            self.assertTrue((self.base / ".locks" / "client_jobs" / "job_lock.lock").is_file())
+
+    def test_client_job_lock_allows_different_jobs(self):
+        with cjr.ClientJobLock("job_one"):
+            with cjr.ClientJobLock("job_two"):
+                self.assertTrue((self.base / ".locks" / "client_jobs" / "job_one.lock").is_file())
+                self.assertTrue((self.base / ".locks" / "client_jobs" / "job_two.lock").is_file())
+
+    def test_client_job_lock_validates_id_before_creating_lock_directory(self):
+        with self.assertRaises(ValueError):
+            cjr.ClientJobLock("../outside")
+        self.assertFalse((self.base / ".locks").exists())
+
     def test_explicit_job_id_cannot_traverse_outside_jobs_directory(self):
         outside = self.base / "outside.json"
         original = '{"safe": true}'
