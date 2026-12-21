@@ -363,6 +363,38 @@ class LongformCliContractTests(unittest.TestCase):
                     item, chapter, output, chapter_json, credits_json, {"clips": [1]}, speech
                 ))
 
+    def test_longform_download_copy_replaces_destination_only_after_complete_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "final.mp4"
+            target = root / "Downloads" / "ShortAutoPro_LONG_run.mp4"
+            target.parent.mkdir()
+            source.write_bytes(b"complete-video" * 20_000)
+            target.write_bytes(b"previous-complete-copy")
+
+            self.assertTrue(longform_runtime.atomic_copy_file(source, target))
+            self.assertEqual(target.read_bytes(), source.read_bytes())
+            self.assertFalse(list(target.parent.glob(f".{target.name}.*.tmp")))
+
+    def test_longform_download_copy_preserves_previous_destination_on_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "final.mp4"
+            target = root / "Downloads" / "ShortAutoPro_LONG_run.mp4"
+            target.parent.mkdir()
+            source.write_bytes(b"complete-video" * 20_000)
+            target.write_bytes(b"previous-complete-copy")
+
+            def fail_mid_copy(src, dst, length=0):
+                dst.write(src.read(64))
+                raise OSError("simulated disk full")
+
+            with patch.object(longform_runtime.shutil, "copyfileobj", side_effect=fail_mid_copy):
+                self.assertFalse(longform_runtime.atomic_copy_file(source, target))
+
+            self.assertEqual(target.read_bytes(), b"previous-complete-copy")
+            self.assertFalse(list(target.parent.glob(f".{target.name}.*.tmp")))
+
     def test_main_dispatches_longform_run_command(self):
         argv = [
             "main.py", "longform", "run",
