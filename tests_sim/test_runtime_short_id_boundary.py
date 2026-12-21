@@ -59,6 +59,8 @@ STAGES = (
     "visual_continuity_engine",
     "visual_media_refresh",
     "visual_score_engine",
+    "visual_shot_bridge",
+    "visual_query_guard",
 )
 
 CLI_STAGES = (
@@ -132,6 +134,7 @@ checks = (
     (vse.load_state, ("../outside",)),
     (vse.save_state, ("../outside", {})),
     (vse.write_audit, ("../outside", 1, {})),
+    (vse.choose_from_context, ({}, {}, "chosen")),
 )
 for function, args in checks:
     try:
