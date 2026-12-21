@@ -36,6 +36,17 @@ class ProfilerRunIsolationTests(unittest.TestCase):
                 self.assertEqual(rows[0]["count"], 2)
                 self.assertAlmostEqual(rows[0]["total_seconds"], 120.0)
 
+    def test_profiler_rejects_unsafe_ids_before_path_creation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report_dir = Path(tmp) / "reports"
+            with mock.patch.object(production_profiler, "REPORT_DIR", report_dir):
+                with self.assertRaises(ValueError):
+                    production_profiler._path("../../outside")
+                with self.assertRaises(ValueError):
+                    production_profiler.begin_run("../outside")
+                production_profiler.record("unsafe", 1, short_id="../../outside")
+            self.assertFalse(report_dir.exists())
+
     def test_resume_starts_profile_run(self):
         text = Path("resume_after_semantic_fix.py").read_text(encoding="utf-8")
         self.assertIn("profile_begin_run(sid)", text)

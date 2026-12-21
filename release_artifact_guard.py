@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,7 @@ MANIFESTS = BASE / "manifests"
 VIDEOS = BASE / "videos"
 ROTEIROS = BASE / "roteiros"
 CREDITS = BASE / "credits"
+_SHORT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
 
 
 def file_sha256(path: Path) -> str:
@@ -40,6 +42,8 @@ def validate(short_id: str) -> tuple[bool, str]:
     sid = str(short_id or "").strip()
     if not sid:
         return False, "short_id_empty"
+    if not _SHORT_ID_RE.fullmatch(sid):
+        return False, "short_id_invalid"
 
     manifest = load_dict(MANIFESTS / f"{sid}.json")
     quality = load_dict(MANIFESTS / f"{sid}_quality.json")
