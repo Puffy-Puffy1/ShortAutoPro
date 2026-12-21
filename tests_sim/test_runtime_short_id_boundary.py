@@ -24,6 +24,7 @@ STAGES = (
     "production_supervisor",
     "caption_layout_guard",
     "topic_engine_runtime",
+    "topic_engine",
     "production_manifest",
     "storage_manager",
     "audio_finalizer",
