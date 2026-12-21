@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -211,6 +212,58 @@ class LongformCliContractTests(unittest.TestCase):
 
                 self.assertEqual(state_path.read_text(encoding="utf-8"), original_text)
                 self.assertFalse((root / "media" / "identity_run").exists())
+
+    def test_latest_run_id_skips_disappearing_corrupt_and_mismatched_states(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            valid = root / "valid_run.json"
+            valid.write_text(
+                json.dumps({"run_id": "valid_run", "topic": "Tema válido"}),
+                encoding="utf-8",
+            )
+            os.utime(valid, (100, 100))
+
+            corrupt = root / "corrupt_run.json"
+            corrupt.write_text("{not-json", encoding="utf-8")
+            os.utime(corrupt, (400, 400))
+
+            mismatched = root / "mismatched_name.json"
+            mismatched.write_text(
+                json.dumps({"run_id": "different_run", "topic": "Outro tema"}),
+                encoding="utf-8",
+            )
+            os.utime(mismatched, (300, 300))
+
+            missing = root / "disappeared.json"
+
+            class StateDirectory:
+                def is_dir(self):
+                    return True
+
+                def glob(self, _pattern):
+                    return iter((missing, corrupt, mismatched, valid))
+
+            with patch.object(longform_runtime, "RUN_ROOT", StateDirectory()):
+                self.assertEqual(longform_runtime.latest_run_id(), "valid_run")
+
+    def test_latest_run_id_returns_newest_valid_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            older = root / "older_run.json"
+            older.write_text(
+                json.dumps({"run_id": "older_run", "topic": "Tema antigo"}),
+                encoding="utf-8",
+            )
+            os.utime(older, (100, 100))
+            newer = root / "newer_run.json"
+            newer.write_text(
+                json.dumps({"run_id": "newer_run", "topic": "Tema novo"}),
+                encoding="utf-8",
+            )
+            os.utime(newer, (200, 200))
+
+            with patch.object(longform_runtime, "RUN_ROOT", root):
+                self.assertEqual(longform_runtime.latest_run_id(), "newer_run")
 
     def test_main_dispatches_longform_run_command(self):
         argv = [
