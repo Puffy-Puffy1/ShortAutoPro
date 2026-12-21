@@ -59,6 +59,10 @@ CLI_STAGES = (
     ("shortauto_director_ai",),
     ("shortauto_intelligence_layer", "pre"),
     ("shortauto_repair_engine",),
+    ("production_doctor",),
+    ("production_center", "status"),
+    ("resume_after_semantic_fix",),
+    ("shortautopro_evolution_core", "checkpoint", "--stage", "boundary", "--status", "start"),
 )
 
 
@@ -139,7 +143,7 @@ class RuntimeShortIdBoundaryTests(unittest.TestCase):
                 )
                 self.assertIn(
                     "SHORT_ID",
-                    proc.stdout + "\\n" + proc.stderr,
+                    (proc.stdout + "\n" + proc.stderr).upper(),
                     f"{module} failed for an unrelated reason: {proc.stdout}\\n{proc.stderr}",
                 )
                 self.assertFalse(
