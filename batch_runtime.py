@@ -41,6 +41,15 @@ TRANSIENT_ENV = {
 GLOBAL_CODES = {"STORAGE_LOW", "CONFIG_INVALID"}
 PERMANENT_CODES = {"MEDIA_SEMANTIC_FAILURE", "AI_CONTENT_BLOCK"}
 MAX_TOTAL = 10
+_SHORT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
+
+
+def validate_short_id(value: str) -> str:
+    """Validate a production ID before using it in artifact paths or commands."""
+    sid = str(value or "").strip()
+    if not _SHORT_ID_RE.fullmatch(sid):
+        raise ValueError("short_id deve conter 1-80 caracteres: letras, números, _ ou -")
+    return sid
 
 
 def now() -> str:
@@ -75,10 +84,12 @@ def read_json(path: Path) -> dict[str, Any]:
 
 
 def item_short_id(batch_id: str, index: int) -> str:
-    return f"{batch_id}_{index:02d}"
+    batch_id = validate_short_id(batch_id)
+    return validate_short_id(f"{batch_id}_{index:02d}")
 
 
 def artifact_paths(short_id: str) -> tuple[Path, ...]:
+    short_id = validate_short_id(short_id)
     return (
         BASE / ".sap_state" / f"pipeline_{short_id}.json",
         BASE / "roteiros" / f"scene_map_{short_id}.json",
@@ -95,6 +106,7 @@ def artifacts_exist(short_id: str) -> bool:
 
 
 def last_stage(short_id: str) -> str:
+    short_id = validate_short_id(short_id)
     candidates = [
         BASE / ".sap_state" / f"pipeline_{short_id}.json",
         BASE / ".sap_state" / f"{short_id}.json",
@@ -109,6 +121,7 @@ def last_stage(short_id: str) -> str:
 
 def release_ok(short_id: str, env: dict[str, str] | None = None) -> bool:
     """Validate the exact Short using the same isolated environment as its run."""
+    short_id = validate_short_id(short_id)
     guard = BASE / "release_artifact_guard.py"
     if not guard.is_file():
         return False
@@ -124,6 +137,7 @@ def release_ok(short_id: str, env: dict[str, str] | None = None) -> bool:
 
 
 def output_path(short_id: str) -> str:
+    short_id = validate_short_id(short_id)
     path = BASE / "videos" / f"short_v6_{short_id}.mp4"
     return str(path) if path.is_file() else ""
 
@@ -202,6 +216,7 @@ def run_logged(
 
 
 def clean_env(short_id: str) -> dict[str, str]:
+    short_id = validate_short_id(short_id)
     env = os.environ.copy()
     for key in TRANSIENT_ENV:
         env.pop(key, None)
@@ -308,6 +323,10 @@ def migrate_legacy(data: dict[str, Any]) -> dict[str, Any]:
     if data.get("version") == VERSION and isinstance(data.get("items"), list):
         return data
     batch_id = str(data.get("batch_id") or datetime.now().strftime("%Y-%m-%d_%H%M%S"))
+    try:
+        batch_id = validate_short_id(batch_id)
+    except ValueError as exc:
+        raise RuntimeError("STATE_CORRUPT batch_id") from exc
     total = max(1, min(int(data.get("total") or 1), MAX_TOTAL))
     current = max(0, min(int(data.get("current") or 0), total))
     legacy_status = str(data.get("status") or "running")
@@ -346,6 +365,10 @@ def load_state() -> dict[str, Any]:
 
 
 def validate_state(state: dict[str, Any]) -> None:
+    try:
+        validate_short_id(state.get("batch_id"))
+    except (AttributeError, ValueError) as exc:
+        raise RuntimeError("STATE_CORRUPT batch_id") from exc
     if state.get("version") != VERSION:
         raise RuntimeError("STATE_CORRUPT version")
     items = state.get("items")
@@ -353,8 +376,13 @@ def validate_state(state: dict[str, Any]) -> None:
         raise RuntimeError("STATE_CORRUPT items")
     seen = set()
     for item in items:
-        sid = str(item.get("short_id") or "")
-        if not sid or sid in seen:
+        if not isinstance(item, dict):
+            raise RuntimeError("STATE_CORRUPT item")
+        try:
+            sid = validate_short_id(item.get("short_id"))
+        except ValueError as exc:
+            raise RuntimeError("STATE_CORRUPT short_id") from exc
+        if sid in seen:
             raise RuntimeError("STATE_CORRUPT duplicate_short_id")
         seen.add(sid)
         if str(item.get("status")) not in ITEM_STATES:
@@ -376,6 +404,7 @@ def summary(state: dict[str, Any]) -> dict[str, int]:
 
 
 def write_report(state: dict[str, Any]) -> tuple[Path, Path]:
+    validate_state(state)
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     batch_id = state["batch_id"]
     counts = summary(state)
@@ -414,7 +443,7 @@ def command_for(item: dict[str, Any], env: dict[str, str] | None = None) -> tupl
 
 
 def run_item(state: dict[str, Any], item: dict[str, Any], recovering: bool = False) -> Failure | None:
-    sid = str(item["short_id"])
+    sid = validate_short_id(item["short_id"])
     index = int(item["index"])
     env = clean_env(sid)
     if release_ok(sid, env):
