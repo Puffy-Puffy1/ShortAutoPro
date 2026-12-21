@@ -18,14 +18,14 @@ from typing import Any
 import production_doctor
 import production_profiler
 from subprocess_guard import run_group
-from runtime_config import env_int
+from runtime_config import env_int, validate_short_id
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
 
 
 def resolve_sid(value: str | None) -> str:
-    sid = str(value or "").strip()
-    return sid or production_doctor.latest_short_id()
+    sid = str(value or "").strip() or production_doctor.latest_short_id()
+    return validate_short_id(sid) if sid else ""
 
 
 def run_command(command: list[str]) -> int:
@@ -173,7 +173,11 @@ def main() -> int:
             return 0
         return run_command(command)
 
-    sid = resolve_sid(getattr(args, "short_id", ""))
+    try:
+        sid = resolve_sid(getattr(args, "short_id", ""))
+    except ValueError as exc:
+        print(f"SHORT_ID_INVALID={exc}")
+        return 1
     if not sid:
         print("ERRO: nenhuma produção encontrada")
         return 1
