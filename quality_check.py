@@ -8,24 +8,24 @@ import re
 import subprocess
 from datetime import date
 from pathlib import Path
+from runtime_config import env_int
 
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro")))
 SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat()).strip()
 
-try:
-    QTD_CENAS = int(os.getenv("SHORT_QTD_CENAS", "12"))
-except (TypeError, ValueError):
-    QTD_CENAS = 12
-QTD_CENAS = max(6, min(QTD_CENAS, 80))
+QTD_CENAS = env_int("SHORT_QTD_CENAS", 12, 6, 80)
 
 STUDIO_FORMAT = os.getenv("SAP_STUDIO_FORMAT", "short").strip().lower()
-EXPECTED_WIDTH = int(os.getenv("SAP_STUDIO_WIDTH", "1080"))
-EXPECTED_HEIGHT = int(os.getenv("SAP_STUDIO_HEIGHT", "1920"))
-EXPECTED_FPS = int(os.getenv("SAP_STUDIO_FPS", "30"))
-TARGET_DURATION = max(1, int(os.getenv("SAP_STUDIO_DURATION_SECONDS", "45")))
-SCRIPT_MIN_WORDS = max(80, int(os.getenv("SAP_STUDIO_SCRIPT_MIN_WORDS", "105")))
-SCRIPT_MAX_WORDS = max(SCRIPT_MIN_WORDS, int(os.getenv("SAP_STUDIO_SCRIPT_MAX_WORDS", "125")))
+EXPECTED_WIDTH = env_int("SAP_STUDIO_WIDTH", 1080, 480, 3840)
+EXPECTED_HEIGHT = env_int("SAP_STUDIO_HEIGHT", 1920, 480, 3840)
+EXPECTED_FPS = env_int("SAP_STUDIO_FPS", 30, 20, 60)
+TARGET_DURATION = env_int("SAP_STUDIO_DURATION_SECONDS", 45, 1, 2_147_483_647)
+SCRIPT_MIN_WORDS = env_int("SAP_STUDIO_SCRIPT_MIN_WORDS", 105, 80, 2_147_483_647)
+SCRIPT_MAX_WORDS = max(
+    SCRIPT_MIN_WORDS,
+    env_int("SAP_STUDIO_SCRIPT_MAX_WORDS", 125, SCRIPT_MIN_WORDS, 2_147_483_647),
+)
 
 SUPERVISOR = BASE / "roteiros" / f"supervisor_{SHORT_ID}.json"
 VIDEO = BASE / "videos" / f"short_v6_{SHORT_ID}.mp4"
