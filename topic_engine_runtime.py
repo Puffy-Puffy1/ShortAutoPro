@@ -18,13 +18,14 @@ from datetime import date
 from pathlib import Path
 
 from source_identity import validar_identidade
+from runtime_config import env_short_id
 from topic_memory import encontrar_duplicata
 from wiki_client import WikiRateLimit
 from wiki_client import extract as wiki_extract_client
 from wiki_client import search as wiki_search_client
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
-SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat())
+SHORT_ID = env_short_id()
 EXACT = os.getenv("SHORT_TOPIC_EXACT", "").strip()
 ALLOW_REPEAT = os.getenv("SHORT_ALLOW_REPEAT_TOPIC", "0").strip() == "1"
 HISTORY = BASE / "historico_assuntos.json"
