@@ -9,6 +9,7 @@ from unittest import mock
 
 import production_health
 import production_watchdog
+import production_recovery
 import main as canonical
 
 
@@ -29,6 +30,21 @@ class ProductionWatchdogHealthTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     canonical.RunLock("../outside")
                 self.assertFalse((Path(tmp) / "outside.lock").exists())
+
+    def test_recovery_rejects_unsafe_short_id_without_writing_outside_report_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            with mock.patch.object(production_recovery, "BASE", base), \
+                 mock.patch.object(production_recovery, "REPORT_DIR", base / "reports" / "production"):
+                report = production_recovery.repair("../escape")
+            self.assertEqual(report["status"], "BLOCKED")
+            self.assertTrue(report["reason"].startswith("short_id_invalid:"))
+            self.assertFalse((base / "reports" / "escape.json").exists())
+
+    def test_recovery_accepts_safe_short_id(self):
+        for sid in ("manual_run-02", "a", "20261221_143000"):
+            with self.subTest(short_id=sid):
+                self.assertEqual(production_recovery._validated_short_id(sid), sid)
 
     def test_health_contract_tracks_canonical_v2_runtime_not_retired_runtimes(self):
         self.assertIn("media_engine_v2.py", production_health.CORE_FILES)
