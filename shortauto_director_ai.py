@@ -18,6 +18,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from runtime_config import validate_short_id
+
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
 SID = os.getenv("SHORT_ID", "").strip()
 R = BASE / "roteiros"
@@ -447,6 +449,11 @@ def main() -> int:
     sid = str(args.short_id or "").strip()
     if not sid:
         print("ERRO DIRECTOR AI: SHORT_ID vazio")
+        return 1
+    try:
+        sid = validate_short_id(sid)
+    except ValueError as exc:
+        print(f"ERRO DIRECTOR AI: {exc}")
         return 1
     try:
         report = build(sid)
