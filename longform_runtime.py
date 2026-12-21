@@ -632,6 +632,84 @@ def probe_video(path: Path) -> dict[str, Any]:
     }
 
 
+def validate_saved_chapter(
+    item: dict[str, Any],
+    chapter: dict[str, Any],
+    output: Path,
+    chapter_json: Path,
+    credits_json: Path,
+    generated_manifest: dict[str, Any] | None,
+    speech_path: Path,
+) -> bool:
+    """Reuse a completed chapter only when its saved artifacts remain trustworthy."""
+    if str(item.get("status", "")).upper() != "PASS":
+        return False
+    try:
+        if not output.is_file() or output.stat().st_size <= 100_000:
+            return False
+        if not chapter_json.is_file() or not credits_json.is_file():
+            return False
+
+        saved_video = str(item.get("video", "") or "").strip()
+        if saved_video and Path(saved_video).expanduser().resolve() != output.resolve():
+            return False
+
+        data = json.loads(chapter_json.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return False
+        if int(data.get("chapter", 0) or 0) != int(chapter.get("chapter", 0) or 0):
+            return False
+        if str(data.get("title", "") or "").strip() != str(chapter.get("title", "") or "").strip():
+            return False
+        if not str(data.get("narration", "") or "").strip():
+            return False
+        if not str(data.get("summary", "") or "").strip():
+            return False
+        queries = data.get("visual_queries")
+        if not isinstance(queries, list) or len(queries) < 5:
+            return False
+
+        credits = json.loads(credits_json.read_text(encoding="utf-8"))
+        if not isinstance(credits, list) or any(not isinstance(row, dict) for row in credits):
+            return False
+
+        probe = probe_video(output)
+        duration = float(probe.get("duration", 0) or 0)
+        if not math.isfinite(duration) or duration <= 0:
+            return False
+        if (
+            int(probe.get("width", 0) or 0) != 1920
+            or int(probe.get("height", 0) or 0) != 1080
+            or probe.get("video_codec") != "h264"
+            or probe.get("audio_codec") != "aac"
+        ):
+            return False
+
+        stored_duration = item.get("duration")
+        if stored_duration is not None:
+            saved_duration = float(stored_duration)
+            if not math.isfinite(saved_duration) or saved_duration <= 0:
+                return False
+            if abs(saved_duration - duration) > 1.0:
+                return False
+
+        if generated_manifest is not None:
+            evidence = data.get("generated_clip_evidence")
+            if not isinstance(evidence, list) or not evidence:
+                return False
+            if not isinstance(data.get("visual_contract"), dict):
+                return False
+            if not speech_path.is_file() or speech_path.stat().st_size <= 0:
+                return False
+            speech_seconds = float(audio_duration(speech_path))
+            if not math.isfinite(speech_seconds) or speech_seconds <= 0:
+                return False
+        return True
+    except Exception:
+        # A partial/corrupt artifact is a cache miss: regenerate this chapter.
+        return False
+
+
 def final_concat(run_dir: Path, chapter_paths: list[Path], run_name: str) -> Path:
     concat = run_dir / "chapters.txt"
     atomic_text(concat, "".join(f"file '{p.as_posix()}'\n" for p in chapter_paths))
@@ -787,10 +865,14 @@ def _execute_unlocked(
         credits_json = chapter_dir / "credits.json"
 
         speech_path = chapter_dir / "speech.wav"
-        can_skip = (
-            item.get("status") == "PASS" and output.is_file()
-            and output.stat().st_size > 100_000 and chapter_json.is_file()
-            and (generated_manifest is None or speech_path.is_file())
+        can_skip = validate_saved_chapter(
+            item,
+            chapter,
+            output,
+            chapter_json,
+            credits_json,
+            generated_manifest,
+            speech_path,
         )
         if can_skip:
             print(f"Capítulo {index}/{chapters}: já aprovado — pulando.")

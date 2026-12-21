@@ -265,6 +265,104 @@ class LongformCliContractTests(unittest.TestCase):
             with patch.object(longform_runtime, "RUN_ROOT", root):
                 self.assertEqual(longform_runtime.latest_run_id(), "newer_run")
 
+    def _make_saved_chapter(self, root: Path, *, generated=False):
+        chapter = {"chapter": 1, "title": "Origens", "objective": "Explicar a origem"}
+        output = root / "chapter.mp4"
+        output.write_bytes(b"x" * 120_000)
+        chapter_json = root / "chapter.json"
+        data = {
+            **chapter,
+            "narration": "Narração factual do capítulo.",
+            "summary": "Resumo factual do capítulo.",
+            "visual_queries": ["query one", "query two", "query three", "query four", "query five"],
+        }
+        if generated:
+            data["visual_contract"] = {"scene_intent": "Documentary view of the historic city"}
+            data["generated_clip_evidence"] = [{"clip_index": 1, "status": "PASS"}]
+        chapter_json.write_text(json.dumps(data), encoding="utf-8")
+        credits_json = root / "credits.json"
+        credits_json.write_text("[]", encoding="utf-8")
+        speech = root / "speech.wav"
+        speech.write_bytes(b"wav")
+        item = {
+            "chapter": 1,
+            "status": "PASS",
+            "video": str(output),
+            "duration": 60.0,
+        }
+        return item, chapter, output, chapter_json, credits_json, speech
+
+    def test_saved_chapter_is_reused_only_after_probe_and_json_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = self._make_saved_chapter(Path(tmp))
+            item, chapter, output, chapter_json, credits_json, speech = paths
+            expected_probe = {
+                "duration": 60.0,
+                "width": 1920,
+                "height": 1080,
+                "video_codec": "h264",
+                "audio_codec": "aac",
+            }
+            with patch.object(longform_runtime, "probe_video", return_value=expected_probe) as probe:
+                self.assertTrue(longform_runtime.validate_saved_chapter(
+                    item, chapter, output, chapter_json, credits_json, None, speech
+                ))
+            probe.assert_called_once_with(output)
+
+    def test_saved_chapter_is_rebuilt_when_mp4_fails_technical_probe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            item, chapter, output, chapter_json, credits_json, speech = self._make_saved_chapter(Path(tmp))
+            invalid_probe = {
+                "duration": 60.0,
+                "width": 1280,
+                "height": 720,
+                "video_codec": "h264",
+                "audio_codec": "aac",
+            }
+            with patch.object(longform_runtime, "probe_video", return_value=invalid_probe):
+                self.assertFalse(longform_runtime.validate_saved_chapter(
+                    item, chapter, output, chapter_json, credits_json, None, speech
+                ))
+
+    def test_saved_chapter_is_rebuilt_when_chapter_identity_or_credits_are_invalid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            item, chapter, output, chapter_json, credits_json, speech = self._make_saved_chapter(Path(tmp))
+            expected_probe = {
+                "duration": 60.0, "width": 1920, "height": 1080,
+                "video_codec": "h264", "audio_codec": "aac",
+            }
+            chapter["title"] = "Título diferente"
+            with patch.object(longform_runtime, "probe_video", return_value=expected_probe):
+                self.assertFalse(longform_runtime.validate_saved_chapter(
+                    item, chapter, output, chapter_json, credits_json, None, speech
+                ))
+                chapter["title"] = "Origens"
+                credits_json.write_text("{invalid", encoding="utf-8")
+                self.assertFalse(longform_runtime.validate_saved_chapter(
+                    item, chapter, output, chapter_json, credits_json, None, speech
+                ))
+
+    def test_generated_chapter_reuse_requires_visual_evidence_and_valid_speech(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            item, chapter, output, chapter_json, credits_json, speech = self._make_saved_chapter(
+                Path(tmp), generated=True
+            )
+            expected_probe = {
+                "duration": 60.0, "width": 1920, "height": 1080,
+                "video_codec": "h264", "audio_codec": "aac",
+            }
+            with (
+                patch.object(longform_runtime, "probe_video", return_value=expected_probe),
+                patch.object(longform_runtime, "audio_duration", return_value=60.0),
+            ):
+                self.assertTrue(longform_runtime.validate_saved_chapter(
+                    item, chapter, output, chapter_json, credits_json, {"clips": [1]}, speech
+                ))
+                speech.unlink()
+                self.assertFalse(longform_runtime.validate_saved_chapter(
+                    item, chapter, output, chapter_json, credits_json, {"clips": [1]}, speech
+                ))
+
     def test_main_dispatches_longform_run_command(self):
         argv = [
             "main.py", "longform", "run",
