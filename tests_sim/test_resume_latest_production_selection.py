@@ -34,6 +34,25 @@ class LatestProductionSelectionTests(unittest.TestCase):
             with mock.patch.object(resume.evo, "STATE_DIR", state_dir):
                 self.assertEqual(resume.latest_incomplete(), "production_alpha")
 
+    def test_running_pipeline_state_overrides_stale_evolution_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp)
+            self._write_state(
+                state_dir,
+                "reused_short.json",
+                {"short_id": "reused_short", "production_status": "SUCCESS"},
+                300,
+            )
+            self._write_state(
+                state_dir,
+                "pipeline_reused_short.json",
+                {"short_id": "reused_short", "status": "RUNNING"},
+                200,
+            )
+
+            with mock.patch.object(resume.evo, "STATE_DIR", state_dir):
+                self.assertEqual(resume.latest_incomplete(), "reused_short")
+
     def test_pipeline_state_alone_can_identify_an_interrupted_production(self):
         with tempfile.TemporaryDirectory() as tmp:
             state_dir = Path(tmp)
