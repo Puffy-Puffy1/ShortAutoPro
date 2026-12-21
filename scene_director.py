@@ -11,13 +11,14 @@ from scene_must_policy import normalize_visual_musts
 from scene_segment_integrity import retain_source_ordered_scenes
 
 from gemini_runtime import generate_text
+from runtime_config import env_short_id
 
 BASE = os.path.abspath(
     os.path.expanduser(
         os.getenv("SHORTAUTOPRO_BASE", "~/ShortAutoPro")
     )
 )
-SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat())
+SHORT_ID = env_short_id()
 ROTEIRO = os.path.join(BASE, "roteiros", f"short_{SHORT_ID}.txt")
 KEYWORDS = os.path.join(BASE, "roteiros", f"keywords_{SHORT_ID}.txt")
 MAPA = os.path.join(BASE, "roteiros", f"scene_map_{SHORT_ID}.json")

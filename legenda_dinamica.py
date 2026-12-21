@@ -11,9 +11,10 @@ from datetime import date
 
 from subtitle_alignment import align_word_timings
 from subtitle_style_policy import group_timed_words, highlight_text, style_header, validate_grouping
+from runtime_config import env_short_id
 
 BASE = os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))
-SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat())
+SHORT_ID = env_short_id()
 ROTEIRO = os.path.join(BASE, "roteiros", f"short_{SHORT_ID}.txt")
 AUDIO = os.path.join(BASE, "audios", f"short_{SHORT_ID}.mp3")
 TEMP = os.path.join(BASE, "temp", SHORT_ID)

@@ -3,6 +3,7 @@
 import os
 import re
 from datetime import date
+from runtime_config import env_short_id
 
 
 BASE = os.getenv(
@@ -10,10 +11,7 @@ BASE = os.getenv(
     os.path.expanduser("~/ShortAutoPro")
 )
 
-SHORT_ID = os.getenv(
-    "SHORT_ID",
-    date.today().isoformat()
-)
+SHORT_ID = env_short_id()
 
 ROTEIROS = os.path.join(
     BASE,
