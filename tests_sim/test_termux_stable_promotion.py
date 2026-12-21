@@ -9,14 +9,15 @@ class TermuxStablePromotionTests(unittest.TestCase):
         self.workflow = (workflows / "promote-termux-stable.yml").read_text(encoding="utf-8")
         self.portable = (workflows / "shortautopro-portable.yml").read_text(encoding="utf-8")
 
-    def test_promotion_waits_for_approved_validator_success(self):
-        self.assertIn('"ShortAutoPro Remote Control"', self.workflow)
-        self.assertIn('"ShortAutoPro Portable Validation"', self.workflow)
-        self.assertIn("types: [completed]", self.workflow)
-        self.assertIn("workflow_run.conclusion == 'success'", self.workflow)
-        self.assertIn("workflow_run.head_branch == 'main'", self.workflow)
-        self.assertIn("workflow_run.name == 'ShortAutoPro Remote Control'", self.workflow)
-        self.assertIn("workflow_run.name == 'ShortAutoPro Portable Validation'", self.workflow)
+    def test_promotion_requires_explicit_manual_confirmation(self):
+        self.assertIn("workflow_dispatch:", self.workflow)
+        self.assertIn("confirm:", self.workflow)
+        self.assertIn("required: true", self.workflow)
+        self.assertIn("type: string", self.workflow)
+        self.assertIn("inputs.confirm == 'PROMOTE'", self.workflow)
+        self.assertIn('test "$CONFIRMATION" = "PROMOTE"', self.workflow)
+        self.assertNotIn("workflow_run:", self.workflow)
+        self.assertNotIn("github.event.workflow_run", self.workflow)
 
     def test_portable_validator_is_github_hosted_and_read_only(self):
         self.assertIn("runs-on: ubuntu-24.04", self.portable)
@@ -29,9 +30,10 @@ class TermuxStablePromotionTests(unittest.TestCase):
         self.assertIn("runs-on: ubuntu-latest", self.workflow)
         self.assertNotIn("runs-on: [self-hosted", self.workflow)
 
-    def test_exact_tested_sha_is_promoted(self):
-        self.assertIn("github.event.workflow_run.head_sha", self.workflow)
-        self.assertIn('test "$actual" = "$TESTED_SHA"', self.workflow)
+    def test_manual_promotion_uses_current_main(self):
+        self.assertIn("ref: main", self.workflow)
+        self.assertIn('actual="$(git rev-parse HEAD)"', self.workflow)
+        self.assertIn('echo "PROMOTION_MODE=MANUAL"', self.workflow)
 
     def test_promotion_is_fast_forward_only(self):
         self.assertIn("git merge-base --is-ancestor origin/termux-stable HEAD", self.workflow)
