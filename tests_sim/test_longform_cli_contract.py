@@ -1,5 +1,7 @@
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -11,11 +13,78 @@ class LongformCliContractTests(unittest.TestCase):
     def test_run_id_accepts_safe_identifiers(self):
         self.assertEqual(longform_runtime.validate_run_id("long_20261216_abc-123"), "long_20261216_abc-123")
 
+    def test_automatic_run_ids_are_unique_within_the_same_second(self):
+        ticks = iter([
+            "20261221_200000_000001",
+            "20261221_200000_000002",
+        ])
+
+        def fake_now():
+            stamp = next(ticks)
+            return SimpleNamespace(strftime=lambda _format: stamp)
+
+        with patch.object(longform_runtime, "datetime", SimpleNamespace(now=fake_now)):
+            first = longform_runtime.run_id("História documentada")
+            second = longform_runtime.run_id("História documentada")
+
+        self.assertNotEqual(first, second)
+        self.assertEqual(longform_runtime.validate_run_id(first), first)
+        self.assertEqual(longform_runtime.validate_run_id(second), second)
+
     def test_run_id_rejects_path_segments_and_separators(self):
         for value in ("../escape", "a/b", r"a\\b", ".", "..", " "):
             with self.subTest(value=value):
                 with self.assertRaises(ValueError):
                     longform_runtime.validate_run_id(value)
+
+    def test_longform_lock_blocks_a_second_writer_for_the_same_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            with patch.object(longform_runtime, "BASE", base):
+                with longform_runtime.LongformRunLock("long_run_01"):
+                    contender = longform_runtime.LongformRunLock("long_run_01")
+                    with self.assertRaisesRegex(RuntimeError, "LONGFORM_LOCK_ACTIVE"):
+                        contender.__enter__()
+                    self.assertIsNone(contender.handle)
+
+                with longform_runtime.LongformRunLock("long_run_01"):
+                    self.assertTrue(
+                        (base / ".locks" / "longform" / "long_run_01.lock").is_file()
+                    )
+
+    def test_longform_lock_allows_different_runs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            with patch.object(longform_runtime, "BASE", base):
+                with longform_runtime.LongformRunLock("long_run_one"):
+                    with longform_runtime.LongformRunLock("long_run_two"):
+                        self.assertTrue(
+                            (base / ".locks" / "longform" / "long_run_one.lock").is_file()
+                        )
+                        self.assertTrue(
+                            (base / ".locks" / "longform" / "long_run_two.lock").is_file()
+                        )
+
+    def test_longform_lock_rejects_unsafe_id_before_creating_lock_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            with patch.object(longform_runtime, "BASE", base):
+                with self.assertRaises(ValueError):
+                    longform_runtime.LongformRunLock("../outside")
+            self.assertFalse((base / ".locks").exists())
+
+    def test_execute_rejects_concurrent_same_run_before_starting_stages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            with patch.object(longform_runtime, "BASE", base), \
+                 patch.object(longform_runtime, "require_runtime") as require_runtime:
+                with longform_runtime.LongformRunLock("duplicate_run"):
+                    with self.assertRaisesRegex(RuntimeError, "LONGFORM_LOCK_ACTIVE"):
+                        longform_runtime.execute(
+                            "Tema factual", 15, 6, "true_crime",
+                            existing_id="duplicate_run",
+                        )
+                require_runtime.assert_not_called()
 
     def test_execute_rejects_unsafe_existing_run_id_before_creating_run(self):
         with patch.object(longform_runtime, "require_runtime"), patch.object(longform_runtime, "safe_profile", return_value={}):
