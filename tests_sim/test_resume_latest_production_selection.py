@@ -129,6 +129,41 @@ class LatestProductionSelectionTests(unittest.TestCase):
             with mock.patch.object(resume.evo, "STATE_DIR", state_dir):
                 self.assertEqual(resume.latest_incomplete(), "current_incomplete")
 
+    def test_corrupt_newer_pipeline_state_is_ignored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp)
+            good = self._write_state(
+                state_dir,
+                "pipeline_good_id.json",
+                {"short_id": "good_id", "status": "RUNNING"},
+                100,
+            )
+            corrupt = state_dir / "pipeline_corrupt.json"
+            corrupt.write_text("{not-json", encoding="utf-8")
+            os.utime(corrupt, (400, 400))
+
+            with mock.patch.object(resume.evo, "STATE_DIR", state_dir):
+                self.assertEqual(resume.latest_incomplete(), "good_id")
+
+    def test_pipeline_state_without_embedded_short_id_is_ignored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp)
+            self._write_state(
+                state_dir,
+                "pipeline_identityless.json",
+                {"status": "RUNNING"},
+                400,
+            )
+            self._write_state(
+                state_dir,
+                "valid_production.json",
+                {"short_id": "valid_production", "production_status": "FAILED"},
+                100,
+            )
+
+            with mock.patch.object(resume.evo, "STATE_DIR", state_dir):
+                self.assertEqual(resume.latest_incomplete(), "valid_production")
+
     def test_invalid_or_mismatched_state_files_are_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:
             state_dir = Path(tmp)
