@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 from subprocess_guard import run_group
 from runtime_config import env_int
@@ -22,6 +23,23 @@ from typing import Any
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
 JOBS = BASE / "reports" / "evolution" / "client_jobs"
 PROFILE_RUN = BASE / "profile_run.sh"
+_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
+
+
+def validate_safe_id(value: str, *, field: str = "id") -> str:
+    """Validate an identifier before it is used in a filesystem path."""
+    safe = str(value or "").strip()
+    if not _SAFE_ID_RE.fullmatch(safe):
+        raise ValueError(f"{field} deve conter 1-80 caracteres: letras, números, _ ou -")
+    return safe
+
+
+def _validated_job_path(path: Path) -> Path:
+    root = JOBS.expanduser().resolve()
+    candidate = Path(path).expanduser().resolve()
+    if candidate.parent != root or candidate.suffix.lower() != ".json":
+        raise SystemExit("ERRO: caminho do job fora do diretório permitido.")
+    return candidate
 
 
 def now_iso() -> str:
@@ -47,12 +65,16 @@ def atomic_json(path: Path, data: Any) -> None:
 
 def load_job(job_id: str | None) -> tuple[Path, dict[str, Any]]:
     if job_id:
-        path = JOBS / f"{job_id}.json"
+        try:
+            safe_job_id = validate_safe_id(job_id, field="job_id")
+        except ValueError as exc:
+            raise SystemExit(f"ERRO: {exc}") from exc
+        path = _validated_job_path(JOBS / f"{safe_job_id}.json")
     else:
         candidates = sorted(JOBS.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True) if JOBS.exists() else []
         if not candidates:
             raise SystemExit("ERRO: nenhum job de cliente encontrado.")
-        path = candidates[0]
+        path = _validated_job_path(candidates[0])
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except Exception as exc:
@@ -81,6 +103,10 @@ def validate_job(job: dict[str, Any]) -> None:
     language = str(job.get("language", "pt-BR")).strip() or "pt-BR"
     if not language.lower().startswith("pt"):
         raise SystemExit("ERRO: jobs em inglês estão desabilitados nesta fase; use PT-BR.")
+    try:
+        validate_safe_id(job["job_id"], field="job_id")
+    except ValueError as exc:
+        raise SystemExit(f"ERRO: {exc}") from exc
     if not PROFILE_RUN.is_file():
         raise SystemExit(f"ERRO: profile_run.sh não encontrado: {PROFILE_RUN}")
 
@@ -104,6 +130,10 @@ def ensure_items(job: dict[str, Any]) -> list[dict[str, Any]]:
 def output_ok(short_id: str) -> bool:
     video = BASE / "videos" / f"short_v6_{short_id}.mp4"
     quality = BASE / "manifests" / f"{short_id}_quality.json"
+    try:
+        short_id = validate_safe_id(short_id, field="short_id")
+    except ValueError:
+        return False
     if not video.is_file() or video.stat().st_size <= 0 or not quality.is_file():
         return False
     try:
@@ -123,14 +153,26 @@ def all_items_approved(items: list[dict[str, Any]]) -> bool:
 
 def run_job(path: Path, job: dict[str, Any], execute: bool) -> int:
     validate_job(job)
+    path = _validated_job_path(path)
+    job_id = validate_safe_id(job["job_id"], field="job_id")
+    if path.stem != job_id:
+        raise SystemExit("ERRO: job_id não corresponde ao nome do arquivo.")
     items = ensure_items(job)
-    job_id = sanitize_id(str(job["job_id"]))
     profile = str(job.get("profile", "default")).strip() or "default"
     topic = str(job.get("topic", "")).strip()
     language = "pt-BR"
     topic_mode = str(job.get("topic_mode", "theme")).strip().lower()
     if topic_mode not in {"theme", "exact"}:
         raise SystemExit("ERRO: topic_mode precisa ser theme ou exact.")
+
+    # Validate every production ID before the first status write or filesystem check.
+    for item in items:
+        index = int(item["index"])
+        sid = item.get("short_id") or f"client_{job_id}_{index:03d}"
+        try:
+            item["short_id"] = validate_safe_id(sid, field="short_id")
+        except ValueError as exc:
+            raise SystemExit(f"ERRO: {exc}") from exc
 
     print("========================================")
     print(" SHORTAUTOPRO - CLIENT JOB RUNNER")
@@ -150,8 +192,7 @@ def run_job(path: Path, job: dict[str, Any], execute: bool) -> int:
 
     for item in items:
         index = int(item["index"])
-        sid = str(item.get("short_id") or f"client_{job_id}_{index:03d}")
-        item["short_id"] = sid
+        sid = str(item["short_id"])
 
         if item.get("status") == "PASS" and output_ok(sid):
             print(f"[{index}/{job['quantity']}] já aprovado: {sid} — pulando.")
