@@ -624,14 +624,16 @@ def latest_incomplete() -> str | None:
         if not isinstance(data, dict):
             continue
 
-        is_pipeline_state = path.stem.startswith("pipeline_")
+        stored_id = str(data.get("short_id") or "").strip()
+        is_pipeline_state = (
+            path.stem.startswith("pipeline_")
+            and (not stored_id or stored_id != path.stem)
+        )
         if is_pipeline_state:
-            short_id = str(
-                data.get("short_id") or path.stem[len("pipeline_"):]
-            ).strip()
+            short_id = stored_id or path.stem[len("pipeline_"):]
             status = str(data.get("status", "INCOMPLETE") or "INCOMPLETE").upper()
         else:
-            short_id = str(data.get("short_id") or "").strip()
+            short_id = stored_id
             if not short_id or path.stem != short_id:
                 continue
             status = str(
