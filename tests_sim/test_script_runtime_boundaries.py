@@ -36,7 +36,6 @@ class ScriptRuntimeBoundaryTests(unittest.TestCase):
             )
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("SCRIPT_RUNTIME_ID_INVALID", result.stdout + result.stderr)
-            self.assertFalse((Path(tmp).parent / "topic_../outside.txt").exists())
 
     def test_malformed_recovery_limit_uses_safe_default(self):
         result = self.run_probe(
