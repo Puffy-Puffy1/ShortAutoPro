@@ -9,9 +9,10 @@ import tempfile
 from datetime import date
 from pathlib import Path
 from typing import Any
+from runtime_config import env_short_id
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
-SID = os.getenv("SHORT_ID", date.today().isoformat()).strip()
+SID = env_short_id()
 ASS = BASE / "videos" / f"short_{SID}.ass"
 MAP = BASE / "roteiros" / f"scene_map_{SID}.json"
 REPORT = BASE / "roteiros" / f"caption_layout_{SID}.json"
