@@ -9,10 +9,11 @@ from datetime import date
 from pathlib import Path
 
 from gemini_runtime import GeminiTemporaryUnavailable, generate_text
+from runtime_config import env_short_id
 
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro")))
-SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat()).strip()
+SHORT_ID = env_short_id()
 R = BASE / "roteiros"
 ROTEIRO = R / f"short_{SHORT_ID}.txt"
 FONTE = R / f"fonte_{SHORT_ID}.txt"
