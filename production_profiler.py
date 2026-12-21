@@ -5,6 +5,8 @@ import argparse
 import fcntl
 import json
 import os
+import re
+import sys
 import time
 import threading
 from collections import defaultdict
@@ -16,10 +18,14 @@ BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))
 REPORT_DIR = BASE / "reports" / "performance"
 _ACTIVE_RUNS: dict[str, str] = {}
 _WRITE_LOCK = threading.Lock()
+_SHORT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
 
 
 def _sid(value: str | None = None) -> str:
-    return str(value or os.getenv("SHORT_ID", "") or "unknown").strip()
+    sid = str(value or os.getenv("SHORT_ID", "") or "unknown").strip()
+    if not _SHORT_ID_RE.fullmatch(sid):
+        raise ValueError("short_id deve conter 1-80 caracteres: letras, números, _ ou -")
+    return sid
 
 
 def _path(short_id: str | None = None) -> Path:
@@ -183,18 +189,24 @@ def main() -> int:
     parser.add_argument("--run-id", default="", help="mostra uma execução específica")
     args = parser.parse_args()
 
+    try:
+        sid = _sid(args.short_id)
+    except ValueError as exc:
+        print(f"PROFILER_ERROR={exc}", file=sys.stderr)
+        return 2
+
     selected_run = ""
     if not args.history:
-        selected_run = args.run_id.strip() or latest_run_id(args.short_id)
+        selected_run = args.run_id.strip() or latest_run_id(sid)
 
     rows = summarize(
-        args.short_id,
+        sid,
         run_id=selected_run or None,
     )
     print("==============================================")
     print(" SHORTAUTOPRO - PRODUCTION PERFORMANCE")
     print("==============================================")
-    print(f"ID: {args.short_id}")
+    print(f"ID: {sid}")
     if selected_run:
         print(f"RUN: {selected_run}")
     elif args.history:
