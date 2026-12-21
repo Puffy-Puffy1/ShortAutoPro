@@ -10,7 +10,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import tempfile
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -19,6 +21,14 @@ from runtime_config import env_int
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
 REPORT_DIR = BASE / "reports" / "production"
+_SHORT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
+
+
+def _validated_short_id(value: str) -> str:
+    sid = str(value or "").strip()
+    if not _SHORT_ID_RE.fullmatch(sid):
+        raise ValueError("short_id deve conter 1-80 caracteres: letras, números, _ ou -")
+    return sid
 
 
 def _now() -> datetime:
@@ -56,6 +66,10 @@ def _parse_time(value: Any) -> datetime | None:
 
 
 def _pid_from_lock(short_id: str) -> int | None:
+    try:
+        short_id = _validated_short_id(short_id)
+    except ValueError:
+        return None
     path = BASE / ".locks" / "runs" / f"{short_id}.lock"
     try:
         value = int(path.read_text(encoding="utf-8").strip())
@@ -84,6 +98,7 @@ def record_heartbeat(state: dict[str, Any]) -> None:
         short_id = str(state.get("short_id", "") or "").strip()
         if not short_id:
             return
+        short_id = _validated_short_id(short_id)
         payload = {
             "short_id": short_id,
             "generated_at": _now().isoformat(timespec="seconds"),
@@ -101,9 +116,11 @@ def record_heartbeat(state: dict[str, Any]) -> None:
 
 def inspect(short_id: str) -> dict[str, Any]:
     sid = str(short_id or "").strip()
+    if sid:
+        sid = _validated_short_id(sid)
     state_path = BASE / ".sap_state" / f"pipeline_{sid}.json"
     try:
-        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state = json.loads(state_path.read_text(encoding="utf-8")) if sid else {}
         if not isinstance(state, dict):
             state = {}
     except Exception:
@@ -163,7 +180,11 @@ def main() -> int:
     parser.add_argument("--enforce", action="store_true")
     args = parser.parse_args()
 
-    report = inspect(args.short_id)
+    try:
+        report = inspect(args.short_id)
+    except ValueError as exc:
+        print(f"WATCHDOG_ERROR={exc}", file=sys.stderr)
+        return 2
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
