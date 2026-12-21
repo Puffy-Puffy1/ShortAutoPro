@@ -15,14 +15,14 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from runtime_config import env_int
+from runtime_config import env_int, env_short_id
 from media_emergency_fallback import (
     editorial_scene_metadata,
     clear_editorial_scene,
 )
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
-SID = os.getenv("SHORT_ID", date.today().isoformat()).strip()
+SID = env_short_id()
 R = BASE / "roteiros"
 E = BASE / "reports" / "evolution"
 MEDIA = BASE / "imagens" / f"short_{SID}"
