@@ -30,6 +30,8 @@ from pathlib import Path
 from production_profiler import record as _sap_profile_record
 from subprocess_guard import run_group
 from runtime_config import env_float, env_int, env_short_id
+BASE = os.path.abspath(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro")))
+SHORT_ID = env_short_id()
 from media_must_priority import prioritize as _sap_prioritize_must
 from media_provenance_capture_v1 import write_provenance as _sap_write_provenance
 from media_emergency_fallback import (
@@ -84,9 +86,6 @@ import vi6_9_runtime_policy
 # CONFIG
 # ==================================================
 
-BASE = os.path.abspath(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro")))
-
-SHORT_ID = env_short_id()
 
 PEXELS_KEY = os.getenv("PEXELS_API_KEY", "")
 PIXABAY_KEY = os.getenv("PIXABAY_API_KEY", "")
