@@ -10,9 +10,9 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 from subprocess_guard import run_group
-from runtime_config import env_float
+from runtime_config import env_float, env_short_id
 
-BASE=Path(os.getenv("SHORTAUTOPRO_BASE",os.path.expanduser("~/ShortAutoPro"))).resolve(); SID=os.getenv("SHORT_ID",date.today().isoformat()).strip(); VIDEO=BASE/"videos"/f"short_v6_{SID}.mp4"; REPORT=BASE/"reports"/"evolution"/f"final_audio_{SID}.json"
+BASE=Path(os.getenv("SHORTAUTOPRO_BASE",os.path.expanduser("~/ShortAutoPro"))).resolve(); SID=env_short_id(); VIDEO=BASE/"videos"/f"short_v6_{SID}.mp4"; REPORT=BASE/"reports"/"evolution"/f"final_audio_{SID}.json"
 TARGET=env_float("SAP_AUDIO_TARGET_LUFS",-14.0,-24.0,-8.0); TP=env_float("SAP_AUDIO_TRUE_PEAK_DB",-1.5,-6.0,-0.1); LRA=env_float("SAP_AUDIO_LRA",7.0,1.0,20.0)
 
 def atomic(p:Path,x:Any)->None:
