@@ -605,20 +605,90 @@ def resume(sid: str) -> int:
 
 
 def latest_incomplete() -> str | None:
+    """Select the latest production ID across both persisted state formats.
+
+    The pipeline and evolution layers write separate snapshots in .sap_state.
+    Selection uses the newest snapshot for each ID, while an active stage in
+    the evolution snapshot is treated as incomplete even if that file retains
+    a previous production_status=SUCCESS value.
+    """
     if not evo.STATE_DIR.is_dir():
         return None
-    states = []
+
+    states_by_id: dict[str, dict[str, dict[str, Any]]] = {}
     for path in evo.STATE_DIR.glob("*.json"):
         try:
-            states.append((path.stat().st_mtime, path))
-        except OSError:
+            modified = path.stat().st_mtime
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError, UnicodeError):
             continue
-    ordered = [path for _, path in sorted(states, key=lambda item: item[0], reverse=True)]
-    for path in ordered:
-        data = read_json(path)
-        if str(data.get("production_status", "")).upper() != "SUCCESS":
-            return path.stem
-    return ordered[0].stem if ordered else None
+        if not isinstance(data, dict):
+            continue
+
+        stored_id = str(data.get("short_id") or "").strip()
+        is_pipeline_state = (
+            path.stem.startswith("pipeline_")
+            and (not stored_id or stored_id != path.stem)
+        )
+        if is_pipeline_state:
+            short_id = stored_id
+            if not short_id or path.stem != f"pipeline_{short_id}":
+                continue
+            status = str(data.get("status", "INCOMPLETE") or "INCOMPLETE").upper()
+            running = status == "RUNNING"
+            source = "pipeline"
+        else:
+            short_id = stored_id
+            if not short_id or path.stem != short_id:
+                continue
+            status = str(
+                data.get("production_status", "INCOMPLETE") or "INCOMPLETE"
+            ).upper()
+            stages = data.get("stages", {})
+            running = isinstance(stages, dict) and any(
+                isinstance(stage, dict)
+                and str(stage.get("status", "")).upper() == "RUNNING"
+                for stage in stages.values()
+            )
+            source = "evolution"
+
+        try:
+            validated_id = canonical.validate_short_id(short_id)
+        except ValueError:
+            continue
+        if validated_id != short_id:
+            continue
+
+        entry = states_by_id.setdefault(short_id, {})
+        previous = entry.get(source)
+        if previous is None or modified >= float(previous["modified"]):
+            entry[source] = {
+                "modified": modified,
+                "status": status,
+                "running": running,
+            }
+
+    if not states_by_id:
+        return None
+
+    incomplete: list[tuple[str, float]] = []
+    all_states: list[tuple[str, float]] = []
+    for short_id, sources in states_by_id.items():
+        records = list(sources.values())
+        latest_modified = max(float(item["modified"]) for item in records)
+        latest = [
+            item for item in records
+            if abs(float(item["modified"]) - latest_modified) <= 0.000001
+        ]
+        candidate = (short_id, latest_modified)
+        all_states.append(candidate)
+        # Fail closed on timestamp ties: a RUNNING stage or any non-success
+        # state must not be hidden by a second snapshot written in the same tick.
+        if any(item["running"] or item["status"] != "SUCCESS" for item in latest):
+            incomplete.append(candidate)
+
+    candidates = incomplete or all_states
+    return max(candidates, key=lambda item: (item[1], item[0]))[0]
 
 
 def restore_generated_manifest(sid: str) -> str | None:
