@@ -124,8 +124,10 @@ class RuntimeShortIdBoundaryTests(unittest.TestCase):
 
     def test_visual_state_helpers_reject_unsafe_ids_before_path_access(self):
         code = """
+import os
 import visual_engine_unified as unified
 import visual_selection_engine_v4 as vse
+os.environ["SHORT_ID"] = "../outside"
 
 checks = (
     (unified._sid, ({"short_id": "../outside"},)),
