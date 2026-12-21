@@ -441,7 +441,7 @@ def transition(job: Path, status: str, **extra: Any) -> None:
         "VALIDATING_OUTPUT":{"PASSED","FAILED"},
         "FAILED":{"RECOVERY_PENDING","RETRYING","CANCELLED"},
         "RECOVERY_PENDING":{"RETRYING","CANCELLED"},
-        "RETRYING":{"RENDERING","FAILED"},
+        "RETRYING":{"VALIDATING_INPUT","RENDERING","FAILED"},
         "PASSED":{"FAILED"},
         "CANCELLED":set(),
     }
@@ -451,6 +451,54 @@ def transition(job: Path, status: str, **extra: Any) -> None:
     state["status"] = status
     state.setdefault("history", []).append({"status":status,"at":now(),**extra})
     atomic_json(path,state)
+
+_INTERRUPTIBLE_RENDER_STATES = {
+    "VALIDATING_INPUT",
+    "READY",
+    "RENDERING",
+    "RENDERED",
+    "VALIDATING_OUTPUT",
+}
+
+
+def prepare_render_attempt(job: Path) -> dict[str, Any]:
+    """Move a failed or interrupted render back through a validated retry path."""
+    state_path = job / "state.json"
+    state = read_json(state_path) if state_path.is_file() else {"status": "CREATED"}
+    status = str(state.get("status", "CREATED") or "CREATED").upper()
+
+    # The OS render lock guarantees a second caller reaches this function only
+    # after the previous renderer has exited. An in-progress state therefore
+    # represents an interrupted attempt, not a live render to overwrite.
+    if status in _INTERRUPTIBLE_RENDER_STATES:
+        transition(
+            job,
+            "FAILED",
+            error_code="RENDER_INTERRUPTED",
+            interrupted_state=status,
+        )
+        status = "FAILED"
+
+    if status == "FAILED":
+        transition(job, "RECOVERY_PENDING", recovery_reason="retry_requested")
+        status = "RECOVERY_PENDING"
+
+    if status == "RECOVERY_PENDING":
+        transition(job, "RETRYING", retry_started_at=now())
+        status = "RETRYING"
+
+    if status not in {"CREATED", "RETRYING"}:
+        raise RuntimeError(f"RENDER_RESUME_INVALID:state:{status}")
+
+    transition(
+        job,
+        "VALIDATING_INPUT",
+        attempt_started_at=now(),
+        error_code=None,
+        error=None,
+    )
+    return read_json(state_path)
+
 
 def run_cmd(cmd: list[str], cwd: Path, timeout: int) -> subprocess.CompletedProcess[str]:
     return run_group(cmd, cwd=cwd, capture_output=True, text=True, check=False, timeout=timeout)
@@ -718,7 +766,7 @@ def _render_locked(sid: str) -> int:
                 raise RuntimeError("PASSED_STATE_INVALID:final_revalidation")
             write_render_identity(sid, job, final_path)
             print(json.dumps(verified,ensure_ascii=False)); return 0
-        transition(job,"VALIDATING_INPUT")
+        prepare_render_attempt(job)
         detail=validate_input(job)
         transition(job,"READY",input=detail)
         transition(job,"RENDERING")
