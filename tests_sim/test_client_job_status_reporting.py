@@ -25,6 +25,62 @@ class ClientJobStatusReportingTests(unittest.TestCase):
         cjr.PROFILE_RUN = self.old_profile_run
         self.temp.cleanup()
 
+    def test_explicit_job_id_cannot_traverse_outside_jobs_directory(self):
+        outside = self.base / "outside.json"
+        original = '{"safe": true}'
+        outside.write_text(original, encoding="utf-8")
+        cjr.JOBS.mkdir(parents=True)
+        with self.assertRaises(SystemExit):
+            cjr.load_job("../outside")
+        self.assertEqual(outside.read_text(encoding="utf-8"), original)
+
+    def test_default_job_discovery_rejects_symlink_escape(self):
+        cjr.JOBS.mkdir(parents=True)
+        outside = self.base / "outside.json"
+        outside.write_text('{"safe": true}', encoding="utf-8")
+        (cjr.JOBS / "linked.json").symlink_to(outside)
+        with self.assertRaises(SystemExit):
+            cjr.load_job(None)
+
+    def test_unsafe_production_id_is_rejected_before_job_status_is_written(self):
+        job = {
+            "job_id": "job_safe",
+            "client": "teste",
+            "topic": "Caso real",
+            "quantity": 1,
+            "language": "pt-BR",
+            "profile": "default",
+            "status": "QUEUED",
+            "items": [{"index": 1, "short_id": "../outside", "status": "PENDING"}],
+        }
+        path = cjr.JOBS / "job_safe.json"
+        path.parent.mkdir(parents=True)
+        original = json.dumps(job)
+        path.write_text(original, encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            cjr.run_job(path, job, execute=True)
+        self.assertEqual(path.read_text(encoding="utf-8"), original)
+
+    def test_output_check_fails_closed_for_unsafe_short_id(self):
+        cjr.BASE = self.base
+        self.assertFalse(cjr.output_ok("../outside"))
+
+    def test_job_file_name_must_match_validated_job_id(self):
+        job = {
+            "job_id": "job_expected",
+            "client": "teste",
+            "topic": "Caso real",
+            "quantity": 1,
+            "language": "pt-BR",
+            "profile": "default",
+            "items": [],
+        }
+        path = cjr.JOBS / "different_name.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(job), encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            cjr.run_job(path, job, execute=False)
+
     def test_dry_run_preserves_pass_when_all_items_already_approved(self):
         job = {
             "job_id": "job_done",
