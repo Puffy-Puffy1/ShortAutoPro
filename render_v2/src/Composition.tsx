@@ -44,7 +44,9 @@ const fit: React.CSSProperties = {
 const Scene: React.FC<{scene: TimelineScene}> = ({scene}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
-  const local = Math.max(0, frame - Math.round(scene.start_time * fps));
+  // A component inside Sequence receives a frame relative to that sequence.
+  // Sequence.from already applies the scene's global start_time.
+  const local = Math.max(0, frame);
   const frames = Math.max(1, Math.round(scene.duration * fps));
   const progress = Math.min(1, local / Math.max(1, frames - 1));
   const z1 = Number(scene.effect?.zoom_start ?? 1);
