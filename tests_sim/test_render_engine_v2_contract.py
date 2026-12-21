@@ -9,6 +9,42 @@ import render_engine_v2 as engine
 
 
 class RenderEngineV2ContractTests(unittest.TestCase):
+    def test_render_lock_blocks_a_second_render_for_same_short_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            with mock.patch.object(engine, "BASE", base):
+                with engine.RenderLock("same_short"):
+                    contender = engine.RenderLock("same_short")
+                    with self.assertRaisesRegex(RuntimeError, "RENDER_LOCK_ACTIVE"):
+                        contender.__enter__()
+                    self.assertIsNone(contender.handle)
+
+                with engine.RenderLock("same_short"):
+                    self.assertTrue(
+                        (base / ".locks" / "renders" / "same_short.lock").is_file()
+                    )
+
+    def test_render_lock_allows_different_short_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            with mock.patch.object(engine, "BASE", base):
+                with engine.RenderLock("short_one"):
+                    with engine.RenderLock("short_two"):
+                        self.assertTrue(
+                            (base / ".locks" / "renders" / "short_one.lock").is_file()
+                        )
+                        self.assertTrue(
+                            (base / ".locks" / "renders" / "short_two.lock").is_file()
+                        )
+
+    def test_render_lock_rejects_unsafe_id_before_creating_lock_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            with mock.patch.object(engine, "BASE", base):
+                with self.assertRaisesRegex(RuntimeError, "RENDER_INPUT_INVALID:short_id"):
+                    engine.RenderLock("../outside")
+            self.assertFalse((base / ".locks").exists())
+
     def test_state_machine_rejects_arbitrary_transition(self):
         with tempfile.TemporaryDirectory() as tmp:
             job = Path(tmp)
