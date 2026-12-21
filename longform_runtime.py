@@ -14,6 +14,7 @@ Gemini (using the user's configured key/free quota), Piper and FFmpeg.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import html
 import json
 import math
@@ -56,6 +57,55 @@ def validate_run_id(value: str) -> str:
     if not _RUN_ID_RE.fullmatch(run_name):
         raise ValueError("run_id must contain 1-80 letters, numbers, underscore or hyphen; path segments are forbidden")
     return run_name
+
+
+class LongformRunLock:
+    """Exclusive cross-process lock for one long-form run and its chapter files."""
+
+    def __init__(self, run_name: str):
+        self.run_name = validate_run_id(run_name)
+        self.path = BASE / ".locks" / "longform" / f"{self.run_name}.lock"
+        self.handle = None
+
+    def __enter__(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.handle = self.path.open("a+", encoding="utf-8")
+        try:
+            fcntl.flock(self.handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            self.handle.close()
+            self.handle = None
+            raise RuntimeError(f"LONGFORM_LOCK_ACTIVE:{self.run_name}") from exc
+        except BaseException:
+            self.handle.close()
+            self.handle = None
+            raise
+
+        try:
+            self.handle.seek(0)
+            self.handle.truncate()
+            self.handle.write(json.dumps({
+                "run_id": self.run_name,
+                "pid": os.getpid(),
+                "started_at": now_iso(),
+            }))
+            self.handle.flush()
+        except BaseException:
+            try:
+                fcntl.flock(self.handle.fileno(), fcntl.LOCK_UN)
+            finally:
+                self.handle.close()
+                self.handle = None
+            raise
+        return self
+
+    def __exit__(self, *_):
+        if self.handle is not None:
+            try:
+                fcntl.flock(self.handle.fileno(), fcntl.LOCK_UN)
+            finally:
+                self.handle.close()
+                self.handle = None
 
 
 def now_iso() -> str:
@@ -610,7 +660,7 @@ def credits_text(credits: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def execute(
+def _execute_unlocked(
     topic: str, minutes: int, chapters: int | None, profile_name: str,
     existing_id: str | None = None, generated_clips_manifest: str | None = None,
 ) -> dict[str, Any]:
@@ -864,6 +914,23 @@ def execute(
     print(f"Duração: {probe['duration']:.1f}s")
     print(f"Créditos: {credits_txt}")
     return state
+
+
+def execute(
+    topic: str, minutes: int, chapters: int | None, profile_name: str,
+    existing_id: str | None = None, generated_clips_manifest: str | None = None,
+) -> dict[str, Any]:
+    """Run or resume a long-form production under an exclusive per-run lock."""
+    rid = validate_run_id(existing_id) if existing_id else validate_run_id(run_id(topic))
+    with LongformRunLock(rid):
+        return _execute_unlocked(
+            topic,
+            minutes,
+            chapters,
+            profile_name,
+            existing_id=rid,
+            generated_clips_manifest=generated_clips_manifest,
+        )
 
 
 def latest_run_id() -> str | None:
