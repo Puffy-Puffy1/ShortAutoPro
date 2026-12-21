@@ -9,7 +9,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
+import sys
 import tempfile
 from datetime import datetime
 from pathlib import Path
@@ -30,6 +32,14 @@ CORE_FILES = (
     "release_gate.py",
     "resume_short_runtime.py",
 )
+_SHORT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
+
+
+def _validated_short_id(value: str) -> str:
+    sid = str(value or "").strip()
+    if not _SHORT_ID_RE.fullmatch(sid):
+        raise ValueError("short_id deve conter 1-80 caracteres: letras, números, _ ou -")
+    return sid
 
 
 def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
@@ -59,6 +69,8 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 def snapshot(short_id: str, phase: str = "runtime") -> dict[str, Any]:
     sid = str(short_id or "").strip()
+    if sid:
+        sid = _validated_short_id(sid)
     missing_files = [name for name in CORE_FILES if not (BASE / name).is_file()]
     commands = {
         name: shutil.which(name) is not None
@@ -153,7 +165,11 @@ def main() -> int:
     parser.add_argument("--enforce", action="store_true")
     args = parser.parse_args()
 
-    report = snapshot(args.short_id, args.phase)
+    try:
+        report = snapshot(args.short_id, args.phase)
+    except ValueError as exc:
+        print(f"PRODUCTION_HEALTH_ERROR={exc}", file=sys.stderr)
+        return 2
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
