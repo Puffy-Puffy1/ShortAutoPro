@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from subprocess_guard import run_group
@@ -17,13 +18,28 @@ import tempfile
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
+from runtime_config import env_int
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
-SID = os.getenv("SHORT_ID", date.today().isoformat()).strip()
+_SHORT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
+
+
+def validate_short_id(value: str) -> str:
+    sid = str(value or "").strip()
+    if not _SHORT_ID_RE.fullmatch(sid):
+        raise ValueError("SHORT_ID deve conter 1-80 caracteres: letras, números, _ ou -")
+    return sid
+
+
+try:
+    SID = validate_short_id(os.getenv("SHORT_ID", date.today().isoformat()))
+except ValueError as exc:
+    raise SystemExit(f"SCRIPT_RUNTIME_ID_INVALID={exc}") from exc
+
 ROTEIROS = BASE / "roteiros"
 TOPIC_FILE = ROTEIROS / f"topic_{SID}.txt"
 REJECTED_FILE = ROTEIROS / f"topic_rejected_{SID}.json"
-MAX_TOPIC_RECOVERIES = max(1, min(int(os.getenv("SAP_SCRIPT_TOPIC_RECOVERIES", "3") or 3), 5))
+MAX_TOPIC_RECOVERIES = env_int("SAP_SCRIPT_TOPIC_RECOVERIES", 3, 1, 5)
 TOPIC_INCOMPATIBLE = 24
 
 
