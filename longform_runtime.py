@@ -961,10 +961,26 @@ def execute(
 
 
 def latest_run_id() -> str | None:
+    """Return the newest valid long-form state, skipping files that vanish or corrupt."""
     if not RUN_ROOT.is_dir():
         return None
-    paths = sorted(RUN_ROOT.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
-    return paths[0].stem if paths else None
+
+    candidates: list[tuple[float, str]] = []
+    for path in RUN_ROOT.glob("*.json"):
+        try:
+            rid = validate_run_id(path.stem)
+            modified = path.stat().st_mtime
+            state = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError, UnicodeError):
+            continue
+        if not isinstance(state, dict) or not str(state.get("topic", "") or "").strip():
+            continue
+        stored_id = str(state.get("run_id", "") or "").strip()
+        if stored_id and stored_id != rid:
+            continue
+        candidates.append((modified, rid))
+
+    return max(candidates, key=lambda item: (item[0], item[1]))[1] if candidates else None
 
 
 def resume(run_name: str | None, generated_clips_manifest: str | None = None) -> dict[str, Any]:
