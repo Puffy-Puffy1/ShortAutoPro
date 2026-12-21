@@ -153,6 +153,7 @@ print("VISUAL_SHORT_ID_BOUNDARY=PASS")
             env.update({
                 "SHORTAUTOPRO_BASE": str(base),
                 "SHORT_ID": "safe_default",
+                "SAP_VSE4": "1",
             })
             proc = subprocess.run(
                 [sys.executable, "-c", code],
