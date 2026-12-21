@@ -69,7 +69,7 @@ class ClientJobStatusReportingTests(unittest.TestCase):
         path.parent.mkdir(parents=True)
         path.write_text(json.dumps(stored_job), encoding="utf-8")
 
-        with mock.patch.object(cjr, "output_ok", return_value=True):
+        with patch.object(cjr, "output_ok", return_value=True):
             rc = cjr.run_job(path, stale_snapshot, execute=False)
 
         saved = json.loads(path.read_text(encoding="utf-8"))
