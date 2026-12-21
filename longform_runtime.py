@@ -672,16 +672,42 @@ def _execute_unlocked(
     rid = validate_run_id(existing_id) if existing_id else validate_run_id(run_id(topic))
     run_dir = MEDIA_ROOT / rid
     state_path = RUN_ROOT / f"{rid}.json"
-    run_dir.mkdir(parents=True, exist_ok=True)
 
     state = {}
-    if state_path.is_file():
+    if state_path.exists():
         try:
             state = json.loads(state_path.read_text(encoding="utf-8"))
-        except Exception:
-            state = {}
-    if state and str(state.get("topic")) != topic:
-        raise RuntimeError("LONGFORM_ID existente pertence a outro tema")
+        except (OSError, json.JSONDecodeError, UnicodeError) as exc:
+            raise RuntimeError(f"LONGFORM_STATE_INVALID: não foi possível ler o estado salvo: {exc}") from exc
+        if not isinstance(state, dict) or not str(state.get("topic", "") or "").strip():
+            raise RuntimeError("LONGFORM_STATE_INVALID: estado salvo sem identidade de tema")
+        stored_run_id = str(state.get("run_id", "") or "").strip()
+        if stored_run_id and stored_run_id != rid:
+            raise RuntimeError("LONGFORM_STATE_INVALID: run_id salvo não corresponde ao nome do arquivo")
+        if str(state.get("topic")) != topic:
+            raise RuntimeError("LONGFORM_ID existente pertence a outro tema")
+
+        expected_spec = {
+            "target_minutes": minutes,
+            "chapter_count": chapters,
+            "profile": profile_name.strip(),
+        }
+        for field, requested in expected_spec.items():
+            if field not in state:
+                continue  # Older valid state snapshots may predate this field.
+            saved = state.get(field)
+            if field in {"target_minutes", "chapter_count"}:
+                try:
+                    matches = int(saved) == int(requested)
+                except (TypeError, ValueError, OverflowError):
+                    matches = False
+            else:
+                matches = str(saved or "").strip().casefold() == str(requested).casefold()
+            if not matches:
+                raise RuntimeError(
+                    f"LONGFORM_RESUME_CONFIG_MISMATCH:{field}: "
+                    f"run={saved!r} requested={requested!r}; use a new run_id"
+                )
 
     generated_manifest = None
     generated_identity = None
@@ -704,6 +730,7 @@ def _execute_unlocked(
     elif state.get("generated_media_manifest"):
         raise RuntimeError("esta execução usa clipes gerados; retome com o manifesto salvo")
 
+    run_dir.mkdir(parents=True, exist_ok=True)
     state.update({
         "version": "1.0",
         "run_id": rid,
