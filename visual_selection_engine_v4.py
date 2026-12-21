@@ -4627,6 +4627,7 @@ def choose_from_context(
         "SHORT_ID",
         "unknown",
     ).strip() or "unknown"
+    sid = validate_short_id(sid)
 
     scene_no = scene_number(
         local_ns
