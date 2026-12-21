@@ -618,8 +618,8 @@ def latest_incomplete() -> str | None:
     for path in evo.STATE_DIR.glob("*.json"):
         try:
             modified = path.stat().st_mtime
-            data = read_json(path)
-        except (OSError, ValueError, TypeError):
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError, UnicodeError):
             continue
         if not isinstance(data, dict):
             continue
@@ -630,8 +630,10 @@ def latest_incomplete() -> str | None:
             and (not stored_id or stored_id != path.stem)
         )
         if is_pipeline_state:
-            short_id = stored_id or path.stem[len("pipeline_"):]
-            if path.stem != f"pipeline_{short_id}":
+            # Canonical pipeline snapshots always carry their own production ID.
+            # Do not guess from the filename when that identity is absent.
+            short_id = stored_id
+            if not short_id or path.stem != f"pipeline_{short_id}":
                 continue
             status = str(data.get("status", "INCOMPLETE") or "INCOMPLETE").upper()
         else:
