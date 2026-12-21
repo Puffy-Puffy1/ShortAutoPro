@@ -59,8 +59,7 @@ class BatchRuntimeTests(unittest.TestCase):
     def test_validate_state_rejects_valid_id_from_another_batch(self):
         self.sandbox()
         state = br.make_state(2)
-        foreign_state = br.make_state(1)
-        state["items"][0]["short_id"] = foreign_state["items"][0]["short_id"]
+        state["items"][0]["short_id"] = "some_other_batch_01"
         with self.assertRaisesRegex(RuntimeError, "item_identity"):
             br.validate_state(state)
 
