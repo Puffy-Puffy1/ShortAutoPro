@@ -46,6 +46,35 @@ class ProductionWatchdogHealthTests(unittest.TestCase):
             with self.subTest(short_id=sid):
                 self.assertEqual(production_recovery._validated_short_id(sid), sid)
 
+    def test_watchdog_rejects_unsafe_id_before_state_or_report_access(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            with mock.patch.object(production_watchdog, "BASE", base), \
+                 mock.patch.object(production_watchdog, "REPORT_DIR", base / "reports" / "production"), \
+                 mock.patch.object(production_watchdog, "_pid_from_lock", side_effect=AssertionError("path access")):
+                with self.assertRaises(ValueError):
+                    production_watchdog.inspect("../../outside")
+            self.assertFalse((base / "reports" / "outside.json").exists())
+
+    def test_watchdog_heartbeat_ignores_unsafe_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            report_dir = base / "reports" / "production"
+            with mock.patch.object(production_watchdog, "BASE", base), \
+                 mock.patch.object(production_watchdog, "REPORT_DIR", report_dir):
+                production_watchdog.record_heartbeat({"short_id": "../../outside", "status": "RUNNING"})
+            self.assertFalse(report_dir.exists())
+
+    def test_health_snapshot_rejects_unsafe_id_before_reading_artifacts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            with mock.patch.object(production_health, "BASE", base), \
+                 mock.patch.object(production_health, "REPORT_DIR", base / "reports" / "production"), \
+                 mock.patch.object(production_health, "_read_json", side_effect=AssertionError("path access")):
+                with self.assertRaises(ValueError):
+                    production_health.snapshot("../../outside", "test")
+            self.assertFalse((base / "reports" / "outside.json").exists())
+
     def test_health_contract_tracks_canonical_v2_runtime_not_retired_runtimes(self):
         self.assertIn("media_engine_v2.py", production_health.CORE_FILES)
         self.assertIn("render_plan_v2.py", production_health.CORE_FILES)
