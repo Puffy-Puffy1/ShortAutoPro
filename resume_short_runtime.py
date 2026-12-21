@@ -608,13 +608,13 @@ def latest_incomplete() -> str | None:
     """Select the latest production ID across both persisted state formats.
 
     The canonical pipeline writes pipeline_<short_id>.json while the
-    evolution layer writes <short_id>.json in the same directory. Never
-    return a technical filename stem as if it were a production ID.
+    evolution layer writes <short_id>.json in the same directory. The
+    canonical pipeline status is authoritative when both files exist.
     """
     if not evo.STATE_DIR.is_dir():
         return None
 
-    latest_by_id: dict[str, tuple[float, str]] = {}
+    states_by_id: dict[str, dict[str, Any]] = {}
     for path in evo.STATE_DIR.glob("*.json"):
         try:
             modified = path.stat().st_mtime
@@ -624,7 +624,8 @@ def latest_incomplete() -> str | None:
         if not isinstance(data, dict):
             continue
 
-        if path.stem.startswith("pipeline_"):
+        is_pipeline_state = path.stem.startswith("pipeline_")
+        if is_pipeline_state:
             short_id = str(
                 data.get("short_id") or path.stem[len("pipeline_"):]
             ).strip()
@@ -638,26 +639,43 @@ def latest_incomplete() -> str | None:
             ).upper()
 
         try:
-            short_id = canonical.validate_short_id(short_id)
+            validated_id = canonical.validate_short_id(short_id)
         except ValueError:
             continue
+        if validated_id != short_id:
+            continue
 
-        previous = latest_by_id.get(short_id)
-        if previous is None or modified >= previous[0]:
-            latest_by_id[short_id] = (modified, status)
+        entry = states_by_id.setdefault(
+            short_id,
+            {
+                "modified": modified,
+                "pipeline_status": None,
+                "evolution_status": None,
+            },
+        )
+        entry["modified"] = max(float(entry["modified"]), modified)
+        if is_pipeline_state:
+            entry["pipeline_status"] = status
+        else:
+            entry["evolution_status"] = status
 
-    if not latest_by_id:
+    if not states_by_id:
         return None
 
-    incomplete = [
-        (short_id, modified)
-        for short_id, (modified, status) in latest_by_id.items()
-        if status != "SUCCESS"
-    ]
-    candidates = incomplete or [
-        (short_id, modified)
-        for short_id, (modified, _status) in latest_by_id.items()
-    ]
+    incomplete = []
+    all_states = []
+    for short_id, entry in states_by_id.items():
+        # A current pipeline RUNNING/FAILED state must not be hidden by an
+        # older SUCCESS value retained in the evolution snapshot for a reused ID.
+        status = entry["pipeline_status"]
+        if status is None:
+            status = entry["evolution_status"] or "INCOMPLETE"
+        candidate = (short_id, float(entry["modified"]))
+        all_states.append(candidate)
+        if status != "SUCCESS":
+            incomplete.append(candidate)
+
+    candidates = incomplete or all_states
     return max(candidates, key=lambda item: (item[1], item[0]))[0]
 
 
