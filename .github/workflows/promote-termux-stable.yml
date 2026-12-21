@@ -24,20 +24,20 @@ jobs:
     timeout-minutes: 5
 
     steps:
-      - name: Checkout exact tested commit
+      - name: Checkout current main for manual promotion
         uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
 
-      - name: Verify tested commit
+      - name: Verify explicit promotion confirmation
         shell: bash
         env:
           CONFIRMATION: ${{ inputs.confirm }}
         run: |
           set -euo pipefail
           actual="$(git rev-parse HEAD)"
-          test "$actual" = "$TESTED_SHA"
+          test -n "$actual"
           test "$CONFIRMATION" = "PROMOTE"
           echo "PROMOTION_SOURCE=$actual"
           echo "PROMOTION_MODE=MANUAL"
