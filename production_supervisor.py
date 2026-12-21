@@ -8,11 +8,11 @@ from datetime import date
 from pathlib import Path
 
 from source_identity import validar_identidade
-from runtime_config import env_int
+from runtime_config import env_int, env_short_id
 
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro")))
-SHORT_ID = os.getenv("SHORT_ID", date.today().isoformat()).strip()
+SHORT_ID = env_short_id()
 
 QTD_CENAS = env_int("SHORT_QTD_CENAS", 12, 6, 80)
 
