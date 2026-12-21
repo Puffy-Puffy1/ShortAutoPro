@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -24,6 +25,15 @@ from subprocess_guard import run_group
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))).resolve()
 REPORT_DIR = BASE / "reports" / "production"
+_SHORT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
+
+
+def _validated_short_id(value: str) -> str:
+    """Reject unsafe production IDs before deriving artifact paths."""
+    sid = str(value or "").strip()
+    if not _SHORT_ID_RE.fullmatch(sid):
+        raise ValueError("short_id deve conter 1-80 caracteres: letras, números, _ ou -")
+    return sid
 
 
 def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
@@ -178,12 +188,13 @@ def _repair_captions(short_id: str, actions: list[dict[str, Any]]) -> bool:
 
 
 def repair(short_id: str) -> dict[str, Any]:
-    sid = str(short_id or "").strip()
-    if not sid:
+    try:
+        sid = _validated_short_id(short_id)
+    except ValueError as exc:
         return {
-            "short_id": sid,
+            "short_id": str(short_id or "").strip(),
             "status": "BLOCKED",
-            "reason": "short_id_empty",
+            "reason": f"short_id_invalid:{exc}",
             "actions": [],
         }
 
