@@ -56,6 +56,29 @@ class BatchRuntimeTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "batch_id"):
             br.validate_state(state)
 
+    def test_validate_state_rejects_valid_id_from_another_batch(self):
+        self.sandbox()
+        state = br.make_state(2)
+        foreign_state = br.make_state(1)
+        state["items"][0]["short_id"] = foreign_state["items"][0]["short_id"]
+        with self.assertRaisesRegex(RuntimeError, "item_identity"):
+            br.validate_state(state)
+
+    def test_validate_state_requires_consistent_unique_item_indices(self):
+        self.sandbox()
+        state = br.make_state(2)
+        state["items"][1]["index"] = 1
+        with self.assertRaisesRegex(RuntimeError, "item_index|duplicate_item_index"):
+            br.validate_state(state)
+
+    def test_write_report_does_not_create_report_for_cross_batch_item_id(self):
+        base = self.sandbox()
+        state = br.make_state(1)
+        state["items"][0]["short_id"] = "some_other_batch_01"
+        with self.assertRaisesRegex(RuntimeError, "item_identity"):
+            br.write_report(state)
+        self.assertEqual(list((base / "reports" / "batch").glob("*")), [])
+
     def test_legacy_migration_rejects_unsafe_batch_id_before_artifact_checks(self):
         self.sandbox()
         data = {
