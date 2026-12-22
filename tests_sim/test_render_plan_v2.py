@@ -18,19 +18,19 @@ class RenderPlanV2Tests(unittest.TestCase):
         ]
         motion = [
             {
-                "scene": 1, "visual_mode": "environment", "shot_type": "wide",
+                "scene": 1, "visual_mode": "environment", "shot_type": "wide", "narrative_role": "hook",
                 "media_type": "photo", "motion_profile": "wide_drift_right",
                 "zoom_start": 1.015, "zoom_end": 1.045, "pan": "right",
                 "intensity": 2,
             },
             {
-                "scene": 2, "visual_mode": "human_context", "shot_type": "portrait",
+                "scene": 2, "visual_mode": "human_context", "shot_type": "portrait", "narrative_role": "evidence",
                 "media_type": "photo", "motion_profile": "portrait_push",
                 "zoom_start": 1.0, "zoom_end": 1.035, "pan": "center",
                 "intensity": 2,
             },
             {
-                "scene": 3, "visual_mode": "environment", "shot_type": "wide",
+                "scene": 3, "visual_mode": "environment", "shot_type": "wide", "narrative_role": "conclusion",
                 "media_type": "video", "motion_profile": "native_video",
                 "zoom_start": 1.0, "zoom_end": 1.0, "pan": "none",
                 "intensity": 0,
@@ -66,12 +66,12 @@ class RenderPlanV2Tests(unittest.TestCase):
             self.assertEqual(first, second)
             self.assertEqual(plan["motion_source_version"], "4.0")
             self.assertEqual(plan["scene_count"], 3)
-            self.assertEqual(plan["scenes"][0]["motion_profile"], "wide_drift_right")
+            self.assertEqual(plan["scenes"][0]["narrative_role"], "hook")\n            self.assertEqual(plan["scenes"][0]["motion_profile"], "wide_drift_right")
             self.assertEqual(plan["scenes"][0]["pan"], "right")
             self.assertAlmostEqual(plan["scenes"][0]["zoom_end"], 1.045)
-            self.assertEqual(plan["scenes"][1]["shot_type"], "portrait")
+            self.assertEqual(plan["scenes"][1]["shot_type"], "portrait")\n            self.assertEqual(plan["scenes"][1]["narrative_role"], "evidence")
             self.assertEqual(plan["scenes"][1]["pan"], "center")
-            self.assertEqual(plan["scenes"][2]["media_type"], "video")
+            self.assertEqual(plan["scenes"][2]["media_type"], "video")\n            self.assertEqual(plan["scenes"][2]["narrative_role"], "conclusion")
             self.assertEqual(plan["scenes"][2]["pan"], "none")
             self.assertEqual(plan["scenes"][2]["zoom_start"], 1.0)
             self.assertEqual(plan["scenes"][2]["zoom_end"], 1.0)
