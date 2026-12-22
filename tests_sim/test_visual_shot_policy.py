@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 from visual_shot_policy import (\n    fallback_shot, normalize_narrative_role, normalize_shot_type,\n    normalize_visual_mode, resolve_shot_type,\n)
 
@@ -10,6 +11,16 @@ class VisualShotPolicyTests(unittest.TestCase):
         self.assertEqual(normalize_shot_type("macro"), "detail")
         self.assertEqual(normalize_shot_type("portrait"), "portrait")
         self.assertEqual(normalize_shot_type("security footage"), "")
+
+    def test_scene_director_requests_and_persists_visual_metadata(self):
+        root = Path(__file__).resolve().parents[1]
+        source = (root / "scene_director.py").read_text(encoding="utf-8")
+        self.assertIn("- visual_mode:", source)
+        self.assertIn("- shot_type:", source)
+        self.assertIn("- narrative_role:", source)
+        self.assertIn('"visual_mode": visual_mode', source)
+        self.assertIn('"shot_type": shot_type', source)
+        self.assertIn('"narrative_role": narrative_role', source)
 
     def test_normalizes_scene_visual_modes_and_aliases(self):
         self.assertEqual(normalize_visual_mode("human context"), "human_context")
