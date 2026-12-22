@@ -357,7 +357,7 @@ class ProcessCleanupTests(unittest.TestCase):
         self.assertLessEqual(len(result.stderr.encode("utf-8")), 256)
         self.assertTrue(result.stdout.endswith("STDOUT_END"))
         self.assertTrue(result.stderr.endswith("STDERR_END"))
-        self.assertNotIn("A" * 100, result.stdout)
+        self.assertEqual(len(result.stdout.encode("utf-8")), 256)
 
     def test_bounded_capture_preserves_timeout_tail(self):
         script = (
