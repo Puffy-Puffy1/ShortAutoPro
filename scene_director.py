@@ -9,6 +9,12 @@ from datetime import date
 
 from scene_must_policy import normalize_visual_musts
 from scene_segment_integrity import retain_source_ordered_scenes
+from visual_shot_policy import (
+    fallback_shot,
+    normalize_narrative_role,
+    normalize_visual_mode,
+    resolve_shot_type,
+)
 
 from gemini_runtime import generate_text
 from runtime_config import env_short_id
@@ -128,6 +134,7 @@ def fallback_local_scenes(texto, quantidade):
     suffix = style_terms.get(style, "documentary photography")
     cenas = []
     cursor = 0
+    previous_shot = ""
 
     for indice in range(quantidade):
         tamanho = base + (1 if indice < resto else 0)
@@ -143,10 +150,19 @@ def fallback_local_scenes(texto, quantidade):
             query = (query + " " + suffix).strip()
         query = " ".join(query.split()[:12])
 
+        shot_type = fallback_shot(indice + 1, "environment", previous_shot)
+        previous_shot = shot_type
         cenas.append(
             {
                 "segment": trecho,
                 "query": query,
+                "visual_mode": "environment",
+                "shot_type": shot_type,
+                "narrative_role": (
+                    "hook" if indice == 0 else
+                    "conclusion" if indice == quantidade - 1 else
+                    "development"
+                ),
                 "must_have": [],
                 "avoid": ["wrong person", "unrelated event"],
                 "fallback_local": True,
@@ -169,6 +185,9 @@ Divida o roteiro em EXATAMENTE {QTD_CENAS} segmentos semânticos consecutivos.
 Para cada cena gere:
 - segment: trecho correspondente do roteiro em português;
 - query: busca visual em inglês, 4 a 9 palavras;
+- visual_mode: uma destas categorias: environment, location, human_context, object, architecture, transport, document, evidence, map_context, archive;
+- shot_type: um destes enquadramentos: wide, medium, closeup, detail, portrait, overhead;
+- narrative_role: uma destas funções: hook, cold_open, context, development, evidence, escalation, reveal, turn, turning_point, climax, reflection, aftermath, conclusion, payoff, cta;
 - must_have: 1 a 2 âncoras visuais concretas e simples, somente quando realmente essenciais;
 - avoid: 0 a 5 termos que indicam mídia inadequada.
 
@@ -187,17 +206,21 @@ REGRAS:
 - não invente fatos nem altere a narrativa;
 - segment deve usar somente conteúdo do roteiro;
 - query deve ser concretamente visível;
+- escolha visual_mode pelo assunto visual principal real da cena, não pelo estilo do canal;
+- escolha shot_type para a composição específica da cena; varie enquadramentos neutros consecutivos, mas mantenha portrait em pessoas e detail/overhead quando a cena exige leitura de evidência;
+- narrative_role deve descrever a função narrativa do trecho, sem criar acontecimentos;
+- vídeos sobre temas variados podem usar estilos diferentes; não force todas as cenas a parecer documentário;
 - não represente CTA com celular, like, subscribe ou comentário;
 - a última cena fecha visualmente a história.
 
 RESPONDA SOMENTE JSON VÁLIDO:
-{{"scenes":[{{"segment":"trecho","query":"visual search","must_have":["term"],"avoid":["term"]}}]}}
+{{"scenes":[{{"segment":"trecho","query":"visual search","visual_mode":"environment","shot_type":"wide","narrative_role":"hook","must_have":["term"],"avoid":["term"]}}]}}
 O array deve conter EXATAMENTE {QTD_CENAS} itens.
 """
 
 print()
 print("================================")
-print("SCENE DIRECTOR V6.7")
+print("SCENE DIRECTOR V6.8")
 print("================================")
 print(f"ID: {SHORT_ID}")
 print(f"Palavras: {total_palavras}")
@@ -377,6 +400,7 @@ if len(scenes) != QTD_CENAS:
 
 resultado = []
 soma_pesos = 0
+previous_shot = ""
 
 for numero, item in enumerate(scenes, start=1):
     trecho = str(item.get("segment", "")).strip()
@@ -393,12 +417,30 @@ for numero, item in enumerate(scenes, start=1):
     if not busca:
         sys.exit(f"ERRO: cena {numero} sem busca.")
 
+    visual_mode = normalize_visual_mode(item.get("visual_mode")) or "environment"
+    shot_type = resolve_shot_type(
+        item.get("shot_type"),
+        "",
+        numero,
+        visual_mode,
+        previous_shot,
+    )
+    previous_shot = shot_type
+    narrative_role = normalize_narrative_role(
+        item.get("narrative_role"),
+        numero,
+        QTD_CENAS,
+    )
+
     qtd = max(1, len(extrair_palavras(trecho)))
     soma_pesos += qtd
     resultado.append({
         "scene": numero,
         "segment": trecho,
         "query": busca,
+        "visual_mode": visual_mode,
+        "shot_type": shot_type,
+        "narrative_role": narrative_role,
         "must_have": [x.lower() for x in must_have],
         "avoid": [x.lower() for x in avoid],
         "words": qtd,
@@ -417,7 +459,7 @@ saida = {
     "scene_count": QTD_CENAS,
     "scene_count_original": scene_count_original,
     "scene_recovery_6_7": recovery_actions,
-    "scene_director_version": "6.7",
+    "scene_director_version": "6.8",
     "scenes": resultado,
 }
 
