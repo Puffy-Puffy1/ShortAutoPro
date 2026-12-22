@@ -131,6 +131,9 @@ def local_contract(scene: dict[str, Any]) -> dict[str, Any]:
     return {
         "scene": int(scene["scene"]),
         "segment": segment,
+        "visual_mode": clean(scene.get("visual_mode")),
+        "shot_type": clean(scene.get("shot_type")) or "medium",
+        "narrative_role": clean(scene.get("narrative_role")),
         "main_subject": fallback_subject,
         "environment": clean(scene.get("environment") or scene.get("setting")),
         "location": clean(scene.get("location")),
@@ -157,6 +160,7 @@ formato solicitado for animação, anime, cartoon, storytelling ou outro formato
 Receba EXATAMENTE {QTD_CENAS} cenas já aprovadas. NÃO reescreva `segment` e NÃO invente pessoas, locais, datas, objetos, crimes, causas ou evidências.
 
 Para cada cena, devolva:
+- use visual_mode, shot_type e narrative_role do seed como contexto editorial; não descarte o enquadramento sem motivo factual;
 - main_subject: assunto/objeto principal visível e factual;
 - environment: ambiente visual; location apenas se sustentado;
 - era: época apenas quando sustentada, senão string vazia;
