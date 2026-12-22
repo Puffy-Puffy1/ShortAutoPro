@@ -13,6 +13,7 @@ from __future__ import annotations
 import math
 import os
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -27,15 +28,64 @@ def _read_json(path: Path) -> dict[str, Any]:
     return data
 
 
-def _run(cmd: list[str], cwd: Path, timeout: int):
-    return run_group(
-        cmd,
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=timeout,
-    )
+def _record_process_metrics(
+    short_id: str,
+    stage: str,
+    process: Any,
+    *,
+    status: str,
+    **details: Any,
+) -> None:
+    metrics = getattr(process, "process_metrics", {}) or {}
+    elapsed = float(getattr(process, "elapsed_seconds", 0.0) or 0.0)
+    try:
+        import production_profiler
+        production_profiler.record(
+            stage,
+            elapsed,
+            short_id=short_id,
+            category="render_process",
+            status=status,
+            backend="ffmpeg",
+            resource_metrics_available=bool(metrics.get("available", False)),
+            cpu_user_seconds=metrics.get("cpu_user_seconds"),
+            cpu_system_seconds=metrics.get("cpu_system_seconds"),
+            peak_rss_mb=metrics.get("peak_rss_mb"),
+            peak_rss_bytes=metrics.get("peak_rss_bytes"),
+            sample_count=int(metrics.get("sample_count", 0) or 0),
+            sampling_interval_seconds=metrics.get("sampling_interval_seconds"),
+            **details,
+        )
+    except Exception:
+        # Telemetry must never interrupt rendering or change its quality gates.
+        pass
+
+
+def _run(
+    cmd: list[str],
+    cwd: Path,
+    timeout: int,
+    *,
+    short_id: str,
+    stage: str,
+    **details: Any,
+):
+    try:
+        result = run_group(
+            cmd,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+            collect_metrics=True,
+        )
+    except subprocess.TimeoutExpired as exc:
+        _record_process_metrics(short_id, stage, exc, status="timeout", **details)
+        raise
+    status = "pass" if result.returncode == 0 else "fail"
+    _record_process_metrics(short_id, stage, result, status=status, returncode=result.returncode, **details)
+    return result
 
 
 def _even(value: float) -> int:
@@ -107,6 +157,7 @@ def _render_scene(
     width: int,
     height: int,
     fps: int,
+    short_id: str,
 ) -> None:
     asset = public_dir / str(scene["asset"])
     duration = float(scene["duration"])
@@ -144,7 +195,10 @@ def _render_scene(
             f"RENDER_ASSET_INVALID:scene_{index:02d}:asset_type={asset_type}"
         )
 
-    proc = _run(cmd, cwd, timeout)
+    proc = _run(
+        cmd, cwd, timeout,
+        short_id=short_id, stage="scene_encode", scene_number=index,
+    )
     if proc.returncode != 0:
         raise RuntimeError(
             f"FFMPEG_SCENE_FAILED:scene_{index:02d}:{(proc.stderr or '')[-1400:]}"
@@ -168,6 +222,7 @@ def render_visual_ffmpeg(job: Path, *, cwd: Path) -> Path:
     if not 20 <= fps <= 60:
         raise RuntimeError("RENDER_INPUT_INVALID:timeline_fps")
 
+    short_id = job.parent.name
     public_dir = job / "public"
     work = job / "ffmpeg_visual"
     if work.exists():
@@ -189,6 +244,7 @@ def render_visual_ffmpeg(job: Path, *, cwd: Path) -> Path:
             width=width,
             height=height,
             fps=fps,
+            short_id=short_id,
         )
         clips.append(clip)
 
@@ -206,6 +262,8 @@ def render_visual_ffmpeg(job: Path, *, cwd: Path) -> Path:
         ],
         cwd,
         int(os.getenv("SAP_RENDER_V2_FFMPEG_CONCAT_TIMEOUT_SECONDS", "900")),
+        short_id=short_id,
+        stage="concat",
     )
     if concat_proc.returncode != 0:
         raise RuntimeError(
@@ -231,6 +289,8 @@ def render_visual_ffmpeg(job: Path, *, cwd: Path) -> Path:
         ],
         cwd,
         int(os.getenv("SAP_RENDER_V2_FFMPEG_SUBTITLE_TIMEOUT_SECONDS", "900")),
+        short_id=short_id,
+        stage="subtitle_burnin",
     )
     if subtitle_proc.returncode != 0:
         raise RuntimeError(
