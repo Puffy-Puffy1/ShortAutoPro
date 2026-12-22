@@ -34,6 +34,7 @@ class VisualShotPolicyTests(unittest.TestCase):
         self.assertEqual(normalize_visual_mode("document_context"), "document_context")
         self.assertEqual(normalize_visual_mode("memorial_context"), "memorial_context")
         self.assertEqual(normalize_visual_mode("abstract_context"), "abstract_context")
+        self.assertEqual(normalize_visual_mode("cta_reuse"), "cta_reuse")
         self.assertEqual(normalize_visual_mode("unknown style"), "")
         self.assertEqual(normalize_shot_type("silhouette"), "medium")
 
