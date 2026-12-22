@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from subprocess_guard import stop_group
 
 BASE = Path(os.path.abspath(os.path.expanduser(os.getenv("SHORTAUTOPRO_BASE", "~/ShortAutoPro"))))
 QUEUE = BASE / "queue"
@@ -184,30 +185,12 @@ def run_logged(
             returncode = proc.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
             timed_out = True
-            try:
-                os.killpg(proc.pid, signal.SIGTERM)
-            except (ProcessLookupError, PermissionError):
-                pass
-            try:
-                returncode = proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                try:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                except (ProcessLookupError, PermissionError):
-                    pass
-                returncode = proc.wait()
+            stop_group(proc, grace_timeout=10)
+            returncode = int(proc.returncode if proc.returncode is not None else 124)
         except BaseException:
-            try:
-                os.killpg(proc.pid, signal.SIGTERM)
-            except (ProcessLookupError, PermissionError):
-                pass
-            try:
-                proc.wait(timeout=10)
-            except Exception:
-                try:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                except (ProcessLookupError, PermissionError):
-                    pass
+            # Keep the same descendant cleanup guarantees on Ctrl+C and other
+            # interruptions as on a normal timeout.
+            stop_group(proc, grace_timeout=10)
             raise
         finally:
             log.write(f"[{now()}] BATCH_SUBPROCESS_END timeout={timed_out}\n")
