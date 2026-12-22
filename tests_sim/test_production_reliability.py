@@ -414,7 +414,7 @@ class ProcessCleanupTests(unittest.TestCase):
 
     @unittest.skipUnless(Path("/proc").is_dir(), "Linux process metrics require procfs")
     def test_process_group_metrics_accumulate_sequential_child_cpu(self):
-        script = "\\n".join((
+        script = "\n".join((
             "import os, time",
             "for _ in range(3):",
             "    pid = os.fork()",
