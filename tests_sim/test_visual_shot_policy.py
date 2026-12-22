@@ -1,6 +1,6 @@
 import unittest
 
-from visual_shot_policy import fallback_shot, normalize_shot_type, resolve_shot_type
+from visual_shot_policy import (\n    fallback_shot, normalize_narrative_role, normalize_shot_type,\n    normalize_visual_mode, resolve_shot_type,\n)
 
 
 class VisualShotPolicyTests(unittest.TestCase):
@@ -10,6 +10,19 @@ class VisualShotPolicyTests(unittest.TestCase):
         self.assertEqual(normalize_shot_type("macro"), "detail")
         self.assertEqual(normalize_shot_type("portrait"), "portrait")
         self.assertEqual(normalize_shot_type("security footage"), "")
+
+    def test_normalizes_scene_visual_modes_and_aliases(self):
+        self.assertEqual(normalize_visual_mode("human context"), "human_context")
+        self.assertEqual(normalize_visual_mode("portrait"), "human_context")
+        self.assertEqual(normalize_visual_mode("map"), "map_context")
+        self.assertEqual(normalize_visual_mode("archival"), "archive")
+        self.assertEqual(normalize_visual_mode("unknown style"), "")
+
+    def test_narrative_role_uses_supported_value_or_boundary_fallback(self):
+        self.assertEqual(normalize_narrative_role("turning point", 4, 12), "turning_point")
+        self.assertEqual(normalize_narrative_role("unknown", 1, 12), "hook")
+        self.assertEqual(normalize_narrative_role("unknown", 12, 12), "conclusion")
+        self.assertEqual(normalize_narrative_role("unknown", 6, 12), "development")
 
     def test_candidate_has_priority_over_original(self):
         self.assertEqual(
