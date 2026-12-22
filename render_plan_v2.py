@@ -187,6 +187,26 @@ def main(short_id: str | None = None) -> int:
         sid = validate_short_id(short_id)
         source = BASE / "roteiros"
         scene_map = read_json(source / f"scene_map_{sid}.json", "scene_map")
+    except Exception as exc:
+        print(f"ERRO RENDER PLAN V2: {exc}")
+        return 1
+
+    # Scene identity is a hard invariant. Check it before loading the motion
+    # plan so duplicate IDs can never be masked by a secondary missing artifact.
+    scenes = scene_map.get("scenes")
+    if not isinstance(scenes, list) or not scenes:
+        print("ERRO RENDER PLAN V2: RENDER_PLAN_INVALID:scene_map")
+        return 1
+    seen_ids: set[str] = set()
+    for index, scene in enumerate(scenes, 1):
+        if not isinstance(scene, dict):
+            raise RuntimeError(f"RENDER_PLAN_INVALID:scene_{index:02d}")
+        scene_id = str(scene.get("scene_id", scene.get("scene", index))).strip()
+        if not scene_id or scene_id in seen_ids:
+            raise RuntimeError(f"RENDER_PLAN_INVALID:scene_id_{index:02d}")
+        seen_ids.add(scene_id)
+
+    try:
         motion_plan = read_json(source / f"motion_plan_{sid}.json", "motion_plan")
         plan = build_plan(sid, scene_map, motion_plan)
         atomic(source / f"pro_edit_plan_{sid}.json", plan)
