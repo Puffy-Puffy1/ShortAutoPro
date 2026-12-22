@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import render_plan_v2
 
@@ -54,7 +55,7 @@ class RenderPlanV2Tests(unittest.TestCase):
             base = Path(tmp)
             sid = "PLAN_TEST"
             self.write_inputs(base, sid)
-            with unittest.mock.patch.object(render_plan_v2, "BASE", base):
+            with mock.patch.object(render_plan_v2, "BASE", base):
                 self.assertEqual(render_plan_v2.main(sid), 0)
                 output = base / "roteiros" / f"pro_edit_plan_{sid}.json"
                 first = output.read_text(encoding="utf-8")
