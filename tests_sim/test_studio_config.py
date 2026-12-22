@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from studio_config import apply_studio_config, build_studio_config
+from studio_config import STYLES, apply_studio_config, build_studio_config
 
 
 class StudioConfigTests(unittest.TestCase):
@@ -57,6 +57,16 @@ class StudioConfigTests(unittest.TestCase):
     def test_topic_and_theme_are_mutually_exclusive(self):
         with self.assertRaises(ValueError):
             build_studio_config("short", 45, theme="ciência", exact_topic="Buraco negro")
+
+    def test_selected_style_is_exported_to_pipeline_environment(self):
+        for style in sorted(STYLES):
+            with self.subTest(style=style):
+                config = build_studio_config("short", 45, style=style)
+                with patch.dict(os.environ, {}, clear=True):
+                    apply_studio_config(config)
+                    self.assertEqual(os.environ["SAP_STUDIO_STYLE"], style)
+                    self.assertEqual(os.environ["SAP_STUDIO_FORMAT"], "short")
+                    self.assertEqual(os.environ["SHORT_QTD_CENAS"], "12")
 
     def test_free_mode_removes_cloud_key_after_config_is_loaded(self):
         config = build_studio_config("short", 30)
