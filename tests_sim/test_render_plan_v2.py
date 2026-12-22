@@ -86,7 +86,7 @@ class RenderPlanV2Tests(unittest.TestCase):
                 json.dumps({"scenes": [{"scene": 1, "scene_id": "01"}]}),
                 encoding="utf-8",
             )
-            with unittest.mock.patch.object(render_plan_v2, "BASE", base):
+            with mock.patch.object(render_plan_v2, "BASE", base):
                 self.assertEqual(render_plan_v2.main(sid), 1)
             self.assertFalse((routes / f"pro_edit_plan_{sid}.json").exists())
 
@@ -99,7 +99,7 @@ class RenderPlanV2Tests(unittest.TestCase):
             motion = json.loads(motion_path.read_text(encoding="utf-8"))
             motion["scenes"].pop()
             motion_path.write_text(json.dumps(motion), encoding="utf-8")
-            with unittest.mock.patch.object(render_plan_v2, "BASE", base):
+            with mock.patch.object(render_plan_v2, "BASE", base):
                 self.assertEqual(render_plan_v2.main(sid), 1)
             self.assertFalse((base / "roteiros" / f"pro_edit_plan_{sid}.json").exists())
 
