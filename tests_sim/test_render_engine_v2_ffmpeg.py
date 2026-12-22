@@ -102,6 +102,15 @@ class RenderEngineV2FfmpegBackendTests(unittest.TestCase):
             self.assertTrue(report["real_media"])
             self.assertTrue((base / "videos" / f"short_v6_{sid}.mp4").is_file())
 
+            profile_path = base / "reports" / "performance" / f"profile_{sid}.jsonl"
+            self.assertTrue(profile_path.is_file(), "render process metrics were not recorded")
+            profile_rows = [json.loads(line) for line in profile_path.read_text(encoding="utf-8").splitlines()]
+            render_rows = [row for row in profile_rows if row.get("category") == "render_process"]
+            self.assertTrue(render_rows, "no render process metrics were recorded")
+            recorded_stages = {row.get("name") for row in render_rows}
+            self.assertTrue({"scene_encode", "concat", "subtitle_burnin"}.issubset(recorded_stages))
+            self.assertTrue(all(row.get("elapsed_seconds", 0) > 0 for row in render_rows))
+
 
 if __name__ == "__main__":
     unittest.main()
