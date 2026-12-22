@@ -19,6 +19,8 @@ class FFmpegVisualSmokeTests(unittest.TestCase):
             fps=30,
             duration=2.0,
         )
+        self.assertIn("scale=720:1280:force_original_aspect_ratio=increase", filter_graph)
+        self.assertIn("crop=720:1280:", filter_graph)
         self.assertIn("zoompan=z='min(max(zoom,1.00000)+0.00000000,1.00000)'", filter_graph)
         self.assertIn("x='iw/2-(iw/zoom/2)'", filter_graph)
 
