@@ -334,7 +334,7 @@ Enquadramentos permitidos:
 wide, medium, close_up, aerial, detail, interior, exterior, overhead, silhouette.
 
 REGRAS:
-- represente cada frase de forma factual e concreta;
+- represente fielmente a cena narrada; quando o tema for factual, preserve o contexto histórico e real;
 - priorize o objeto/local/documento principal da frase;
 - evite pessoas aleatórias quando contexto documental for melhor;
 - não invente retratos de pessoas reais;
