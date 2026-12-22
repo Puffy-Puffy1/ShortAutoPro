@@ -297,6 +297,9 @@ for cena in cenas:
         "scene": cena["scene"],
         "segment": limpar(cena.get("segment", "")),
         "query": limpar(cena.get("query", "")),
+        "visual_mode": limpar(cena.get("visual_mode", "")),
+        "shot_type": limpar(cena.get("shot_type", "")),
+        "narrative_role": limpar(cena.get("narrative_role", "")),
         "must_have": limpar_lista(cena.get("must_have", []), 3),
         "avoid": limpar_lista(cena.get("avoid", []), 5),
     })
@@ -337,6 +340,8 @@ REGRAS:
 - não invente retratos de pessoas reais;
 - alegações controversas devem permanecer visualmente ambíguas;
 - mantenha a linguagem visual coerente com o estilo solicitado; não converta automaticamente temas variados em documentário fotográfico;
+- use visual_mode, shot_type e narrative_role recebidos como contexto inicial; refine o enquadramento somente quando a cena justificar;
+- narrative_role descreve a função narrativa já definida e não deve ser reescrito;
 - query em inglês, aproximadamente 5 a 13 palavras;
 - must_have: 0 a 3 conceitos realmente obrigatórios; use [] quando nenhum elemento factual específico precisar ser provado visualmente;
 - avoid: 2 a 5 conceitos inadequados quando possível;
