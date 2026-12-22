@@ -25,6 +25,17 @@ class VisualShotPolicyTests(unittest.TestCase):
         self.assertIn('"shot_type": shot_type', source)
         self.assertIn('"narrative_role": narrative_role', source)
 
+    def test_visual_directors_receive_selected_style_and_scene_roles(self):
+        root = Path(__file__).resolve().parents[1]
+        documentary = (root / "documentary_director.py").read_text(encoding="utf-8")
+        visual = (root / "visual_director.py").read_text(encoding="utf-8")
+        self.assertIn("SAP_STUDIO_STYLE", documentary)
+        self.assertIn('"narrative_role": limpar(cena.get("narrative_role", ""))', documentary)
+        self.assertIn("SAP_STUDIO_STYLE", visual)
+        self.assertIn('"narrative_role": clean(scene.get("narrative_role"))', visual)
+        self.assertIn("não imponha estética documental", documentary.lower())
+        self.assertIn("não imponha estética documental", visual.lower())
+
     def test_normalizes_scene_visual_modes_and_aliases(self):
         self.assertEqual(normalize_visual_mode("human context"), "human_context")
         self.assertEqual(normalize_visual_mode("portrait"), "human_context")
