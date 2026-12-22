@@ -28,7 +28,14 @@ def _read_json(path: Path) -> dict[str, Any]:
     return data
 
 
-def _record_process_metrics(short_id: str, stage: str, process: Any, *, status: str, **details: Any) -> None:
+def _record_process_metrics(
+    short_id: str,
+    stage: str,
+    process: Any,
+    *,
+    status: str,
+    **details: Any,
+) -> None:
     metrics = getattr(process, "process_metrics", {}) or {}
     elapsed = float(getattr(process, "elapsed_seconds", 0.0) or 0.0)
     try:
@@ -54,7 +61,15 @@ def _record_process_metrics(short_id: str, stage: str, process: Any, *, status: 
         pass
 
 
-def _run(cmd: list[str], cwd: Path, timeout: int, *, short_id: str, stage: str, **details: Any):
+def _run(
+    cmd: list[str],
+    cwd: Path,
+    timeout: int,
+    *,
+    short_id: str,
+    stage: str,
+    **details: Any,
+):
     try:
         result = run_group(
             cmd,
@@ -180,7 +195,10 @@ def _render_scene(
             f"RENDER_ASSET_INVALID:scene_{index:02d}:asset_type={asset_type}"
         )
 
-    proc = _run(cmd, cwd, timeout, short_id=short_id, stage="scene_encode", scene_number=index)
+    proc = _run(
+        cmd, cwd, timeout,
+        short_id=short_id, stage="scene_encode", scene_number=index,
+    )
     if proc.returncode != 0:
         raise RuntimeError(
             f"FFMPEG_SCENE_FAILED:scene_{index:02d}:{(proc.stderr or '')[-1400:]}"
