@@ -161,7 +161,7 @@ def build_plan(sid: str, scene_map: dict[str, Any], motion_plan: dict[str, Any])
             "pan": pan,
             # Render Engine V2's FFmpeg backend currently performs hard cuts.
             # Do not advertise a crossfade that the backend does not render.
-            "cut_style": "hard_cut",
+            "cut_style": "editorial_cut",
             "transition_duration": 0.0,
         })
 
