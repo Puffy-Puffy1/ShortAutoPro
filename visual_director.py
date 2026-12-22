@@ -116,14 +116,17 @@ def local_contract(scene: dict[str, Any]) -> dict[str, Any]:
         must = []
     style = os.getenv("SAP_STUDIO_STYLE", "documentary").strip().lower()
     fallback_queries = {
-        "animation": "animated scene illustration",
+        "cinematic": "cinematic film still",
+        "storytelling": "cinematic storytelling scene",
+        "animation": "2D animated illustration",
         "anime": "anime style scene illustration",
         "cartoon": "cartoon scene illustration",
-        "storytelling": "cinematic storytelling scene",
+        "educational": "educational visual illustration",
         "horror": "dark atmospheric cinematic scene",
         "mystery": "mysterious cinematic scene",
-        "technology": "technology visual scene",
+        "historical": "historical visual scene",
         "nature": "nature visual scene",
+        "technology": "technology visual scene",
         "minimal": "minimal editorial illustration",
     }
     fallback_subject = clean(scene.get("main_subject")) or clean(scene.get("environment")) or "video scene context"
