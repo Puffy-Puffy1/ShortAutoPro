@@ -30,7 +30,12 @@ class VisualShotPolicyTests(unittest.TestCase):
         self.assertEqual(normalize_visual_mode("portrait"), "human_context")
         self.assertEqual(normalize_visual_mode("map"), "map_context")
         self.assertEqual(normalize_visual_mode("archival"), "archive")
+        self.assertEqual(normalize_visual_mode("chart"), "map_context")
+        self.assertEqual(normalize_visual_mode("document_context"), "document_context")
+        self.assertEqual(normalize_visual_mode("memorial_context"), "memorial_context")
+        self.assertEqual(normalize_visual_mode("abstract_context"), "abstract_context")
         self.assertEqual(normalize_visual_mode("unknown style"), "")
+        self.assertEqual(normalize_shot_type("silhouette"), "medium")
 
     def test_narrative_role_uses_supported_value_or_boundary_fallback(self):
         self.assertEqual(normalize_narrative_role("turning point", 4, 12), "turning_point")
