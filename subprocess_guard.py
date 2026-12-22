@@ -43,7 +43,6 @@ def _stop_group(proc: subprocess.Popen) -> tuple[Any, Any]:
     return stop_group(proc)
 
 
-
 class _ProcessGroupSampler:
     """Sample aggregate CPU time and RSS for a Linux process group."""
 
@@ -78,7 +77,8 @@ class _ProcessGroupSampler:
                     if not entry.name.isdigit():
                         continue
                     try:
-                        with open(os.path.join(entry.path, "stat"), "r", encoding="utf-8") as handle:
+                        stat_path = os.path.join(entry.path, "stat")
+                        with open(stat_path, "r", encoding="utf-8") as handle:
                             stat_line = handle.read()
                         close = stat_line.rfind(")")
                         if close < 0:
@@ -218,6 +218,7 @@ def _run_group_bounded_capture(
             error.elapsed_seconds = elapsed
         raise error
     return result
+
 
 def run_group(
     command: list[str],
