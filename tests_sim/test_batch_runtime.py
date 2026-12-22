@@ -318,6 +318,49 @@ class BatchRuntimeTests(unittest.TestCase):
             __import__("time").sleep(0.05)
         self.assertFalse(alive, f"child process {child_pid} survived process-group timeout")
 
+    @unittest.skipUnless(Path("/proc").is_dir(), "Linux process state required")
+    def test_logged_timeout_kills_stubborn_descendant_after_leader_exits(self):
+        base = self.sandbox()
+        log_path = base / "logs" / "lotes" / "stubborn-timeout.log"
+        pid_path = base / "logs" / "lotes" / "stubborn-child.pid"
+        child = (
+            "import os,signal,time; from pathlib import Path; "
+            "signal.signal(signal.SIGTERM,signal.SIG_IGN); "
+            f"Path({str(pid_path)!r}).write_text(str(os.getpid())); "
+            "time.sleep(30)"
+        )
+        leader = (
+            "import subprocess,sys,time; "
+            f"subprocess.Popen([sys.executable,'-c',{child!r}]); "
+            "time.sleep(30)"
+        )
+        returncode, _tail, timed_out = br.run_logged(
+            [__import__("sys").executable, "-c", leader],
+            env=os.environ.copy(),
+            log_path=log_path,
+            timeout=1,
+        )
+        self.assertTrue(timed_out)
+        self.assertNotEqual(returncode, 0)
+        self.assertTrue(pid_path.is_file(), "stubborn child did not start")
+        child_pid = int(pid_path.read_text(encoding="utf-8"))
+
+        try:
+            for _ in range(80):
+                stat_path = Path(f"/proc/{child_pid}/stat")
+                if not stat_path.exists() or stat_path.read_text().split()[2] == "Z":
+                    break
+                __import__("time").sleep(0.05)
+            else:
+                self.fail(
+                    f"batch timeout left stubborn descendant {child_pid} alive"
+                )
+        finally:
+            try:
+                os.kill(child_pid, 9)
+            except ProcessLookupError:
+                pass
+
     def test_state_write_is_atomic_and_valid(self):
         self.sandbox()
         state = br.make_state(5)
