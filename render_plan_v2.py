@@ -154,6 +154,7 @@ def build_plan(sid: str, scene_map: dict[str, Any], motion_plan: dict[str, Any])
             "media_type": media_type,
             "visual_mode": str(motion.get("visual_mode", scene.get("visual_mode", "environment"))),
             "shot_type": str(motion.get("shot_type", scene.get("shot_type", "medium"))),
+            "narrative_role": str(motion.get("narrative_role", scene.get("narrative_role", "development"))),
             "motion_profile": str(motion.get("motion_profile", "still")),
             "motion_intensity": intensity,
             "zoom_start": zoom_start,
