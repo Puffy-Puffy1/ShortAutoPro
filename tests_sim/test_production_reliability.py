@@ -387,6 +387,34 @@ class ProcessCleanupTests(unittest.TestCase):
                 max_output_bytes=256,
             )
 
+    @unittest.skipUnless(Path("/proc").is_dir(), "Linux process metrics require procfs")
+    def test_process_group_metrics_capture_cpu_and_peak_rss(self):
+        script = (
+            "import time; "
+            "data = bytearray(32 * 1024 * 1024); "
+            "deadline = time.process_time() + 0.25; "
+            "while time.process_time() < deadline: pass; "
+            "time.sleep(0.25)"
+        )
+        result = guard.run_group(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            collect_metrics=True,
+        )
+        metrics = result.process_metrics
+        self.assertEqual(result.returncode, 0)
+        self.assertGreater(result.elapsed_seconds, 0.2)
+        self.assertTrue(metrics["available"])
+        self.assertGreaterEqual(metrics["sample_count"], 2)
+        self.assertGreater(metrics["peak_rss_bytes"], 16 * 1024 * 1024)
+        self.assertGreater(metrics["cpu_user_seconds"] + metrics["cpu_system_seconds"], 0.05)
+
+    def test_process_metrics_are_opt_in(self):
+        result = guard.run_group([sys.executable, "-c", "pass"])
+        self.assertFalse(hasattr(result, "process_metrics"))
+
     def test_successful_command_and_nonzero_error_keep_contract(self):
         result = guard.run_group([sys.executable, '-c', 'print("ok")'], capture_output=True, text=True, check=True)
         self.assertEqual(result.stdout.strip(), 'ok')
