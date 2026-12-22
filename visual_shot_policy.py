@@ -56,7 +56,7 @@ ENVIRONMENT_MODES = {"environment", "location", "architecture", "transport"}
 CANONICAL_VISUAL_MODES = {
     "environment", "location", "human_context", "object", "architecture",
     "transport", "document", "document_context", "evidence", "map_context",
-    "archive", "abstract_context", "memorial_context",
+    "archive", "abstract_context", "memorial_context", "cta_reuse",
 }
 VISUAL_MODE_ALIASES = {
     "human": "human_context",
