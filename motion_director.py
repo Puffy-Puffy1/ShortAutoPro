@@ -141,10 +141,16 @@ def choose_profile(number, visual_mode, shot_type, kind):
     shot = normalize_shot(shot_type)
 
     # Evidence, maps and documents should feel inspected, not theatrically animated.
-    if mode in {"document", "evidence", "map_context", "archive", "archival"}:
+    if mode in {
+        "document", "document_context", "evidence", "map_context", "archive",
+        "archival", "memorial_context",
+    }:
         if shot in {"detail", "overhead", "closeup"}:
             return "detail_hold", PERFIS["detail_hold"]
         return "document_push", PERFIS["document_push"]
+
+    if mode == "abstract_context":
+        return "still", PERFIS["still"]
 
     # Faces are where automated Ken Burns movement is most noticeable. Keep it subtle.
     if shot == "portrait" or mode == "human_context":
