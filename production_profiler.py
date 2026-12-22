@@ -198,10 +198,10 @@ def summarize(short_id: str, *, run_id: str | None = None) -> list[dict[str, Any
         if stats["resource_count"] > 0:
             item.update(
                 {
-                "cpu_user_seconds": round(stats["cpu_user"], 3),
-                "cpu_system_seconds": round(stats["cpu_system"], 3),
-                "cpu_seconds": round(stats["cpu_user"] + stats["cpu_system"], 3),
-                "peak_rss_mb": round(stats["peak_rss_mb"], 2),
+                    "cpu_user_seconds": round(stats["cpu_user"], 3),
+                    "cpu_system_seconds": round(stats["cpu_system"], 3),
+                    "cpu_seconds": round(stats["cpu_user"] + stats["cpu_system"], 3),
+                    "peak_rss_mb": round(stats["peak_rss_mb"], 2),
                     "resource_samples": int(stats["samples"]),
                 }
             )
