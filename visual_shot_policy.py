@@ -29,6 +29,7 @@ ALIASES = {
     "aerial": "wide",
     "drone": "wide",
     "landscape": "wide",
+    "silhouette": "medium",
     "medium": "medium",
     "medium_shot": "medium",
     "interior": "medium",
@@ -46,12 +47,16 @@ ALIASES = {
     "top_down": "overhead",
 }
 
-CALM_MODES = {"document", "evidence", "map_context", "archive", "archival"}
+CALM_MODES = {
+    "document", "document_context", "evidence", "map_context", "archive",
+    "archival", "abstract_context", "memorial_context",
+}
 HUMAN_MODES = {"human_context", "portrait", "person", "people"}
 ENVIRONMENT_MODES = {"environment", "location", "architecture", "transport"}
 CANONICAL_VISUAL_MODES = {
     "environment", "location", "human_context", "object", "architecture",
-    "transport", "document", "evidence", "map_context", "archive",
+    "transport", "document", "document_context", "evidence", "map_context",
+    "archive", "abstract_context", "memorial_context",
 }
 VISUAL_MODE_ALIASES = {
     "human": "human_context",
@@ -63,6 +68,7 @@ VISUAL_MODE_ALIASES = {
     "building": "architecture",
     "vehicle": "transport",
     "map": "map_context",
+    "chart": "map_context",
     "archival": "archive",
     "historical_archive": "archive",
 }
