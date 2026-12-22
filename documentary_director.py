@@ -284,7 +284,7 @@ shutil.copy2(SCENE_MAP, BACKUP)
 
 MODOS_VALIDOS = {
     "location", "object", "evidence", "document", "human_context", "environment",
-    "transport", "architecture", "map_context", "archive", "abstract_context",
+    "transport", "architecture", "map_context", "archive", "abstract_context", "cta_reuse",
 }
 SHOTS_VALIDOS = {
     "wide", "medium", "close_up", "aerial", "detail", "interior", "exterior",
@@ -317,7 +317,7 @@ Crie direção documental profissional SEM mudar o texto narrado e SEM inventar 
 
 Modos permitidos:
 location, object, evidence, document, human_context, environment, transport,
-architecture, map_context, archive, abstract_context.
+architecture, map_context, archive, abstract_context, cta_reuse.
 
 Enquadramentos permitidos:
 wide, medium, close_up, aerial, detail, interior, exterior, overhead, silhouette.
@@ -458,9 +458,12 @@ for cena_original in cenas:
     numero = int(cena_original["scene"])
     novo = por_numero[numero]
 
+    original_mode = limpar(cena_original.get("visual_mode", "")).lower()
     mode = limpar(novo.get("visual_mode", "")).lower()
-    if mode not in MODOS_VALIDOS:
-        mode = limpar(cena_original.get("visual_mode", "")).lower()
+    if original_mode == "cta_reuse":
+        mode = "cta_reuse"
+    elif mode not in MODOS_VALIDOS:
+        mode = original_mode
         if mode not in MODOS_VALIDOS:
             mode = "environment"
 
