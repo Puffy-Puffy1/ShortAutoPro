@@ -206,7 +206,7 @@ def build_plan(scenes, media_dir):
         })
     for index in range(2, len(plan)):
         current = plan[index]["motion_profile"]
-        if current == plan[index-1]["motion_profile"] == plan[index-2]["motion_profile"] and current not in {"native_video", "document_push", "detail_hold", "portrait_push"}:
+        if current == plan[index-1]["motion_profile"] == plan[index-2]["motion_profile"] and current not in {"native_video", "static_hold", "document_push", "detail_hold", "portrait_push"}:
             if current in {"slow_pan_left", "wide_drift_left"}:
                 replacement = "slow_pan_right" if current == "slow_pan_left" else "wide_drift_right"
                 plan[index]["motion_profile"] = replacement
