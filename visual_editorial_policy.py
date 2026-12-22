@@ -12,7 +12,10 @@ Termux-safe rules for a less template-like documentary edit:
 
 from __future__ import annotations
 
-CALM_MODES = {"document", "evidence", "map_context", "archive", "archival"}
+CALM_MODES = {
+    "document", "document_context", "evidence", "map_context", "archive",
+    "archival", "abstract_context", "memorial_context", "cta_reuse",
+}
 DETAIL_SHOTS = {"detail", "close", "closeup", "close_up", "macro"}
 WIDE_SHOTS = {"wide", "wide_shot", "establishing", "long", "long_shot", "aerial", "landscape"}
 HUMAN_MODES = {"human_context", "portrait", "person", "people"}

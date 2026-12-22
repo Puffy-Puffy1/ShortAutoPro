@@ -24,6 +24,7 @@ MEDIA_EXTENSIONS = {".mp4", ".mov", ".webm", ".mkv", ".jpg", ".jpeg", ".png", ".
 
 PERFIS = {
     "still": {"zoom_start": 1.00, "zoom_end": 1.015, "pan": "none", "intensity": 1},
+    "static_hold": {"zoom_start": 1.00, "zoom_end": 1.00, "pan": "none", "intensity": 0},
     "detail_hold": {"zoom_start": 1.00, "zoom_end": 1.025, "pan": "center", "intensity": 1},
     "portrait_push": {"zoom_start": 1.00, "zoom_end": 1.035, "pan": "center", "intensity": 2},
     "document_push": {"zoom_start": 1.00, "zoom_end": 1.045, "pan": "center", "intensity": 2},
@@ -141,10 +142,18 @@ def choose_profile(number, visual_mode, shot_type, kind):
     shot = normalize_shot(shot_type)
 
     # Evidence, maps and documents should feel inspected, not theatrically animated.
-    if mode in {"document", "evidence", "map_context", "archive", "archival"}:
+    if mode in {
+        "document", "document_context", "evidence", "map_context", "archive",
+        "archival", "memorial_context",
+    }:
         if shot in {"detail", "overhead", "closeup"}:
             return "detail_hold", PERFIS["detail_hold"]
         return "document_push", PERFIS["document_push"]
+
+    if mode == "cta_reuse":
+        return "static_hold", PERFIS["static_hold"]
+    if mode == "abstract_context":
+        return "still", PERFIS["still"]
 
     # Faces are where automated Ken Burns movement is most noticeable. Keep it subtle.
     if shot == "portrait" or mode == "human_context":
@@ -186,6 +195,7 @@ def build_plan(scenes, media_dir):
             "scene": number,
             "visual_mode": visual_mode,
             "shot_type": shot_type,
+            "narrative_role": str(scene.get("narrative_role", "")).strip().lower(),
             "media_type": kind,
             "media": str(media),
             "motion_profile": profile_name,
@@ -196,7 +206,7 @@ def build_plan(scenes, media_dir):
         })
     for index in range(2, len(plan)):
         current = plan[index]["motion_profile"]
-        if current == plan[index-1]["motion_profile"] == plan[index-2]["motion_profile"] and current not in {"native_video", "document_push", "detail_hold", "portrait_push"}:
+        if current == plan[index-1]["motion_profile"] == plan[index-2]["motion_profile"] and current not in {"native_video", "static_hold", "document_push", "detail_hold", "portrait_push"}:
             if current in {"slow_pan_left", "wide_drift_left"}:
                 replacement = "slow_pan_right" if current == "slow_pan_left" else "wide_drift_right"
                 plan[index]["motion_profile"] = replacement

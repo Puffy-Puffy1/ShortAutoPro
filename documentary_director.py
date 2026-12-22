@@ -284,7 +284,7 @@ shutil.copy2(SCENE_MAP, BACKUP)
 
 MODOS_VALIDOS = {
     "location", "object", "evidence", "document", "human_context", "environment",
-    "transport", "architecture", "map_context", "abstract_context",
+    "transport", "architecture", "map_context", "archive", "abstract_context", "cta_reuse",
 }
 SHOTS_VALIDOS = {
     "wide", "medium", "close_up", "aerial", "detail", "interior", "exterior",
@@ -297,12 +297,23 @@ for cena in cenas:
         "scene": cena["scene"],
         "segment": limpar(cena.get("segment", "")),
         "query": limpar(cena.get("query", "")),
+        "visual_mode": limpar(cena.get("visual_mode", "")),
+        "shot_type": limpar(cena.get("shot_type", "")),
+        "narrative_role": limpar(cena.get("narrative_role", "")),
         "must_have": limpar_lista(cena.get("must_have", []), 3),
         "avoid": limpar_lista(cena.get("avoid", []), 5),
     })
 
 prompt = f"""
-Você é o diretor visual de um documentário factual vertical para YouTube Shorts.
+Você é o diretor visual/editorial do ShortAutoPro para vídeos verticais de temas variados.
+
+ESTILO VISUAL SOLICITADO:
+{os.getenv("SAP_STUDIO_STYLE", "documentary").strip().lower()}
+
+Adapte enquadramento, composição, atmosfera e linguagem visual ao estilo escolhido.
+Não imponha estética documental, fotografia de arquivo ou cenas realistas quando o
+estilo solicitado for animação, anime, cartoon, storytelling ou outro formato criativo.
+A precisão factual continua obrigatória quando a narração tratar de fatos reais.
 
 ASSUNTO:
 {assunto}
@@ -313,21 +324,24 @@ FONTE FACTUAL:
 ========================
 
 Você receberá {QTD_CENAS} cenas já associadas ao roteiro.
-Crie direção documental profissional SEM mudar o texto narrado e SEM inventar fatos.
+Crie direção visual/editorial profissional SEM mudar o texto narrado e SEM inventar fatos.
 
 Modos permitidos:
 location, object, evidence, document, human_context, environment, transport,
-architecture, map_context, abstract_context.
+architecture, map_context, archive, abstract_context, cta_reuse.
 
 Enquadramentos permitidos:
 wide, medium, close_up, aerial, detail, interior, exterior, overhead, silhouette.
 
 REGRAS:
-- represente cada frase de forma factual e concreta;
+- represente fielmente a cena narrada; quando o tema for factual, preserve o contexto histórico e real;
 - priorize o objeto/local/documento principal da frase;
 - evite pessoas aleatórias quando contexto documental for melhor;
 - não invente retratos de pessoas reais;
 - alegações controversas devem permanecer visualmente ambíguas;
+- mantenha a linguagem visual coerente com o estilo solicitado; não converta automaticamente temas variados em documentário fotográfico;
+- use visual_mode, shot_type e narrative_role recebidos como contexto inicial; refine o enquadramento somente quando a cena justificar;
+- narrative_role descreve a função narrativa já definida e não deve ser reescrito;
 - query em inglês, aproximadamente 5 a 13 palavras;
 - must_have: 0 a 3 conceitos realmente obrigatórios; use [] quando nenhum elemento factual específico precisar ser provado visualmente;
 - avoid: 2 a 5 conceitos inadequados quando possível;
@@ -458,9 +472,12 @@ for cena_original in cenas:
     numero = int(cena_original["scene"])
     novo = por_numero[numero]
 
+    original_mode = limpar(cena_original.get("visual_mode", "")).lower()
     mode = limpar(novo.get("visual_mode", "")).lower()
-    if mode not in MODOS_VALIDOS:
-        mode = limpar(cena_original.get("visual_mode", "")).lower()
+    if original_mode == "cta_reuse":
+        mode = "cta_reuse"
+    elif mode not in MODOS_VALIDOS:
+        mode = original_mode
         if mode not in MODOS_VALIDOS:
             mode = "environment"
 

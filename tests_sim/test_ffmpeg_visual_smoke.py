@@ -11,11 +11,36 @@ from render_v2.ffmpeg_visual_renderer import _scene_filter
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg/FFprobe are required")
 class FFmpegVisualSmokeTests(unittest.TestCase):
+    def test_static_scene_does_not_receive_an_artificial_zoom(self):
+        filter_graph = _scene_filter(
+            {"effect": {"zoom_start": 1.0, "zoom_end": 1.0, "pan": "none"}},
+            width=720,
+            height=1280,
+            fps=30,
+            duration=2.0,
+        )
+        self.assertIn("scale=720:1280:force_original_aspect_ratio=increase", filter_graph)
+        self.assertIn("crop=720:1280:", filter_graph)
+        self.assertIn("zoompan=z='min(max(zoom,1.00000)+0.00000000,1.00000)'", filter_graph)
+        self.assertIn("x='iw/2-(iw/zoom/2)'", filter_graph)
+
+    def test_directional_pan_uses_opposite_crop_paths(self):
+        right = _scene_filter(
+            {"effect": {"zoom_start": 1.02, "zoom_end": 1.05, "pan": "right"}},
+            width=720, height=1280, fps=30, duration=2.0,
+        )
+        left = _scene_filter(
+            {"effect": {"zoom_start": 1.02, "zoom_end": 1.05, "pan": "left"}},
+            width=720, height=1280, fps=30, duration=2.0,
+        )
+        self.assertIn("x='(iw-iw/zoom)*min(max(on/59,0),1)'", right)
+        self.assertIn("x='(iw-iw/zoom)*(1-min(max(on/59,0),1))'", left)
+
     def test_landscape_scene_filter_produces_valid_mp4(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "landscape_smoke.mp4"
             filter_graph = _scene_filter(
-                {"effect": {"zoom_start": 1.0, "zoom_end": 1.04}},
+                {"effect": {"zoom_start": 1.0, "zoom_end": 1.04, "pan": "right"}},
                 width=1280,
                 height=720,
                 fps=24,

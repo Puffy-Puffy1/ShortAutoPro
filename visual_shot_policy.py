@@ -29,6 +29,7 @@ ALIASES = {
     "aerial": "wide",
     "drone": "wide",
     "landscape": "wide",
+    "silhouette": "medium",
     "medium": "medium",
     "medium_shot": "medium",
     "interior": "medium",
@@ -46,9 +47,36 @@ ALIASES = {
     "top_down": "overhead",
 }
 
-CALM_MODES = {"document", "evidence", "map_context", "archive", "archival"}
+CALM_MODES = {
+    "document", "document_context", "evidence", "map_context", "archive",
+    "archival", "abstract_context", "memorial_context", "cta_reuse",
+}
 HUMAN_MODES = {"human_context", "portrait", "person", "people"}
 ENVIRONMENT_MODES = {"environment", "location", "architecture", "transport"}
+CANONICAL_VISUAL_MODES = {
+    "environment", "location", "human_context", "object", "architecture",
+    "transport", "document", "document_context", "evidence", "map_context",
+    "archive", "abstract_context", "memorial_context", "cta_reuse",
+}
+VISUAL_MODE_ALIASES = {
+    "human": "human_context",
+    "person": "human_context",
+    "people": "human_context",
+    "portrait": "human_context",
+    "landscape": "environment",
+    "city": "location",
+    "building": "architecture",
+    "vehicle": "transport",
+    "map": "map_context",
+    "chart": "map_context",
+    "archival": "archive",
+    "historical_archive": "archive",
+}
+NARRATIVE_ROLES = {
+    "hook", "cold_open", "context", "development", "evidence", "escalation",
+    "reveal", "turn", "turning_point", "climax", "reflection", "aftermath",
+    "conclusion", "payoff", "cta",
+}
 
 
 def _norm(value):
@@ -59,6 +87,26 @@ def _norm(value):
         .replace("-", "_")
         .replace(" ", "_")
     )
+
+
+def normalize_visual_mode(value):
+    """Return a supported visual role or an empty string for safe fallback."""
+    key = _norm(value)
+    if key in CANONICAL_VISUAL_MODES:
+        return key
+    return VISUAL_MODE_ALIASES.get(key, "")
+
+
+def normalize_narrative_role(value, scene_number, total):
+    """Keep a supported beat label or use a deterministic boundary fallback."""
+    key = _norm(value)
+    if key in NARRATIVE_ROLES:
+        return key
+    if scene_number == 1:
+        return "hook"
+    if scene_number == total:
+        return "conclusion"
+    return "development"
 
 
 def normalize_shot_type(value):

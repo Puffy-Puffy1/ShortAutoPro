@@ -114,10 +114,29 @@ def local_contract(scene: dict[str, Any]) -> dict[str, Any]:
         # acquisition requirements. Hard MUSTs are factual contracts and should
         # exist only when a previous verified stage explicitly supplied them.
         must = []
-    fallback_subject = clean(scene.get("main_subject")) or clean(scene.get("environment")) or "documentary context"
+    style = os.getenv("SAP_STUDIO_STYLE", "documentary").strip().lower()
+    fallback_queries = {
+        "cinematic": "cinematic film still",
+        "storytelling": "cinematic storytelling scene",
+        "animation": "2D animated illustration",
+        "anime": "anime style scene illustration",
+        "cartoon": "cartoon scene illustration",
+        "educational": "educational visual illustration",
+        "horror": "dark atmospheric cinematic scene",
+        "mystery": "mysterious cinematic scene",
+        "historical": "historical visual scene",
+        "nature": "nature visual scene",
+        "technology": "technology visual scene",
+        "minimal": "minimal editorial illustration",
+    }
+    fallback_subject = clean(scene.get("main_subject")) or clean(scene.get("environment")) or "video scene context"
+    fallback_query = fallback_queries.get(style, "documentary context archival visual")
     return {
         "scene": int(scene["scene"]),
         "segment": segment,
+        "visual_mode": clean(scene.get("visual_mode")),
+        "shot_type": clean(scene.get("shot_type")) or "medium",
+        "narrative_role": clean(scene.get("narrative_role")),
         "main_subject": fallback_subject,
         "environment": clean(scene.get("environment") or scene.get("setting")),
         "location": clean(scene.get("location")),
@@ -127,7 +146,7 @@ def local_contract(scene: dict[str, Any]) -> dict[str, Any]:
         "movement": clean(scene.get("movement")) or "hold",
         "must_have": must,
         "avoid": avoid,
-        "query": query or "documentary context archival visual",
+        "query": query or fallback_query,
         "alt_queries": clean_list(scene.get("alt_queries"), 3),
         "protected_zone": clean(scene.get("protected_zone")) or "center",
         "reason": "deterministic fallback",
@@ -137,10 +156,14 @@ def local_contract(scene: dict[str, Any]) -> dict[str, Any]:
 def build_prompt(scenes: list[dict[str, Any]]) -> str:
     seed = [local_contract(scene) for scene in scenes]
     return f"""
-Você é o Diretor Visual factual do ShortAutoPro para documentários verticais.
+Você é o Diretor Visual do ShortAutoPro para vídeos verticais de temas variados.
+ESTILO VISUAL SOLICITADO: {os.getenv("SAP_STUDIO_STYLE", "documentary").strip().lower()}.
+Adapte a linguagem visual ao estilo escolhido. Não imponha estética documental quando o
+formato solicitado for animação, anime, cartoon, storytelling ou outro formato criativo.
 Receba EXATAMENTE {QTD_CENAS} cenas já aprovadas. NÃO reescreva `segment` e NÃO invente pessoas, locais, datas, objetos, crimes, causas ou evidências.
 
 Para cada cena, devolva:
+- use visual_mode, shot_type e narrative_role do seed como contexto editorial; não descarte o enquadramento sem motivo factual;
 - main_subject: assunto/objeto principal visível e factual;
 - environment: ambiente visual; location apenas se sustentado;
 - era: época apenas quando sustentada, senão string vazia;

@@ -13,6 +13,20 @@ class ShotAwareMotionTests(unittest.TestCase):
         self.assertEqual(normalize_shot("top down"), "overhead")
         self.assertEqual(normalize_shot("face"), "portrait")
 
+    def test_cta_reuse_keeps_an_exact_static_hold(self):
+        name, profile = choose_profile(6, "cta_reuse", "wide", "photo")
+        self.assertEqual(name, "static_hold")
+        self.assertEqual(profile["zoom_start"], 1.0)
+        self.assertEqual(profile["zoom_end"], 1.0)
+        self.assertEqual(profile["pan"], "none")
+        self.assertEqual(profile["intensity"], 0)
+
+    def test_abstract_context_uses_only_subtle_still_motion(self):
+        name, profile = choose_profile(3, "abstract_context", "medium", "photo")
+        self.assertEqual(name, "still")
+        self.assertLessEqual(profile["zoom_end"], 1.02)
+        self.assertEqual(profile["pan"], "none")
+
     def test_video_keeps_native_motion(self):
         name, profile = choose_profile(1, "environment", "wide", "video")
         self.assertEqual(name, "native_video")

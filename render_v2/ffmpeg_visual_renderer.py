@@ -112,25 +112,43 @@ def _scene_filter(
 ) -> str:
     effect = scene.get("effect") or {}
     try:
-        start = float(effect.get("zoom_start", 1.0) or 1.0)
-        end = float(effect.get("zoom_end", start) or start)
-    except (TypeError, ValueError):
-        start, end = 1.0, 1.0
+        start = float(effect.get("zoom_start", 1.0))
+        end = float(effect.get("zoom_end", start))
+    except (TypeError, ValueError, OverflowError):
+        start = end = 1.0
+    if not math.isfinite(start):
+        start = 1.0
+    if not math.isfinite(end):
+        end = start
     start = max(1.0, min(1.18, start))
     end = max(start, min(1.18, end))
-    if end <= start + 0.001:
-        end = min(1.08, start + 0.035)
 
-    scaled_w = _even(width * 1.18)
-    scaled_h = _even(height * 1.18)
+    # Fit/crop once to the target canvas. zoompan then applies only the
+    # planned zoom; a 1.0 -> 1.0 hold remains at the native framing instead of
+    # inheriting a hidden overscan enlargement.
+    scaled_w = width
+    scaled_h = height
     frames = max(1, int(round(max(0.1, duration) * fps)))
-    step = max(0.0, (end - start) / frames)
+    frame_span = max(1, frames - 1)
+    step = max(0.0, (end - start) / frame_span)
     zoom_expr = f"min(max(zoom,{start:.5f})+{step:.8f},{end:.5f})"
+
+    pan = str(effect.get("pan", "center") or "center").strip().lower()
+    progress = f"min(max(on/{frame_span},0),1)"
+    if pan == "right":
+        # Move the crop window from the left side to the right side.
+        x_expr = f"(iw-iw/zoom)*{progress}"
+    elif pan == "left":
+        # Move the crop window from the right side to the left side.
+        x_expr = f"(iw-iw/zoom)*(1-{progress})"
+    else:
+        x_expr = "iw/2-(iw/zoom/2)"
+
     return (
         f"scale={scaled_w}:{scaled_h}:force_original_aspect_ratio=increase,"
-        f"crop={width}:{height}:(iw-{width})/2:(ih-{height})"
+        f"crop={width}:{height}:(iw-{width})/2:(ih-{height})/2"
         f",zoompan=z='{zoom_expr}':"
-        f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+        f"x='{x_expr}':y='ih/2-(ih/zoom/2)':"
         f"d=1:s={width}x{height}:fps={fps},"
         "setsar=1,format=yuv420p"
     )
