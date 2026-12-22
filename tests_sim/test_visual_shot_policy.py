@@ -1,7 +1,10 @@
 import unittest
 from pathlib import Path
 
-from visual_shot_policy import (\n    fallback_shot, normalize_narrative_role, normalize_shot_type,\n    normalize_visual_mode, resolve_shot_type,\n)
+from visual_shot_policy import (
+    fallback_shot, normalize_narrative_role, normalize_shot_type,
+    normalize_visual_mode, resolve_shot_type,
+)
 
 
 class VisualShotPolicyTests(unittest.TestCase):
