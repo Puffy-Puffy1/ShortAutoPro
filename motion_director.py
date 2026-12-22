@@ -24,6 +24,7 @@ MEDIA_EXTENSIONS = {".mp4", ".mov", ".webm", ".mkv", ".jpg", ".jpeg", ".png", ".
 
 PERFIS = {
     "still": {"zoom_start": 1.00, "zoom_end": 1.015, "pan": "none", "intensity": 1},
+    "static_hold": {"zoom_start": 1.00, "zoom_end": 1.00, "pan": "none", "intensity": 0},
     "detail_hold": {"zoom_start": 1.00, "zoom_end": 1.025, "pan": "center", "intensity": 1},
     "portrait_push": {"zoom_start": 1.00, "zoom_end": 1.035, "pan": "center", "intensity": 2},
     "document_push": {"zoom_start": 1.00, "zoom_end": 1.045, "pan": "center", "intensity": 2},
@@ -149,7 +150,9 @@ def choose_profile(number, visual_mode, shot_type, kind):
             return "detail_hold", PERFIS["detail_hold"]
         return "document_push", PERFIS["document_push"]
 
-    if mode in {"abstract_context", "cta_reuse"}:
+    if mode == "cta_reuse":
+        return "static_hold", PERFIS["static_hold"]
+    if mode == "abstract_context":
         return "still", PERFIS["still"]
 
     # Faces are where automated Ken Burns movement is most noticeable. Keep it subtle.
