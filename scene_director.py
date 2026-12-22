@@ -185,7 +185,7 @@ Divida o roteiro em EXATAMENTE {QTD_CENAS} segmentos semânticos consecutivos.
 Para cada cena gere:
 - segment: trecho correspondente do roteiro em português;
 - query: busca visual em inglês, 4 a 9 palavras;
-- visual_mode: uma destas categorias: environment, location, human_context, object, architecture, transport, document, evidence, map_context, archive;
+- visual_mode: uma destas categorias: environment, location, human_context, object, architecture, transport, document, evidence, map_context, archive, abstract_context;
 - shot_type: um destes enquadramentos: wide, medium, closeup, detail, portrait, overhead;
 - narrative_role: uma destas funções: hook, cold_open, context, development, evidence, escalation, reveal, turn, turning_point, climax, reflection, aftermath, conclusion, payoff, cta;
 - must_have: 1 a 2 âncoras visuais concretas e simples, somente quando realmente essenciais;
