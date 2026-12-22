@@ -149,7 +149,7 @@ def choose_profile(number, visual_mode, shot_type, kind):
             return "detail_hold", PERFIS["detail_hold"]
         return "document_push", PERFIS["document_push"]
 
-    if mode == "abstract_context":
+    if mode in {"abstract_context", "cta_reuse"}:
         return "still", PERFIS["still"]
 
     # Faces are where automated Ken Burns movement is most noticeable. Keep it subtle.
