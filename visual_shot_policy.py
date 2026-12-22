@@ -49,7 +49,7 @@ ALIASES = {
 
 CALM_MODES = {
     "document", "document_context", "evidence", "map_context", "archive",
-    "archival", "abstract_context", "memorial_context",
+    "archival", "abstract_context", "memorial_context", "cta_reuse",
 }
 HUMAN_MODES = {"human_context", "portrait", "person", "people"}
 ENVIRONMENT_MODES = {"environment", "location", "architecture", "transport"}
