@@ -186,6 +186,7 @@ def build_plan(scenes, media_dir):
             "scene": number,
             "visual_mode": visual_mode,
             "shot_type": shot_type,
+            "narrative_role": str(scene.get("narrative_role", "")).strip().lower(),
             "media_type": kind,
             "media": str(media),
             "motion_profile": profile_name,
