@@ -123,12 +123,12 @@ def fallback_local_scenes(texto, quantidade):
         "animation": "2D animated illustration",
         "anime": "anime style illustration",
         "cartoon": "cartoon illustration",
-        "educational": "educational documentary visual",
+        "educational": "educational editorial illustration",
         "horror": "dark atmospheric cinematic scene",
         "mystery": "mysterious cinematic scene",
-        "historical": "historical documentary photography",
-        "nature": "nature documentary photography",
-        "technology": "technology documentary visual",
+        "historical": "historical scene illustration",
+        "nature": "nature visual scene",
+        "technology": "technology visual scene",
         "minimal": "minimal editorial illustration",
     }
     suffix = style_terms.get(style, "documentary photography")
