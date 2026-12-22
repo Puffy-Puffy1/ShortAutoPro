@@ -389,13 +389,14 @@ class ProcessCleanupTests(unittest.TestCase):
 
     @unittest.skipUnless(Path("/proc").is_dir(), "Linux process metrics require procfs")
     def test_process_group_metrics_capture_cpu_and_peak_rss(self):
-        script = (
-            "import time; "
-            "data = bytearray(32 * 1024 * 1024); "
-            "deadline = time.process_time() + 0.25; "
-            "while time.process_time() < deadline: pass; "
-            "time.sleep(0.25)"
-        )
+        script = "\n".join((
+            "import time",
+            "data = bytearray(32 * 1024 * 1024)",
+            "deadline = time.process_time() + 0.25",
+            "while time.process_time() < deadline:",
+            "    pass",
+            "time.sleep(0.25)",
+        ))
         result = guard.run_group(
             [sys.executable, "-c", script],
             capture_output=True,
