@@ -284,7 +284,7 @@ shutil.copy2(SCENE_MAP, BACKUP)
 
 MODOS_VALIDOS = {
     "location", "object", "evidence", "document", "human_context", "environment",
-    "transport", "architecture", "map_context", "abstract_context",
+    "transport", "architecture", "map_context", "archive", "abstract_context",
 }
 SHOTS_VALIDOS = {
     "wide", "medium", "close_up", "aerial", "detail", "interior", "exterior",
@@ -317,7 +317,7 @@ Crie direção documental profissional SEM mudar o texto narrado e SEM inventar 
 
 Modos permitidos:
 location, object, evidence, document, human_context, environment, transport,
-architecture, map_context, abstract_context.
+architecture, map_context, archive, abstract_context.
 
 Enquadramentos permitidos:
 wide, medium, close_up, aerial, detail, interior, exterior, overhead, silhouette.
