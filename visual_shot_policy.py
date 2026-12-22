@@ -49,6 +49,23 @@ ALIASES = {
 CALM_MODES = {"document", "evidence", "map_context", "archive", "archival"}
 HUMAN_MODES = {"human_context", "portrait", "person", "people"}
 ENVIRONMENT_MODES = {"environment", "location", "architecture", "transport"}
+CANONICAL_VISUAL_MODES = {
+    "environment", "location", "human_context", "object", "architecture",
+    "transport", "document", "evidence", "map_context", "archive",
+}
+VISUAL_MODE_ALIASES = {
+    "human": "human_context",
+    "person": "human_context",
+    "people": "human_context",
+    "portrait": "human_context",
+    "landscape": "environment",
+    "city": "location",
+    "building": "architecture",
+    "vehicle": "transport",
+    "map": "map_context",
+    "archival": "archive",
+    "historical_archive": "archive",
+}
 
 
 def _norm(value):
@@ -59,6 +76,14 @@ def _norm(value):
         .replace("-", "_")
         .replace(" ", "_")
     )
+
+
+def normalize_visual_mode(value):
+    """Return a supported visual role or an empty string for safe fallback."""
+    key = _norm(value)
+    if key in CANONICAL_VISUAL_MODES:
+        return key
+    return VISUAL_MODE_ALIASES.get(key, "")
 
 
 def normalize_shot_type(value):
