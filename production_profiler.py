@@ -146,7 +146,7 @@ def latest_run_id(short_id: str) -> str:
 
 def summarize(short_id: str, *, run_id: str | None = None) -> list[dict[str, Any]]:
     groups: dict[tuple[str, str], dict[str, float]] = defaultdict(
-        lambda: {"count": 0.0, "total": 0.0, "max": 0.0}
+        lambda: {"count": 0.0, "total": 0.0, "max": 0.0, "cpu_user": 0.0, "cpu_system": 0.0, "peak_rss_mb": 0.0, "resource_count": 0.0, "samples": 0.0}
     )
     for row in iter_rows(short_id) or ():
         if run_id and str(row.get("run_id", "") or "") != run_id:
@@ -162,23 +162,39 @@ def summarize(short_id: str, *, run_id: str | None = None) -> list[dict[str, Any
         stats["count"] += 1
         stats["total"] += elapsed
         stats["max"] = max(stats["max"], elapsed)
-
+        meta = row.get("meta") if isinstance(row.get("meta"), dict) else {}
+        if meta.get("resource_metrics_available") is True:
+            try:
+                stats["cpu_user"] += max(0.0, float(meta.get("cpu_user_seconds") or 0.0))
+                stats["cpu_system"] += max(0.0, float(meta.get("cpu_system_seconds") or 0.0))
+                stats["peak_rss_mb"] = max(stats["peak_rss_mb"], float(meta.get("peak_rss_mb") or 0.0))
+                stats["samples"] += max(0.0, float(meta.get("sample_count") or 0.0))
+                stats["resource_count"] += 1
+            except (TypeError, ValueError):
+                pass
     out = []
     for (category, name), stats in groups.items():
         count = int(stats["count"])
         total = stats["total"]
         if count <= 0:
             continue
-        out.append(
-            {
-                "category": category,
-                "name": name,
-                "count": count,
-                "total_seconds": round(total, 3),
-                "avg_seconds": round(total / count, 3),
-                "max_seconds": round(stats["max"], 3),
-            }
-        )
+        item = {
+            "category": category,
+            "name": name,
+            "count": count,
+            "total_seconds": round(total, 3),
+            "avg_seconds": round(total / count, 3),
+            "max_seconds": round(stats["max"], 3),
+        }
+        if stats["resource_count"] > 0:
+            item.update({
+                "cpu_user_seconds": round(stats["cpu_user"], 3),
+                "cpu_system_seconds": round(stats["cpu_system"], 3),
+                "cpu_seconds": round(stats["cpu_user"] + stats["cpu_system"], 3),
+                "peak_rss_mb": round(stats["peak_rss_mb"], 2),
+                "resource_samples": int(stats["samples"]),
+            })
+        out.append(item)
     out.sort(key=lambda item: item["total_seconds"], reverse=True)
     return out
 
@@ -189,6 +205,7 @@ def main() -> int:
     parser.add_argument("--top", type=int, default=20)
     parser.add_argument("--history", action="store_true", help="agrega todas as execuções")
     parser.add_argument("--run-id", default="", help="mostra uma execução específica")
+    parser.add_argument("--resources", action="store_true", help="exibe CPU e pico de RAM medidos no processo")
     args = parser.parse_args()
 
     try:
@@ -218,15 +235,22 @@ def main() -> int:
         return 0
 
     print()
-    print(f"{'TOTAL':>10} {'AVG':>10} {'MAX':>10} {'N':>4}  ETAPA")
-    for item in rows[: max(1, args.top)]:
-        print(
-            f"{item['total_seconds']:>10.2f} "
-            f"{item['avg_seconds']:>10.2f} "
-            f"{item['max_seconds']:>10.2f} "
-            f"{item['count']:>4}  "
-            f"{item['category']}/{item['name']}"
-        )
+    if args.resources:
+        print(f"{'TOTAL':>9} {'AVG':>9} {'CPU':>9} {'PEAK_RSS':>10} {'N':>4}  ETAPA")
+        for item in rows[: max(1, args.top)]:
+            cpu = f"{item['cpu_seconds']:.2f}s" if "cpu_seconds" in item else "--"
+            peak = f"{item['peak_rss_mb']:.1f}MB" if "peak_rss_mb" in item else "--"
+            print(f"{item['total_seconds']:>9.2f} {item['avg_seconds']:>9.2f} {cpu:>9} {peak:>10} {item['count']:>4}  {item['category']}/{item['name']}")
+    else:
+        print(f"{'TOTAL':>10} {'AVG':>10} {'MAX':>10} {'N':>4}  ETAPA")
+        for item in rows[: max(1, args.top)]:
+            print(
+                f"{item['total_seconds']:>10.2f} "
+                f"{item['avg_seconds']:>10.2f} "
+                f"{item['max_seconds']:>10.2f} "
+                f"{item['count']:>4}  "
+                f"{item['category']}/{item['name']}"
+            )
     return 0
 
 
