@@ -412,6 +412,37 @@ class ProcessCleanupTests(unittest.TestCase):
         self.assertGreater(metrics["peak_rss_bytes"], 16 * 1024 * 1024)
         self.assertGreater(metrics["cpu_user_seconds"] + metrics["cpu_system_seconds"], 0.05)
 
+    @unittest.skipUnless(Path("/proc").is_dir(), "Linux process metrics require procfs")
+    def test_process_group_metrics_accumulate_sequential_child_cpu(self):
+        script = "\n".join((
+            "import os, time",
+            "for _ in range(3):",
+            "    pid = os.fork()",
+            "    if pid == 0:",
+            "        deadline = time.process_time() + 0.35",
+            "        while time.process_time() < deadline:",
+            "            pass",
+            "        os._exit(0)",
+            "    os.waitpid(pid, 0)",
+            "time.sleep(0.15)",
+        ))
+        result = guard.run_group(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            collect_metrics=True,
+        )
+        metrics = result.process_metrics
+        self.assertEqual(result.returncode, 0)
+        self.assertTrue(metrics["available"])
+        # Three sequential workers should add together; the older max-of-live-
+        # group sampler only retained roughly one worker's CPU time.
+        self.assertGreater(
+            metrics["cpu_user_seconds"] + metrics["cpu_system_seconds"],
+            0.55,
+        )
+
     def test_process_metrics_are_opt_in(self):
         result = guard.run_group([sys.executable, "-c", "pass"])
         self.assertFalse(hasattr(result, "process_metrics"))

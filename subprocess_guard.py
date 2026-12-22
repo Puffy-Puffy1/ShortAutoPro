@@ -61,6 +61,10 @@ class _ProcessGroupSampler:
         self._lock = threading.Lock()
         self._sample_count = 0
         self._peak_rss_bytes = 0
+        # Keep the highest observed lifetime counters per PID identity. Summing
+        # this history preserves CPU from children that exit between samples and
+        # from sequential helper processes in the same process group.
+        self._process_cpu_ticks: dict[tuple[int, int], tuple[int, int]] = {}
         self._max_user_ticks = 0
         self._max_system_ticks = 0
 
@@ -68,8 +72,7 @@ class _ProcessGroupSampler:
         if not self.available:
             return
         rss_pages = 0
-        user_ticks = 0
-        system_ticks = 0
+        current_processes: dict[tuple[int, int], tuple[int, int]] = {}
         found = False
         try:
             with os.scandir("/proc") as entries:
@@ -84,11 +87,15 @@ class _ProcessGroupSampler:
                         if close < 0:
                             continue
                         fields = stat_line[close + 1 :].split()
-                        # After comm: state, ppid, pgrp, ..., utime, stime, ..., rss.
+                        # After comm: state, ppid, pgrp, ..., utime, stime,
+                        # ..., starttime, ..., rss.
                         if len(fields) <= 21 or int(fields[2]) != self.process_group_id:
                             continue
-                        user_ticks += max(0, int(fields[11]))
-                        system_ticks += max(0, int(fields[12]))
+                        identity = (int(entry.name), max(0, int(fields[19])))
+                        current_processes[identity] = (
+                            max(0, int(fields[11])),
+                            max(0, int(fields[12])),
+                        )
                         rss_pages += max(0, int(fields[21]))
                         found = True
                     except (OSError, ValueError, IndexError):
@@ -101,6 +108,16 @@ class _ProcessGroupSampler:
         with self._lock:
             self._sample_count += 1
             self._peak_rss_bytes = max(self._peak_rss_bytes, rss_pages * self._page_size)
+            for identity, counters in current_processes.items():
+                previous = self._process_cpu_ticks.get(identity, (0, 0))
+                self._process_cpu_ticks[identity] = (
+                    max(previous[0], counters[0]),
+                    max(previous[1], counters[1]),
+                )
+            # /proc counters are cumulative for each process lifetime. Summing
+            # their highest observations avoids losing completed child processes.
+            user_ticks = sum(item[0] for item in self._process_cpu_ticks.values())
+            system_ticks = sum(item[1] for item in self._process_cpu_ticks.values())
             self._max_user_ticks = max(self._max_user_ticks, user_ticks)
             self._max_system_ticks = max(self._max_system_ticks, system_ticks)
 
