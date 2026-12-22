@@ -36,6 +36,27 @@ class ProfilerRunIsolationTests(unittest.TestCase):
                 self.assertEqual(rows[0]["count"], 2)
                 self.assertAlmostEqual(rows[0]["total_seconds"], 120.0)
 
+    def test_resource_metrics_are_aggregated_for_render_stages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(production_profiler, "REPORT_DIR", Path(tmp)):
+                production_profiler.begin_run("abc", "run-metrics")
+                production_profiler.record(
+                    "scene_encode", 2.0, short_id="abc", category="render_process",
+                    resource_metrics_available=True, cpu_user_seconds=1.25,
+                    cpu_system_seconds=0.25, peak_rss_mb=72.5, sample_count=8,
+                )
+                production_profiler.record(
+                    "scene_encode", 3.0, short_id="abc", category="render_process",
+                    resource_metrics_available=True, cpu_user_seconds=1.0,
+                    cpu_system_seconds=0.5, peak_rss_mb=80.0, sample_count=9,
+                )
+                rows = production_profiler.summarize("abc", run_id="run-metrics")
+            row = next(item for item in rows if item["name"] == "scene_encode")
+            self.assertEqual(row["count"], 2)
+            self.assertAlmostEqual(row["cpu_seconds"], 3.0)
+            self.assertAlmostEqual(row["peak_rss_mb"], 80.0)
+            self.assertEqual(row["resource_samples"], 17)
+
     def test_profiler_rejects_unsafe_ids_before_path_creation(self):
         with tempfile.TemporaryDirectory() as tmp:
             report_dir = Path(tmp) / "reports"
