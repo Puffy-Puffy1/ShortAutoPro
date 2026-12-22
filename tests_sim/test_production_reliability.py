@@ -341,6 +341,52 @@ class ProcessCleanupTests(unittest.TestCase):
                     except ProcessLookupError:
                         pass
 
+    def test_bounded_capture_keeps_only_output_tail(self):
+        script = (
+            "import sys; "
+            "sys.stdout.write('A' * 10000 + 'STDOUT_END'); "
+            "sys.stderr.write('B' * 10000 + 'STDERR_END')"
+        )
+        result = guard.run_group(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            max_output_bytes=256,
+        )
+        self.assertLessEqual(len(result.stdout.encode("utf-8")), 256)
+        self.assertLessEqual(len(result.stderr.encode("utf-8")), 256)
+        self.assertTrue(result.stdout.endswith("STDOUT_END"))
+        self.assertTrue(result.stderr.endswith("STDERR_END"))
+        self.assertEqual(len(result.stdout.encode("utf-8")), 256)
+
+    def test_bounded_capture_preserves_timeout_tail(self):
+        script = (
+            "import sys,time; "
+            "sys.stdout.write('P' * 10000 + 'TIMEOUT_END'); "
+            "sys.stdout.flush(); "
+            "sys.stderr.write('E' * 10000 + 'ERROR_END'); "
+            "sys.stderr.flush(); time.sleep(30)"
+        )
+        with self.assertRaises(subprocess.TimeoutExpired) as error:
+            guard.run_group(
+                [sys.executable, "-c", script],
+                capture_output=True,
+                text=True,
+                timeout=0.5,
+                max_output_bytes=256,
+            )
+        self.assertLessEqual(len(error.exception.output.encode("utf-8")), 256)
+        self.assertLessEqual(len(error.exception.stderr.encode("utf-8")), 256)
+        self.assertTrue(error.exception.output.endswith("TIMEOUT_END"))
+        self.assertTrue(error.exception.stderr.endswith("ERROR_END"))
+
+    def test_bounded_capture_requires_capture_output(self):
+        with self.assertRaisesRegex(ValueError, "capture_output=True"):
+            guard.run_group(
+                [sys.executable, "-c", "pass"],
+                max_output_bytes=256,
+            )
+
     def test_successful_command_and_nonzero_error_keep_contract(self):
         result = guard.run_group([sys.executable, '-c', 'print("ok")'], capture_output=True, text=True, check=True)
         self.assertEqual(result.stdout.strip(), 'ok')

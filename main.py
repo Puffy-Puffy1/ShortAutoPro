@@ -360,6 +360,7 @@ class Pipeline:
                     timeout=stage_timeout,
                     capture_output=capture_stage_output,
                     text=capture_stage_output,
+                    max_output_bytes=256 * 1024 if capture_stage_output else None,
                 )
                 last = proc.returncode
                 if capture_stage_output and last != 0:
