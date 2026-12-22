@@ -123,18 +123,15 @@ def _scene_filter(
     start = max(1.0, min(1.18, start))
     end = max(start, min(1.18, end))
 
-    # Overscan only as much as this scene needs. The zoom factor used by
-    # zoompan compensates for that overscan, so a 1.0 -> 1.0 hold stays at the
-    # native crop instead of inheriting an invisible 18% enlargement.
-    overscan = max(1.0, end)
-    scaled_w = _even(width * overscan)
-    scaled_h = _even(height * overscan)
+    # Fit/crop once to the target canvas. zoompan then applies only the
+    # planned zoom; a 1.0 -> 1.0 hold remains at the native framing instead of
+    # inheriting a hidden overscan enlargement.
+    scaled_w = width
+    scaled_h = height
     frames = max(1, int(round(max(0.1, duration) * fps)))
     frame_span = max(1, frames - 1)
-    zoom_start = overscan * start
-    zoom_end = overscan * end
-    step = max(0.0, (zoom_end - zoom_start) / frame_span)
-    zoom_expr = f"min(max(zoom,{zoom_start:.5f})+{step:.8f},{zoom_end:.5f})"
+    step = max(0.0, (end - start) / frame_span)
+    zoom_expr = f"min(max(zoom,{start:.5f})+{step:.8f},{end:.5f})"
 
     pan = str(effect.get("pan", "center") or "center").strip().lower()
     progress = f"min(max(on/{frame_span},0),1)"
