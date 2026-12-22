@@ -51,6 +51,34 @@ O painel interativo pode ser aberto com:
 bash control_center.sh
 ```
 
+## Diagnóstico de desempenho da renderização
+
+Depois de uma produção concluída, consulte o perfil da renderização para comparar
+o tempo de cada etapa e, quando disponível, o uso de CPU e o pico de memória RAM:
+
+```bash
+python production_profiler.py --short-id SEU_SHORT_ID --resources
+```
+
+O relatório mostra duração total e média por etapa, tempo de CPU (usuário +
+sistema), pico de RSS e quantidade de execuções. Nas renderizações FFmpeg, as
+etapas instrumentadas incluem codificação de cenas (`scene_encode`),
+concatenação (`concat`) e gravação das legendas (`subtitle_burnin`).
+
+Para agregar todas as execuções registradas para o mesmo ID:
+
+```bash
+python production_profiler.py --short-id SEU_SHORT_ID --history --resources
+```
+
+Os perfis ficam em `reports/performance/` dentro da pasta-base do projeto.
+As métricas de CPU/RAM são coletadas apenas nas etapas instrumentadas e quando
+o ambiente oferece Linux com `/proc`; em ambientes sem essa interface, a
+duração continua disponível, mas CPU e pico de RAM aparecem como `--`.
+Como a coleta é amostral, processos extremamente curtos podem não ser observados.
+Os perfis criados antes da inclusão dessa telemetria não recebem CPU/RAM
+retroativamente: gere uma nova produção para obter esses campos.
+
 ## Long-form CLI e geração local opcional
 
 O comando `python main.py longform` é um runtime separado do Studio. A versão atual exige `GEMINI_API_KEY`, Piper, FFmpeg e FFprobe, além de acesso à internet para verificação de assunto e fontes. Portanto, **não é um fluxo totalmente offline nem o mesmo modo gratuito padrão do Studio**.
