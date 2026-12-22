@@ -118,7 +118,7 @@ class _ProcessGroupSampler:
     def stop(self) -> dict[str, Any]:
         if self._thread is not None:
             self._stop_event.set()
-            self._thread.join(timeout=max(1.0, self.interval_seconds * 4))
+            self._thread.join()
             self._sample()
         with self._lock:
             samples = self._sample_count
