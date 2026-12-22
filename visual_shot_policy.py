@@ -66,6 +66,11 @@ VISUAL_MODE_ALIASES = {
     "archival": "archive",
     "historical_archive": "archive",
 }
+NARRATIVE_ROLES = {
+    "hook", "cold_open", "context", "development", "evidence", "escalation",
+    "reveal", "turn", "turning_point", "climax", "reflection", "aftermath",
+    "conclusion", "payoff", "cta",
+}
 
 
 def _norm(value):
@@ -84,6 +89,18 @@ def normalize_visual_mode(value):
     if key in CANONICAL_VISUAL_MODES:
         return key
     return VISUAL_MODE_ALIASES.get(key, "")
+
+
+def normalize_narrative_role(value, scene_number, total):
+    """Keep a supported beat label or use a deterministic boundary fallback."""
+    key = _norm(value)
+    if key in NARRATIVE_ROLES:
+        return key
+    if scene_number == 1:
+        return "hook"
+    if scene_number == total:
+        return "conclusion"
+    return "development"
 
 
 def normalize_shot_type(value):
