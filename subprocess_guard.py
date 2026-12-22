@@ -9,24 +9,34 @@ import subprocess
 from typing import Any
 
 
-def _stop_group(proc: subprocess.Popen) -> tuple[Any, Any]:
-    """Reap the leader and stop descendants even when the leader exits first."""
+def stop_group(
+    proc: subprocess.Popen,
+    *,
+    grace_timeout: float = 3,
+) -> tuple[Any, Any]:
+    """Stop and reap a process group, including descendants after leader exit."""
     try:
         os.killpg(proc.pid, signal.SIGTERM)
     except OSError:
         pass
     try:
-        output = proc.communicate(timeout=3)
+        output = proc.communicate(timeout=max(0.1, float(grace_timeout)))
     except subprocess.TimeoutExpired:
         output = None
     finally:
-        # communicate may return as soon as the leader exits when output is
-        # inherited. A descendant ignoring TERM must still receive KILL.
+        # The leader can exit on TERM while a descendant ignores it. Always
+        # signal the process group after the grace period, not just when the
+        # leader itself is still waiting.
         try:
             os.killpg(proc.pid, signal.SIGKILL)
         except OSError:
             pass
     return proc.communicate() if output is None else output
+
+
+def _stop_group(proc: subprocess.Popen) -> tuple[Any, Any]:
+    """Backward-compatible internal alias."""
+    return stop_group(proc)
 
 
 def run_group(
