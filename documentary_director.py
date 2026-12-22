@@ -302,7 +302,15 @@ for cena in cenas:
     })
 
 prompt = f"""
-Você é o diretor visual de um documentário factual vertical para YouTube Shorts.
+Você é o diretor visual/editorial do ShortAutoPro para vídeos verticais de temas variados.
+
+ESTILO VISUAL SOLICITADO:
+{os.getenv("SAP_STUDIO_STYLE", "documentary").strip().lower()}
+
+Adapte enquadramento, composição, atmosfera e linguagem visual ao estilo escolhido.
+Não imponha estética documental, fotografia de arquivo ou cenas realistas quando o
+estilo solicitado for animação, anime, cartoon, storytelling ou outro formato criativo.
+A precisão factual continua obrigatória quando a narração tratar de fatos reais.
 
 ASSUNTO:
 {assunto}
@@ -313,7 +321,7 @@ FONTE FACTUAL:
 ========================
 
 Você receberá {QTD_CENAS} cenas já associadas ao roteiro.
-Crie direção documental profissional SEM mudar o texto narrado e SEM inventar fatos.
+Crie direção visual/editorial profissional SEM mudar o texto narrado e SEM inventar fatos.
 
 Modos permitidos:
 location, object, evidence, document, human_context, environment, transport,
@@ -328,6 +336,7 @@ REGRAS:
 - evite pessoas aleatórias quando contexto documental for melhor;
 - não invente retratos de pessoas reais;
 - alegações controversas devem permanecer visualmente ambíguas;
+- mantenha a linguagem visual coerente com o estilo solicitado; não converta automaticamente temas variados em documentário fotográfico;
 - query em inglês, aproximadamente 5 a 13 palavras;
 - must_have: 0 a 3 conceitos realmente obrigatórios; use [] quando nenhum elemento factual específico precisar ser provado visualmente;
 - avoid: 2 a 5 conceitos inadequados quando possível;
