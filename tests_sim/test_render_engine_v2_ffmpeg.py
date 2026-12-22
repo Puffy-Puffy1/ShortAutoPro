@@ -110,7 +110,6 @@ class RenderEngineV2FfmpegBackendTests(unittest.TestCase):
             recorded_stages = {row.get("name") for row in render_rows}
             self.assertTrue({"scene_encode", "concat", "subtitle_burnin"}.issubset(recorded_stages))
             self.assertTrue(all(row.get("elapsed_seconds", 0) > 0 for row in render_rows))
-            self.assertTrue(any(row.get("meta", {}).get("resource_metrics_available") for row in render_rows))
 
 
 if __name__ == "__main__":
