@@ -1,4 +1,5 @@
 name: ShortAutoPro Studio Long-form Proof
+# Retry with Wikimedia API error/warning diagnostics enabled
 
 on:
   push:
