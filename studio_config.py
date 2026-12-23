@@ -67,7 +67,7 @@ def resolve_studio_style(
         ("educational", ("science", "ciencia", "scientific", "cientifico", "matematica", "math", "physics", "fisica", "biology", "biologia", "quimica", "chemistry", "tutorial", "aula", "lesson", "education", "educacao", "how", "como", "why", "por que", "what is", "o que e", "explained", "explicado", "explain", "explicar")),
     )
     for style, terms in routes:
-        if any(re.search(rf"\\b{re.escape(term)}\\b", subject) for term in terms):
+        if any(re.search(rf"\b{re.escape(term)}\b", subject) for term in terms):
             return style
 
     # Unknown subjects still avoid a documentary-only default. Hashing makes the
