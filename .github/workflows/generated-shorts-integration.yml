@@ -51,3 +51,119 @@ jobs:
 
       - name: Full simulated regression suite
         run: python -m unittest discover -s tests_sim -p "test_*.py" -v
+
+  real-short-visual-proof:
+    # One real, non-publishing production for the visual-quality PR only.
+    # Uses Studio's free/local mode; no cloud AI or paid API key is injected.
+    if: github.event_name == 'pull_request' && github.head_ref == 'improve/visual-quality-diversity-pacing-20261222'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: "utf-8"
+      SHORTAUTOPRO_BASE: \${{ github.workspace }}
+      SAP_FREE_MODE: "1"
+      SAP_RENDER_V2_BACKEND: "remotion"
+      PIPER_MODEL: \${{ github.workspace }}/piper/voice/pt_BR-faber-medium.onnx
+      WHISPER_CLI: \${{ runner.temp }}/whisper.cpp/build/bin/whisper-cli
+      WHISPER_MODEL: \${{ runner.temp }}/whisper.cpp/models/ggml-base.bin
+    steps:
+      - name: Checkout PR commit
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node for Remotion
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: "render_v2/package-lock.json"
+
+      - name: Set up FFmpeg and FFprobe
+        uses: ./.github/actions/setup-ffmpeg
+
+      - name: Install Remotion dependencies
+        working-directory: render_v2
+        run: npm install --no-audit --no-fund
+
+      - name: Install local Studio dependencies
+        run: python -m pip install --disable-pip-version-check --upgrade requests piper-tts
+
+      - name: Install Brazilian Portuguese Piper voice
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/piper/voice"
+          python -m piper.download_voices pt_BR-faber-medium --data-dir "$GITHUB_WORKSPACE/piper/voice"
+          test -s "$PIPER_MODEL"
+          test -s "$PIPER_MODEL.json"
+
+      - name: Build Whisper.cpp and download base model
+        run: |
+          set -euo pipefail
+          WHISPER_ROOT="$RUNNER_TEMP/whisper.cpp"
+          git clone --depth 1 https://github.com/ggml-org/whisper.cpp.git "$WHISPER_ROOT"
+          cmake -S "$WHISPER_ROOT" -B "$WHISPER_ROOT/build"
+          cmake --build "$WHISPER_ROOT/build" --config Release -j2 --target whisper-cli
+          bash "$WHISPER_ROOT/models/download-ggml-model.sh" base
+          test -x "$WHISPER_CLI"
+          test -s "$WHISPER_MODEL"
+
+      - name: Run one real 45-second Short in free mode
+        run: |
+          set -euo pipefail
+          printf '%s\n' '# Ephemeral CI config; no secrets.' > config.sh
+          python main.py studio --format short --duration 45 --topic "Como se formam os buracos negros" --style storytelling
+
+      - name: Validate the produced MP4 and 24-scene manifest
+        id: validate
+        run: |
+          set -euo pipefail
+          mapfile -t videos < <(find videos -maxdepth 1 -type f -name 'short_v6_*.mp4' -size +0c | sort)
+          test "\${#videos[@]}" -eq 1
+          video="\${videos[0]}"
+          short_id="\${video#videos/short_v6_}"
+          short_id="\${short_id%.mp4}"
+          test -s "$video"
+          ffprobe -v error -show_entries format=duration:stream=codec_type,codec_name,width,height,avg_frame_rate -of json "$video" > real_short_ffprobe.json
+          python - "$short_id" <<'PY'
+          import json, pathlib, sys
+          short_id = sys.argv[1]
+          probe = json.loads(pathlib.Path("real_short_ffprobe.json").read_text(encoding="utf-8"))
+          video = next(x for x in probe["streams"] if x.get("codec_type") == "video")
+          audio = next(x for x in probe["streams"] if x.get("codec_type") == "audio")
+          duration = float(probe["format"].get("duration") or 0)
+          assert (video.get("width"), video.get("height")) == (1080, 1920), video
+          assert video.get("codec_name") == "h264", video
+          assert audio.get("codec_name") == "aac", audio
+          assert video.get("avg_frame_rate") == "30/1", video
+          assert 35 <= duration <= 55, duration
+          scene_map = pathlib.Path("roteiros") / f"scene_map_{short_id}.json"
+          data = json.loads(scene_map.read_text(encoding="utf-8"))
+          scenes = data.get("scenes", [])
+          assert len(scenes) == 24, f"expected 24 scenes, got {len(scenes)}"
+          print(f"REAL_SHORT_PROOF=PASS short_id={short_id} duration={duration:.2f}s scenes={len(scenes)}")
+          PY
+
+      - name: Upload real Short and QA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shortautopro-real-short-visual-proof
+          path: |
+            videos/short_v6_*.mp4
+            videos/short_*.ass
+            real_short_ffprobe.json
+            reports/evolution/visual_qa_*.json
+            reports/media/*.json
+            reports/performance/*.json
+            manifests/media_*.json
+            manifests/*_quality.json
+            manifests/*_release.json
+            roteiros/scene_map_*.json
+            roteiros/short_*.txt
+            roteiros/speech_*.txt
+            roteiros/pro_edit_plan_*.json
+          if-no-files-found: warn
