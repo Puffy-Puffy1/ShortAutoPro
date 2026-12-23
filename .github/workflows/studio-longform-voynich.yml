@@ -57,7 +57,7 @@ jobs:
           WHISPER_ROOT="$RUNNER_TEMP/whisper.cpp"
           git clone --depth 1 https://github.com/ggerganov/whisper.cpp.git "$WHISPER_ROOT"
           cmake -S "$WHISPER_ROOT" -B "$WHISPER_ROOT/build" -DCMAKE_BUILD_TYPE=Release
-          cmake --build "$WHISPER_ROOT" --config Release -j2 --target whisper-cli
+          cmake --build "$WHISPER_ROOT/build" --config Release -j2 --target whisper-cli
           bash "$WHISPER_ROOT/models/download-ggml-model.sh" base
           test -x "$WHISPER_ROOT/build/bin/whisper-cli"
           test -s "$WHISPER_ROOT/models/ggml-base.bin"
@@ -101,7 +101,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          video="$GITHUB_WORKSPACE/videos/short_v6_$SHORT_ID.mp4"
+          RUN_ID="voynich_long_$GITHUB_RUN_ID"_"$GITHUB_RUN_ATTEMPT"
+          video="$GITHUB_WORKSPACE/videos/short_v6_$RUN_ID.mp4"
           if [ ! -s "$video" ]; then
             echo "::error::ShortAutoPro did not produce the expected MP4: $video"
             find videos -maxdepth 1 -type f -name '*.mp4' -printf '%p (%s bytes)\n' 2>/dev/null || true
