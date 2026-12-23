@@ -61,12 +61,12 @@ jobs:
     env:
       PYTHONUTF8: "1"
       PYTHONIOENCODING: "utf-8"
-      SHORTAUTOPRO_BASE: \${{ github.workspace }}
+      SHORTAUTOPRO_BASE: ${{ github.workspace }}
       SAP_FREE_MODE: "1"
       SAP_RENDER_V2_BACKEND: "remotion"
-      PIPER_MODEL: \${{ github.workspace }}/piper/voice/pt_BR-faber-medium.onnx
-      WHISPER_CLI: \${{ runner.temp }}/whisper.cpp/build/bin/whisper-cli
-      WHISPER_MODEL: \${{ runner.temp }}/whisper.cpp/models/ggml-base.bin
+      PIPER_MODEL: ${{ github.workspace }}/piper/voice/pt_BR-faber-medium.onnx
+      WHISPER_CLI: ${{ runner.temp }}/whisper.cpp/build/bin/whisper-cli
+      WHISPER_MODEL: ${{ runner.temp }}/whisper.cpp/models/ggml-base.bin
     steps:
       - name: Checkout PR commit
         uses: actions/checkout@v4
@@ -122,10 +122,10 @@ jobs:
         run: |
           set -euo pipefail
           mapfile -t videos < <(find videos -maxdepth 1 -type f -name 'short_v6_*.mp4' -size +0c | sort)
-          test "\${#videos[@]}" -eq 1
-          video="\${videos[0]}"
-          short_id="\${video#videos/short_v6_}"
-          short_id="\${short_id%.mp4}"
+          test "${#videos[@]}" -eq 1
+          video="${videos[0]}"
+          short_id="${video#videos/short_v6_}"
+          short_id="${short_id%.mp4}"
           test -s "$video"
           ffprobe -v error -show_entries format=duration:stream=codec_type,codec_name,width,height,avg_frame_rate -of json "$video" > real_short_ffprobe.json
           python - "$short_id" <<'PY'
