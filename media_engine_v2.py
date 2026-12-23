@@ -25,7 +25,7 @@ from typing import Any
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", Path.home() / "ShortAutoPro")).resolve()
 MEDIA_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov", ".webm", ".mkv"}
-ENGINE_VERSION = "2.0.19"
+ENGINE_VERSION = "2.0.20"
 # Reject tiny sources before they are enlarged into a Full HD timeline.
 # 720p-equivalent pixel area is the minimum accepted acquisition baseline.
 MIN_VISUAL_PIXELS = 1280 * 720
@@ -2784,6 +2784,7 @@ def _rank_candidates_by_visual_diversity(
         if source:
             signature = _semantic_signature(source[0])
             source[0]["_sap_semantic_signature"] = signature
+            source[0]["_sap_semantic_duplicate"] = False
         return source
 
     try:
@@ -2809,8 +2810,10 @@ def _rank_candidates_by_visual_diversity(
                 adjustment = 0.0
             if not math.isfinite(similarity):
                 similarity = 0.0
+            is_semantic_duplicate = similarity >= 0.75
             candidate["_sap_original_score"] = base_score
             candidate["_sap_semantic_signature"] = signature
+            candidate["_sap_semantic_duplicate"] = is_semantic_duplicate
             candidate["_sap_visual_quality"] = {
                 "adjustment": round(adjustment, 3),
                 "max_recent_similarity": round(similarity, 4),
@@ -2819,11 +2822,12 @@ def _rank_candidates_by_visual_diversity(
             # Push strong semantic duplicates outside the bounded verification
             # pool when a distinct candidate exists; keep them as last-resort
             # candidates when the scene has no genuinely different alternative.
-            diversity_penalty = 1000.0 if similarity >= 0.75 else 0.0
+            diversity_penalty = 1000.0 if is_semantic_duplicate else 0.0
             candidate["score"] = base_score + adjustment - diversity_penalty
-            ranked.append((similarity >= 0.75, -candidate["score"], index, candidate))
+            ranked.append((is_semantic_duplicate, -candidate["score"], index, candidate))
         except Exception:
             candidate["_sap_semantic_signature"] = _semantic_signature(candidate)
+            candidate["_sap_semantic_duplicate"] = False
             try:
                 fallback_score = float(candidate.get("_sap_original_score", candidate.get("score", 0.0)) or 0.0)
             except (TypeError, ValueError, OverflowError):
@@ -3324,6 +3328,7 @@ def _visual_fallback_candidates(
     ranked = sorted(
         unique.values(),
         key=lambda candidate: (
+            int(not candidate.get("_sap_semantic_duplicate", False)),
             int(not candidate.get("_sap_relevance_fallback_only", False)),
             int(candidate.get("_sap_metadata_must_hits", 0) or 0),
             int(candidate.get("_sap_primary_must_match", 0) or 0),
