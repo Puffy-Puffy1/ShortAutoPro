@@ -358,9 +358,11 @@ class MediaEngineV2FailureTests(unittest.TestCase):
             self.assertEqual(result["asset_id"], "good")
             self.assertEqual(result["probe"]["width"], 1920)
 
-    def test_minimum_visual_resolution_matches_visual_qa_critical_threshold(self):
+    def test_minimum_visual_resolution_requires_720p_equivalent_source(self):
         self.assertIsNotNone(media_engine_v2._resolution_issue({"width": 100, "height": 100}))
-        self.assertIsNone(media_engine_v2._resolution_issue({"width": 320, "height": 180}))
+        self.assertIsNotNone(media_engine_v2._resolution_issue({"width": 640, "height": 360}))
+        self.assertIsNone(media_engine_v2._resolution_issue({"width": 1280, "height": 720}))
+        self.assertIsNone(media_engine_v2._resolution_issue({"width": 720, "height": 1280}))
         self.assertIsNotNone(media_engine_v2._resolution_issue({"width": 0, "height": 0}))
 
     def test_empty_provider_is_media_incomplete(self):
