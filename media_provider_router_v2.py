@@ -397,7 +397,12 @@ class WikimediaProvider(Provider):
                     print(f"SAP_MEDIA_PROVIDER_FAILURE provider=wikimedia status={r.status_code}")
                     return []
                 break
-            pages=(r.json().get("query") or {}).get("pages") or {}
+            payload = r.json()
+            query_payload = payload.get("query") or {}
+            pages = query_payload.get("pages") or {}
+            api_error = payload.get("error") or {}
+            api_warnings = payload.get("warnings") or {}
+            search_info = query_payload.get("searchinfo") or {}
             rejected_no_url = 0
             rejected_mime = 0
             rejected_license = 0
@@ -462,11 +467,17 @@ class WikimediaProvider(Provider):
             _WIKIMEDIA_CACHE[cache_key] = [dict(item) for item in out]
             note_provider_event(self.name,"SUCCESS",item_count=len(out))
             if os.getenv("FIRST_VIDEO_LIVE") == "1":
-                safe_query = re.sub(r"\\s+", " ", str(query or "")).strip()[:120]
+                safe_query = " ".join(str(query or "").split())[:120]
+                error_code = re.sub(r"[^A-Za-z0-9_.-]", "_", str(api_error.get("code") or ""))[:80] or "-"
+                error_info = re.sub(r"\\s+", " ", str(api_error.get("info") or "")).strip()[:180]
+                warning_summary = re.sub(r"\\s+", " ", json.dumps(api_warnings, ensure_ascii=False))[:180]
+                total_hits = search_info.get("totalhits", "-")
                 print(
                     "SAP_MEDIA_WIKIMEDIA_SEARCH "
                     f"query={safe_query!r} status={r.status_code} "
-                    f"pages={len(pages)} accepted={len(out)} "
+                    f"pages={len(pages)} totalhits={total_hits} accepted={len(out)} "
+                    f"api_error={error_code!r} api_info={error_info!r} "
+                    f"warnings={warning_summary!r} "
                     f"no_url={rejected_no_url} bad_mime={rejected_mime} "
                     f"restricted_license={rejected_license}",
                     flush=True,
