@@ -67,7 +67,7 @@ def build_studio_config(
         seconds = 45 if duration is None else int(duration)
         if seconds not in SHORT_DURATIONS:
             raise ValueError("Shorts aceitam 30, 45 ou 60 segundos")
-        scenes = {30: 8, 45: 12, 60: 16}[seconds]
+        scenes = {30: 16, 45: 24, 60: 32}[seconds]
         width, height, fps = 1080, 1920, 30
         min_words, max_words = 105, 125
         encoder_preset, crf = "veryfast", 20
