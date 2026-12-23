@@ -17,6 +17,7 @@ from runtime_config import env_short_id
 
 from source_identity import validar_identidade
 from studio_config import script_length_valid
+from semantic_numeric_tokens import numeric_tokens, scene_numeric_tokens
 
 BASE = os.path.abspath(
     os.path.expanduser(
@@ -124,32 +125,6 @@ def parse_wiki_title(source):
     return match.group(1).strip() if match else ""
 
 
-def _canonical_number(token):
-    """Normalize decimal separators and common grouped-thousands formats."""
-    value = str(token or "").strip()
-    if not value:
-        return ""
-
-    # Thousands can arrive as 4,500 (English), 4.500 (Portuguese), or
-    # 4 500 after scene segmentation/tokenization. Only groups of exactly
-    # three digits are joined; values such as 19,06 or the time 19:06 remain
-    # separate decimal/time tokens.
-    if re.fullmatch(r"\d{1,3}(?:[., \t\u00a0]\d{3})+", value):
-        return re.sub(r"[., \t\u00a0]", "", value)
-    return value.replace(",", ".")
-
-
-def numeric_tokens(text):
-    value = str(text or "")
-    grouped_spaces = r"\d{1,3}(?:[ \t\u00a0]\d{3})+"
-    grouped_punctuation = r"\d+(?:[.,]\d+)*"
-    raw_tokens = re.findall(
-        rf"\b(?:{grouped_spaces}|{grouped_punctuation})\b",
-        value,
-    )
-    return {_canonical_number(token) for token in raw_tokens if token}
-
-
 script = read_text(SCRIPT)
 source = read_text(SOURCE)
 topic = read_text(TOPIC_REAL) or read_text(TOPIC)
@@ -249,7 +224,7 @@ unsupported_unique = sorted(unsupported_counter)
 # Numbers are high-risk semantic additions. A number is safe if it appears in
 # either the final script or the factual source.
 supported_numbers = numeric_tokens(script) | numeric_tokens(source)
-scene_numbers = numeric_tokens(mapped_text)
+scene_numbers = scene_numeric_tokens(mapped_text, supported_numbers)
 unsupported_numbers = sorted(scene_numbers - supported_numbers)
 if unsupported_numbers:
     critical.append("unsupported_numbers=" + ",".join(unsupported_numbers))
