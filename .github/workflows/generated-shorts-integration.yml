@@ -56,7 +56,6 @@ jobs:
   real-short-visual-proof:
     # One real, non-publishing production for the visual-quality PR only.
     # Uses Studio's free/local mode; no cloud AI or paid API key is injected.
-    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
