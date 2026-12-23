@@ -1,5 +1,5 @@
 name: ShortAutoPro Studio Long-form Proof
-# Retry with Wikimedia API error/warning diagnostics enabled
+# Retry with Commons category-member retrieval for Voynich assets enabled
 
 on:
   push:
