@@ -7,8 +7,11 @@ queries, filenames, or catalog descriptions as visual evidence.
 """
 from __future__ import annotations
 
+import io
 import json
 import math
+import os
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -27,11 +30,13 @@ IMAGE_SIGNATURES = {
 def _blocked(
     reason: str,
     mime_type: str = "",
+    *,
+    method: str = "gemini_image_pixels",
     **details: Any,
 ) -> dict[str, Any]:
     result = {
         "status": "BLOCK",
-        "method": "gemini_image_pixels",
+        "method": method,
         "reason": reason,
         "mime_type": mime_type,
     }
@@ -165,12 +170,215 @@ def _validated_scene_match(
 
 
 
+_LOCAL_CLIP_MODEL = None
+_LOCAL_CLIP_PROCESSOR = None
+_LOCAL_CLIP_MODEL_ID = ""
+
+
+def _local_clip_score(
+    image_data: bytes,
+    prompts: list[str],
+) -> list[float]:
+    """Return cosine similarities between actual image pixels and text prompts.
+
+    This is a local, open-weight fallback for environments that intentionally
+    run without a Gemini API key. It never treats catalogue metadata as pixel
+    evidence; it scores the downloaded image bytes directly.
+    """
+    global _LOCAL_CLIP_MODEL, _LOCAL_CLIP_PROCESSOR, _LOCAL_CLIP_MODEL_ID
+    import torch
+    from transformers import CLIPModel, CLIPProcessor
+    from PIL import Image
+
+    model_id = os.getenv("SAP_LOCAL_CLIP_MODEL", "openai/clip-vit-base-patch32").strip()
+    if not model_id:
+        raise RuntimeError("local_clip_model_id_empty")
+    if _LOCAL_CLIP_MODEL is None or _LOCAL_CLIP_MODEL_ID != model_id:
+        _LOCAL_CLIP_PROCESSOR = CLIPProcessor.from_pretrained(model_id)
+        _LOCAL_CLIP_MODEL = CLIPModel.from_pretrained(model_id)
+        _LOCAL_CLIP_MODEL.eval()
+        torch.set_num_threads(max(1, min(4, int(os.getenv("SAP_LOCAL_CLIP_THREADS", "2")))))
+        _LOCAL_CLIP_MODEL_ID = model_id
+
+    with Image.open(io.BytesIO(image_data)) as source:
+        image = source.convert("RGB")
+    inputs = _LOCAL_CLIP_PROCESSOR(
+        text=prompts,
+        images=image,
+        return_tensors="pt",
+        padding=True,
+        truncation=True,
+        max_length=77,
+    )
+    with torch.inference_mode():
+        output = _LOCAL_CLIP_MODEL(**inputs)
+        image_embedding = torch.nn.functional.normalize(output.image_embeds[0], dim=0)
+        text_embeddings = torch.nn.functional.normalize(output.text_embeds, dim=-1)
+        similarities = text_embeddings @ image_embedding
+    return [float(value) for value in similarities.cpu().tolist()]
+
+
+def _local_visual_result(
+    image_data: bytes,
+    mime_type: str,
+    requirements: list[str],
+    forbidden: list[str],
+    intent: str,
+    scene_query: str,
+) -> dict[str, Any]:
+    """Strict contrastive pixel check using local CLIP image/text embeddings."""
+    method = "local_clip_pixel_alignment"
+    if not intent and not requirements and not forbidden:
+        return _blocked("must_requirements_empty", mime_type, method=method)
+
+    subject = " ".join(str(scene_query or intent or "").split())
+    subject = subject[:320]
+    topic_text = (subject + " " + intent).casefold()
+    if "voynich" in topic_text:
+        positive = (
+            "A high-resolution archival scan of an illustrated page from the "
+            "Voynich manuscript, an old medieval codex with handwritten symbols "
+            "and botanical or astronomical drawings."
+        )
+        negatives = [
+            "A modern office desk with a computer and printed paperwork.",
+            "A landscape photograph of mountains, forests, or a city street.",
+            "A close portrait photograph of a person.",
+            "A modern printed textbook page with ordinary readable type.",
+        ]
+    else:
+        core = subject or "the requested documentary scene"
+        positive = f"A documentary photograph that clearly depicts {core}."
+        negatives = [
+            "A photograph of an unrelated landscape or nature scene.",
+            "A photograph of an unrelated person or portrait.",
+            "A photograph of modern office equipment or a computer screen.",
+            "A photograph of an unrelated object or building.",
+        ]
+
+    prompts = [positive, *negatives]
+    must_indices: list[tuple[str, int, int]] = []
+    for anchor in requirements:
+        positive_index = len(prompts)
+        prompts.extend((
+            f"A photograph where {anchor} is clearly visible.",
+            f"A photograph where {anchor} is not visible.",
+        ))
+        must_indices.append((anchor, positive_index, positive_index + 1))
+
+    avoid_indices: list[tuple[str, int, int]] = []
+    for anchor in forbidden:
+        positive_index = len(prompts)
+        prompts.extend((
+            f"A photograph that visibly contains {anchor}.",
+            f"A photograph that does not contain {anchor}.",
+        ))
+        avoid_indices.append((anchor, positive_index, positive_index + 1))
+
+    try:
+        scores = _local_clip_score(image_data, prompts)
+    except Exception as exc:
+        return _blocked(
+            f"local_clip_model_unavailable:{type(exc).__name__}",
+            mime_type,
+            method=method,
+        )
+
+    if len(scores) != len(prompts) or not all(math.isfinite(value) for value in scores):
+        return _blocked("local_clip_invalid_scores", mime_type, method=method)
+
+    scene_positive = scores[0]
+    scene_negative = max(scores[1:5])
+    scene_margin = scene_positive - scene_negative
+    scene_evidence = (
+        f"CLIP cosine={scene_positive:.3f}; "
+        f"best unrelated-scene cosine={scene_negative:.3f}; "
+        f"margin={scene_margin:.3f}."
+    )
+    if scene_positive < 0.22 or scene_margin < 0.015:
+        return _blocked(
+            "local_clip_scene_intent_mismatch",
+            mime_type,
+            method=method,
+            scene_match={
+                "intent": intent[:320],
+                "score": round(scene_positive, 4),
+                "contrastive_margin": round(scene_margin, 4),
+                "evidence": scene_evidence,
+            },
+        )
+
+    checked_must = []
+    for anchor, positive_index, negative_index in must_indices:
+        score = scores[positive_index]
+        margin = score - scores[negative_index]
+        evidence = f"CLIP visible={score:.3f}; absent={scores[negative_index]:.3f}; margin={margin:.3f}."
+        checked_must.append({
+            "anchor": anchor,
+            "score": round(score, 4),
+            "contrastive_margin": round(margin, 4),
+            "evidence": evidence,
+        })
+        if score < 0.22 or margin < 0.015:
+            return _blocked(
+                "local_clip_must_anchor_not_confirmed",
+                mime_type,
+                method=method,
+                must=checked_must,
+                scene_match={
+                    "intent": intent[:320],
+                    "score": round(scene_positive, 4),
+                    "contrastive_margin": round(scene_margin, 4),
+                    "evidence": scene_evidence,
+                },
+            )
+
+    checked_avoid = []
+    for anchor, present_index, absent_index in avoid_indices:
+        present_score = scores[present_index]
+        absent_score = scores[absent_index]
+        margin = present_score - absent_score
+        checked_avoid.append({
+            "anchor": anchor,
+            "present_score": round(present_score, 4),
+            "absence_score": round(absent_score, 4),
+            "evidence": (
+                f"CLIP present={present_score:.3f}; absent={absent_score:.3f}; "
+                f"presence_margin={margin:.3f}."
+            ),
+        })
+        if margin > 0.015 and present_score >= 0.22:
+            return _blocked(
+                "local_clip_avoid_anchor_detected",
+                mime_type,
+                method=method,
+                must=checked_must,
+                avoid=checked_avoid,
+            )
+
+    return {
+        "status": "PASS",
+        "method": method,
+        "mime_type": mime_type,
+        "scene_match": {
+            "intent": intent[:320],
+            "score": round(scene_positive, 4),
+            "contrastive_margin": round(scene_margin, 4),
+            "evidence": scene_evidence,
+        },
+        "must": checked_must,
+        "avoid": checked_avoid,
+        "model": os.getenv("SAP_LOCAL_CLIP_MODEL", "openai/clip-vit-base-patch32"),
+    }
+
+
 def verify_image_requirements(
     path: str | Path,
     must: list[str],
     avoid: list[str],
     *,
     scene_intent: str = "",
+    scene_query: str = "",
 ) -> dict[str, Any]:
     """Verify visible objects and high-level scene intent independently."""
     requirements = [str(item).strip() for item in must if str(item).strip()]
@@ -183,6 +391,16 @@ def verify_image_requirements(
     if image is None:
         return _blocked("image_missing_invalid_or_too_large")
     image_data, mime_type = image
+
+    if os.getenv("SAP_LOCAL_VISUAL_VERIFIER", "").strip() == "1":
+        return _local_visual_result(
+            image_data,
+            mime_type,
+            requirements,
+            forbidden,
+            intent,
+            scene_query,
+        )
 
     # The model receives only the actual image and grounded visual requirements.
     # Scene intent is a composition check, not a literal phrase that must appear
