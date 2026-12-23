@@ -3087,6 +3087,7 @@ def _verify_scene_pixels(
             requirements,
             avoid,
             scene_intent=scene_intent,
+            scene_query=str(candidate.get("query") or candidate.get("visual_query") or ""),
         )
 
     # A single midpoint can miss scene changes or inserted unrelated frames.
@@ -3148,6 +3149,7 @@ def _verify_scene_pixels(
                     requirements,
                     avoid,
                     scene_intent=scene_intent,
+                    scene_query=str(candidate.get("query") or candidate.get("visual_query") or ""),
                 )
                 samples.append({
                     "sample": index,
