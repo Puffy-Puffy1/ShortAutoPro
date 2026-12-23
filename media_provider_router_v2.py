@@ -398,12 +398,20 @@ class WikimediaProvider(Provider):
                     return []
                 break
             pages=(r.json().get("query") or {}).get("pages") or {}
+            rejected_no_url = 0
+            rejected_mime = 0
+            rejected_license = 0
             for item in pages.values():
                 info=(item.get("imageinfo") or [{}])[0]
                 url=_wikimedia_image_url(info)
                 mime=str(info.get("mime") or "").split(";", 1)[0].strip().casefold()
                 pdf_preview = mime == "application/pdf" and _wikimedia_pdf_preview_is_usable(info)
-                if not url or not (mime.startswith("image/") or pdf_preview): continue
+                if not url:
+                    rejected_no_url += 1
+                    continue
+                if not (mime.startswith("image/") or pdf_preview):
+                    rejected_mime += 1
+                    continue
                 title=str(item.get("title") or "")
                 ext=info.get("extmetadata") or {}
                 def metadata_value(key):
@@ -420,6 +428,7 @@ class WikimediaProvider(Provider):
                 ]
                 license_name = metadata_value("LicenseShortName")
                 if not _wikimedia_license_is_reusable(license_name):
+                    rejected_license += 1
                     continue
                 artist = metadata_value("Artist")
                 credit_page = str(
@@ -452,6 +461,16 @@ class WikimediaProvider(Provider):
                 ))
             _WIKIMEDIA_CACHE[cache_key] = [dict(item) for item in out]
             note_provider_event(self.name,"SUCCESS",item_count=len(out))
+            if os.getenv("FIRST_VIDEO_LIVE") == "1":
+                safe_query = re.sub(r"\\s+", " ", str(query or "")).strip()[:120]
+                print(
+                    "SAP_MEDIA_WIKIMEDIA_SEARCH "
+                    f"query={safe_query!r} status={r.status_code} "
+                    f"pages={len(pages)} accepted={len(out)} "
+                    f"no_url={rejected_no_url} bad_mime={rejected_mime} "
+                    f"restricted_license={rejected_license}",
+                    flush=True,
+                )
         except Exception as exc:
             note_exception(self.name, exc)
             # Keep live provider failures diagnosable without exposing URLs,
