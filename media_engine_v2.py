@@ -25,8 +25,10 @@ from typing import Any
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", Path.home() / "ShortAutoPro")).resolve()
 MEDIA_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov", ".webm", ".mkv"}
-ENGINE_VERSION = "2.0.18"
-MIN_VISUAL_PIXELS = 320 * 180
+ENGINE_VERSION = "2.0.19"
+# Reject tiny sources before they are enlarged into a Full HD timeline.
+# 720p-equivalent pixel area is the minimum accepted acquisition baseline.
+MIN_VISUAL_PIXELS = 1280 * 720
 MAX_VISUAL_FALLBACK_CANDIDATES = 8
 MAX_LOW_RELEVANCE_VISUAL_CANDIDATES = 4
 # Keep the expensive pixel-verification budget bounded per scene.
@@ -35,14 +37,14 @@ MAX_VISUAL_VERIFICATION_ATTEMPTS = MAX_VISUAL_FALLBACK_CANDIDATES
 
 
 def _resolution_issue(probe: dict[str, Any]) -> str | None:
-    """Reject media below the minimum resolution enforced by rendered visual QA."""
+    """Reject source media below the 720p-equivalent acquisition baseline."""
     try:
         width = int(probe.get("width") or 0)
         height = int(probe.get("height") or 0)
     except (AttributeError, TypeError, ValueError, OverflowError):
         return "LOW_RESOLUTION:dimensions_unavailable"
     if width <= 0 or height <= 0 or width * height < MIN_VISUAL_PIXELS:
-        return f"LOW_RESOLUTION:{width}x{height}"
+        return f"LOW_RESOLUTION:{width}x{height}:minimum_1280x720_pixels"
     return None
 
 def _relevance_token(value: Any) -> str:
@@ -2754,18 +2756,93 @@ def _write_asset_sidecar(media_dir: Path, number: int, asset: dict[str, Any]) ->
     atomic_json(media_dir / f"scene_{number:02d}.json", asset)
 
 
+def _semantic_signature(candidate: dict[str, Any]) -> str:
+    """Build a stable metadata signature without treating the search query as evidence."""
+    try:
+        from visual_quality_policy_v1 import signature_for_candidate
+        return str(signature_for_candidate(candidate) or "")
+    except Exception:
+        return ""
+
+
+def _semantic_similarity(left: str, right: str) -> float:
+    left_tokens = set(str(left or "").split())
+    right_tokens = set(str(right or "").split())
+    if not left_tokens or not right_tokens:
+        return 0.0
+    return len(left_tokens & right_tokens) / len(left_tokens | right_tokens)
+
+
+def _rank_candidates_by_visual_diversity(
+    candidates: list[dict[str, Any]],
+    scene: dict[str, Any],
+    used_semantic_signatures: list[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Prefer scene-matching assets that do not repeat the last four visual subjects."""
+    source = [dict(item) for item in candidates if isinstance(item, dict)]
+    if len(source) < 2:
+        if source:
+            signature = _semantic_signature(source[0])
+            source[0]["_sap_semantic_signature"] = signature
+        return source
+
+    try:
+        from visual_quality_policy_v1 import evaluate
+    except Exception as exc:
+        print(f"MEDIA_VISUAL_DIVERSITY=FAIL_OPEN reason={type(exc).__name__}")
+        return source
+
+    history = {"semantic_signatures": list(used_semantic_signatures or [])[-4:]}
+    ranked = []
+    for index, candidate in enumerate(source):
+        try:
+            assessment = evaluate(candidate, scene, history)
+            signature = str(assessment.get("signature") or "")
+            similarity = float(assessment.get("max_recent_similarity", 0.0) or 0.0)
+            adjustment = float(assessment.get("adjustment", 0.0) or 0.0)
+            base_score = float(candidate.get("score", 0.0) or 0.0)
+            if not math.isfinite(base_score):
+                base_score = 0.0
+            if not math.isfinite(adjustment):
+                adjustment = 0.0
+            if not math.isfinite(similarity):
+                similarity = 0.0
+            candidate["_sap_semantic_signature"] = signature
+            candidate["_sap_visual_quality"] = {
+                "adjustment": round(adjustment, 3),
+                "max_recent_similarity": round(similarity, 4),
+                "reasons": list(assessment.get("reasons") or []),
+            }
+            # A strong semantic duplicate is a last-resort fallback, not the
+            # first choice when a distinct, scene-relevant option is available.
+            ranked.append((similarity >= 0.75, -(base_score + adjustment), index, candidate))
+        except Exception:
+            candidate["_sap_semantic_signature"] = _semantic_signature(candidate)
+            ranked.append((False, -float(candidate.get("score", 0.0) or 0.0), index, candidate))
+
+    ranked.sort(key=lambda row: (row[0], row[1], row[2]))
+    strong_duplicates = sum(1 for row in ranked if row[0])
+    print(
+        f"MEDIA_VISUAL_DIVERSITY=RANK candidates={len(ranked)} "
+        f"strong_duplicates={strong_duplicates}"
+    )
+    return [row[3] for row in ranked]
+
+
 def _candidate_record(candidate: dict[str, Any], path: Path, probe: dict[str, Any]) -> dict[str, Any]:
     return {
         "source": str(candidate.get("fonte") or candidate.get("source") or ""),
         "asset_id": str(candidate.get("id") or ""),
         "url": str(candidate.get("url") or ""),
         "asset_type": "video" if str(candidate.get("tipo", "")).lower() in {"vídeo", "video"} else "image",
-        "description": str(candidate.get("descricao") or ""),
+        "description": str(candidate.get("descricao") or candidate.get("description") or ""),
         "query_relevance": candidate.get("query_relevance", {}),
         "evidence_class": str(candidate.get("evidence_class") or ""),
         "must_hits": int(candidate.get("must_hits", 0) or 0),
         "must_total": int(candidate.get("_sap_must_total", 0) or 0),
         "scene_contract_fingerprint": str(candidate.get("_sap_scene_contract_fingerprint") or ""),
+        "semantic_signature": str(candidate.get("_sap_semantic_signature") or ""),
+        "visual_quality": candidate.get("_sap_visual_quality", {}),
         "path": str(path),
         "checksum_sha256": sha256(path),
         "license": str(candidate.get("license") or ""),
@@ -4177,6 +4254,7 @@ def acquire_scene(
     scene: dict[str, Any],
     media_dir: Path,
     used_asset_hashes: set[str] | None = None,
+    used_semantic_signatures: list[str] | None = None,
 ) -> dict[str, Any]:
     query = str(scene.get("query") or scene.get("busca") or scene.get("segment") or "").strip()
     raw_preferences = scene.get("preferred_visuals") or []
@@ -4519,6 +4597,11 @@ def acquire_scene(
                 f"candidates={len(visual_fallback_candidates)} "
                 f"explicit_must={len(must)} scene_intent=1"
             )
+
+    if strict:
+        strict = _rank_candidates_by_visual_diversity(
+            strict, scene, used_semantic_signatures
+        )
 
     failures = []
     used_asset_hashes = used_asset_hashes or set()
@@ -4952,6 +5035,7 @@ def build_manifest(short_id: str) -> dict[str, Any]:
     media_dir.mkdir(parents=True, exist_ok=True)
     records = []
     used_asset_hashes: set[str] = set()
+    used_semantic_signatures: list[str] = []
     generated_path = os.getenv("SAP_GENERATED_CLIPS_MANIFEST", "").strip()
     backend_config = os.getenv("SAP_GENERATIVE_VIDEO_BACKEND_CONFIG", "").strip()
     if generated_path and backend_config:
@@ -4982,9 +5066,22 @@ def build_manifest(short_id: str) -> dict[str, Any]:
         if existing is not None:
             existing_hash = str(existing.get("checksum_sha256") or "")
             if existing_hash and existing_hash not in used_asset_hashes:
-                records.append(existing)
-                used_asset_hashes.add(existing_hash)
-                continue
+                existing_signature = str(
+                    existing.get("semantic_signature") or _semantic_signature(existing)
+                )
+                near_duplicate = any(
+                    _semantic_similarity(existing_signature, old) >= 0.75
+                    for old in used_semantic_signatures[-4:]
+                    if existing_signature and old
+                )
+                if not near_duplicate:
+                    if existing_signature:
+                        existing["semantic_signature"] = existing_signature
+                        used_semantic_signatures.append(existing_signature)
+                        _write_asset_sidecar(media_dir, number, existing)
+                    records.append(existing)
+                    used_asset_hashes.add(existing_hash)
+                    continue
             # A previously cached, individually valid asset may still duplicate
             # another scene. Remove only this scene's cache and reacquire it.
             old_path = Path(str(existing.get("path") or ""))
@@ -4997,7 +5094,8 @@ def build_manifest(short_id: str) -> dict[str, Any]:
             except OSError:
                 pass
         record = acquire_scene(
-            short_id, number, scene, media_dir, used_asset_hashes
+            short_id, number, scene, media_dir, used_asset_hashes,
+            used_semantic_signatures,
         )
         record["short_id"] = short_id
         record["scene_number"] = number
@@ -5006,6 +5104,9 @@ def build_manifest(short_id: str) -> dict[str, Any]:
             raise RuntimeError(
                 f"MEDIA_DUPLICATE_ASSET:scene_{number:02d}:checksum_reused"
             )
+        signature = str(record.get("semantic_signature") or "")
+        if signature:
+            used_semantic_signatures.append(signature)
         _write_asset_sidecar(media_dir, number, record)
         records.append(record)
         if checksum:
