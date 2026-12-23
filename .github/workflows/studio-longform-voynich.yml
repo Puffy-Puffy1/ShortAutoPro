@@ -1,0 +1,155 @@
+name: ShortAutoPro Studio Long-form Proof
+
+on:
+  push:
+    branches:
+      - chatgpt/run-studio-longform-voynich-20261223
+    paths:
+      - ".github/workflows/studio-longform-voynich.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shortautopro-studio-voynich-longform
+  cancel-in-progress: false
+
+jobs:
+  studio-longform:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: "utf-8"
+      SHORTAUTOPRO_BASE: ${{ github.workspace }}
+      SAP_FREE_MODE: "1"
+    steps:
+      - name: Checkout ShortAutoPro quality branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up FFmpeg and FFprobe
+        uses: ./.github/actions/setup-ffmpeg
+
+      - name: Install ShortAutoPro runtime dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --disable-pip-version-check --no-cache-dir requests piper-tts
+          python -m piper.download_voices pt_BR-faber-medium --data-dir "$GITHUB_WORKSPACE/piper/voice"
+          test -s "$GITHUB_WORKSPACE/piper/voice/pt_BR-faber-medium.onnx"
+          test -s "$GITHUB_WORKSPACE/piper/voice/pt_BR-faber-medium.onnx.json"
+          command -v piper
+          ffmpeg -version | head -n 1
+          ffprobe -version | head -n 1
+
+      - name: Build Whisper.cpp and download Portuguese transcription model
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake build-essential
+          WHISPER_ROOT="$RUNNER_TEMP/whisper.cpp"
+          git clone --depth 1 https://github.com/ggerganov/whisper.cpp.git "$WHISPER_ROOT"
+          cmake -S "$WHISPER_ROOT" -B "$WHISPER_ROOT/build" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$WHISPER_ROOT" --config Release -j2 --target whisper-cli
+          bash "$WHISPER_ROOT/models/download-ggml-model.sh" base
+          test -x "$WHISPER_ROOT/build/bin/whisper-cli"
+          test -s "$WHISPER_ROOT/models/ggml-base.bin"
+          echo "WHISPER_CLI=$WHISPER_ROOT/build/bin/whisper-cli" >> "$GITHUB_ENV"
+          echo "WHISPER_MODEL=$WHISPER_ROOT/models/ggml-base.bin" >> "$GITHUB_ENV"
+
+      - name: Prepare ShortAutoPro runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f config.sh ]; then
+            echo '# Temporary GitHub Actions config; Studio runs in free/local mode.' > config.sh
+          fi
+          echo "PIPER_MODEL=pt_BR-faber-medium" >> "$GITHUB_ENV"
+          echo "PIPER_VOICE_PATH=$GITHUB_WORKSPACE/piper/voice" >> "$GITHUB_ENV"
+          echo "SHORTAUTOPRO_BASE=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          echo "SAP_FREE_MODE=1" >> "$GITHUB_ENV"
+          echo "SHORT_WHISPER_LANGUAGE=pt" >> "$GITHUB_ENV"
+          echo "SHORT_LANGUAGE=pt-BR" >> "$GITHUB_ENV"
+          echo "SHORT_ID=voynich_long_$GITHUB_RUN_ID"_"$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
+          python -m compileall -q .
+
+      - name: Generate 10-minute video with the official ShortAutoPro Studio
+        id: studio
+        shell: bash
+        run: |
+          set -uo pipefail
+          set +e
+          python main.py studio --format long --duration 10 --topic "Manuscrito Voynich" --style documentary 2>&1 | tee "$RUNNER_TEMP/studio.log"
+          status=\${PIPESTATUS[0]}
+          set -e
+          echo "exit_code=$status" >> "$GITHUB_OUTPUT"
+          echo "Studio command exit code: $status" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            echo "::warning::Studio returned $status. Rendered MP4 and QA evidence will still be uploaded for inspection."
+          fi
+
+      - name: Validate rendered MP4 with FFprobe
+        id: validate
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          video="$GITHUB_WORKSPACE/videos/short_v6_$SHORT_ID.mp4"
+          if [ ! -s "$video" ]; then
+            echo "::error::ShortAutoPro did not produce the expected MP4: $video"
+            find videos -maxdepth 1 -type f -name '*.mp4' -printf '%p (%s bytes)\n' 2>/dev/null || true
+            exit 1
+          fi
+          ffprobe -v error -show_entries format=duration,size:stream=codec_type,codec_name,width,height,avg_frame_rate -of json "$video" > "$RUNNER_TEMP/shortautopro_ffprobe.json"
+          cat "$RUNNER_TEMP/shortautopro_ffprobe.json"
+          python - "$RUNNER_TEMP/shortautopro_ffprobe.json" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          video = next(s for s in data["streams"] if s.get("codec_type") == "video")
+          audio = next(s for s in data["streams"] if s.get("codec_type") == "audio")
+          duration = float(data["format"].get("duration") or 0)
+          assert (video.get("width"), video.get("height")) == (1280, 720), video
+          assert video.get("codec_name") == "h264", video
+          assert audio.get("codec_name") == "aac", audio
+          assert video.get("avg_frame_rate") in {"24/1", "24000/1001"}, video
+          assert 540 <= duration <= 660, duration
+          print(f"SHORTAUTOPRO_LONGFORM_FFPROBE=PASS duration={duration:.2f}s")
+          PY
+          echo "VIDEO_PATH=$video" >> "$GITHUB_ENV"
+
+      - name: Collect Studio logs and production evidence
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/shortautopro-evidence"
+          cp "$RUNNER_TEMP/studio.log" "$RUNNER_TEMP/shortautopro-evidence/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/shortautopro_ffprobe.json" "$RUNNER_TEMP/shortautopro-evidence/" 2>/dev/null || true
+          {
+            echo "## ShortAutoPro Studio long-form"
+            echo "- Topic: Manuscrito Voynich"
+            echo "- Profile: 10 minutes, documentary, free/local mode"
+            echo "- Studio exit code: ${{ steps.studio.outputs.exit_code }}"
+            echo "- Source branch: chatgpt/run-studio-longform-voynich-20261223"
+          } > "$RUNNER_TEMP/shortautopro-evidence/README.txt"
+
+      - name: Upload generated MP4 and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shortautopro-voynich-10min
+          path: |
+            videos/short_v6_*.mp4
+            reports/**
+            manifests/**
+            roteiros/**
+            audios/**
+            ${{ runner.temp }}/shortautopro-evidence/**
+          if-no-files-found: warn
+          retention-days: 7
