@@ -23,6 +23,9 @@ jobs:
       PYTHONIOENCODING: "utf-8"
       SHORTAUTOPRO_BASE: ${{ github.workspace }}
       SAP_FREE_MODE: "1"
+      SAP_MEDIA_API_TIMEOUT: "15"
+      SAP_MEDIA_DOWNLOAD_READ_TIMEOUT: "30"
+      SAP_WIKIMEDIA_MIN_INTERVAL: "2.0"
     steps:
       - name: Checkout ShortAutoPro quality branch
         uses: actions/checkout@v4
@@ -68,7 +71,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m unittest tests_sim.test_semantic_numeric_tokens -v
+          python -m unittest tests_sim.test_semantic_numeric_tokens tests_sim.test_media_provider_v2 -v
           if [ ! -f config.sh ]; then
             echo '# Temporary GitHub Actions config; Studio runs in free/local mode.' > config.sh
           fi
@@ -86,8 +89,10 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          python main.py studio --format long --duration 10 --topic "Manuscrito Voynich" --style documentary > "$RUNNER_TEMP/studio.log" 2>&1
+          set +e
+          FIRST_VIDEO_LIVE=1 python main.py studio --format long --duration 10 --topic "Manuscrito Voynich" --style documentary > "$RUNNER_TEMP/studio.log" 2>&1
           status=$?
+          set -e
           cat "$RUNNER_TEMP/studio.log"
           echo "exit_code=$status" >> "$GITHUB_OUTPUT"
           echo "Studio command exit code: $status" >> "$GITHUB_STEP_SUMMARY"
