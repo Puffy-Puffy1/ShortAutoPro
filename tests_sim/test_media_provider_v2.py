@@ -321,6 +321,19 @@ class MediaProviderV2Tests(unittest.TestCase):
         self.assertIn("manuscript", relevance["matched_terms"])
         self.assertIn("desk", relevance["matched_terms"])
 
+    def test_portuguese_manuscript_query_adds_english_commons_retrieval(self):
+        query = "Manuscrito Voynich investigation documents archive documentary photography"
+        variants = _query_variants(query, [])
+        self.assertLessEqual(len(variants), 4)
+        self.assertIn("Voynich manuscript", variants)
+        self.assertTrue(
+            any(
+                "manuscript" in item.casefold() and "voynich" in item.casefold()
+                for item in variants
+            ),
+            variants,
+        )
+
     def test_query_relevance_maps_portuguese_manuscript_to_catalog_term(self):
         from media_provider_router_v2 import query_relevance
 
