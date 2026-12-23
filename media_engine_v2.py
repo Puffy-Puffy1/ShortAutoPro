@@ -2793,7 +2793,17 @@ def _rank_candidates_by_visual_diversity(
         print(f"MEDIA_VISUAL_DIVERSITY=FAIL_OPEN reason={type(exc).__name__}")
         return source
 
-    history = {"semantic_signatures": list(used_semantic_signatures or [])[-4:]}
+    history_signatures = list(used_semantic_signatures or [])[-4:]
+    if not history_signatures:
+        # With no earlier scene there is no repetition to penalize. Preserve
+        # the provider's relevance order for the opening scene and avoid
+        # changing established download/fallback behavior.
+        for candidate in source:
+            candidate["_sap_semantic_signature"] = _semantic_signature(candidate)
+            candidate["_sap_semantic_duplicate"] = False
+        return source
+
+    history = {"semantic_signatures": history_signatures}
     ranked = []
     for index, candidate in enumerate(source):
         try:
