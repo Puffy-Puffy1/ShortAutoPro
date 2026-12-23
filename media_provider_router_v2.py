@@ -522,6 +522,24 @@ def _query_variants(query: str, must: list[str] | None = None) -> list[str]:
     if normalized and normalized.casefold() != raw.casefold():
         candidates.append(normalized)
 
+    # Retrieval catalogs such as Wikimedia Commons are predominantly indexed
+    # in English. Reuse the same conservative token aliases already used by
+    # query_relevance so Portuguese scene prompts can discover catalogued media
+    # without weakening relevance, MUST, AVOID, or license checks.
+    catalog_words = [
+        _QUERY_TOKEN_ALIASES.get(word.casefold(), word)
+        for word in words
+    ]
+    if catalog_words and [word.casefold() for word in catalog_words] != [
+        word.casefold() for word in words
+    ]:
+        candidates.append(" ".join(catalog_words))
+
+    # Commons titles for this subject consistently use "Voynich manuscript".
+    # Keep this exact named-subject query within the bounded retrieval budget.
+    if "voynich" in {word.casefold() for word in words}:
+        candidates.append("Voynich manuscript")
+
     # Night-water scenes are often indexed by broad maritime labels rather than
     # the full editorial phrase. Add a few contextual alternatives while keeping
     # the same night/water setting and location wording where available. These
