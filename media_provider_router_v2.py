@@ -351,9 +351,19 @@ class WikimediaProvider(Provider):
             # verifier can evaluate actual asset metadata rather than search text.
             exact_file_title = query.strip()
             exact_file_lookup = exact_file_title.casefold().startswith("file:")
+            category_lookup = exact_file_title.casefold().startswith("category:")
             if exact_file_lookup:
                 # Curated Commons file queries must resolve the exact page title.
                 params={"action":"query","titles":exact_file_title,
+                        "prop":"imageinfo|categories",
+                        "iiprop":"url|mime|size|extmetadata","iiurlwidth":1920,
+                        "cllimit":"max","format":"json"}
+            elif category_lookup:
+                # Category membership is more reliable than full-text search
+                # for curated historical collections whose file descriptions
+                # are not indexed consistently by the Commons search backend.
+                params={"action":"query","generator":"categorymembers",
+                        "gcmtitle":exact_file_title,"gcmtype":"file","gcmlimit":50,
                         "prop":"imageinfo|categories",
                         "iiprop":"url|mime|size|extmetadata","iiurlwidth":1920,
                         "cllimit":"max","format":"json"}
@@ -569,6 +579,7 @@ def _query_variants(query: str, must: list[str] | None = None) -> list[str]:
     # Keep this exact named-subject query within the bounded retrieval budget.
     if "voynich" in {word.casefold() for word in words}:
         candidates.append("Voynich manuscript")
+        candidates.append("Category:Voynich manuscript")
 
     # Night-water scenes are often indexed by broad maritime labels rather than
     # the full editorial phrase. Add a few contextual alternatives while keeping
@@ -881,7 +892,8 @@ def _query_variants(query: str, must: list[str] | None = None) -> list[str]:
         {"wooden deck", "rigging"} <= {term.casefold() for term in must_terms}
         and re.search(r"\b(?:ship|sailing|vessel|deck|rigging)\b", raw, re.IGNORECASE)
     )
-    max_variants = 8 if contextual_search or night_water_context or any(
+    voynich_context = "voynich" in {word.casefold() for word in words}
+    max_variants = 8 if contextual_search or night_water_context or voynich_context or any(
         term.casefold() in aliases for term in must_terms
     ) else 4
     for candidate in candidates:
