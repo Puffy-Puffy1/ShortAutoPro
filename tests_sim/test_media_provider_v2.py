@@ -324,8 +324,9 @@ class MediaProviderV2Tests(unittest.TestCase):
     def test_portuguese_manuscript_query_adds_english_commons_retrieval(self):
         query = "Manuscrito Voynich investigation documents archive documentary photography"
         variants = _query_variants(query, [])
-        self.assertLessEqual(len(variants), 4)
+        self.assertLessEqual(len(variants), 8)
         self.assertIn("Voynich manuscript", variants)
+        self.assertIn("Category:Voynich manuscript", variants)
         self.assertTrue(
             any(
                 "manuscript" in item.casefold() and "voynich" in item.casefold()
@@ -333,6 +334,62 @@ class MediaProviderV2Tests(unittest.TestCase):
             ),
             variants,
         )
+
+    def test_wikimedia_reads_voynich_category_members_with_licensed_metadata(self):
+        from unittest.mock import patch
+        import media_provider_router_v2 as router
+
+        class Response:
+            ok = True
+            status_code = 200
+            headers = {}
+
+            def json(self):
+                return {
+                    "query": {
+                        "pages": {
+                            "123": {
+                                "pageid": 123,
+                                "title": "File:Voynich Manuscript (149).jpg",
+                                "imageinfo": [{
+                                    "mime": "image/jpeg",
+                                    "thumburl": "https://example.test/voynich149.jpg",
+                                    "url": "https://example.test/voynich149-original.jpg",
+                                    "thumbwidth": 1158,
+                                    "thumbheight": 1536,
+                                    "width": 1158,
+                                    "height": 1536,
+                                    "descriptionurl": "https://commons.wikimedia.org/wiki/File:Voynich_Manuscript_(149).jpg",
+                                    "extmetadata": {
+                                        "ObjectName": {"value": "Voynich Manuscript (149)"},
+                                        "ImageDescription": {"value": "A page from the Voynich manuscript"},
+                                        "Artist": {"value": "Unknown"},
+                                        "LicenseShortName": {"value": "Public domain"},
+                                        "LicenseUrl": {"value": ""},
+                                    },
+                                }],
+                                "categories": [
+                                    {"title": "Category:Voynich manuscript"},
+                                ],
+                            }
+                        }
+                    }
+                }
+
+        with patch.object(router, "provider_gate", return_value=(True, "", 0)),              patch.object(router.requests, "get", return_value=Response()) as get,              patch.object(router, "note_response", return_value="SUCCESS"),              patch.object(router, "note_provider_event"),              patch.object(router, "_WIKIMEDIA_CACHE", {}):
+            candidates = router.WikimediaProvider().search(
+                "Category:Voynich manuscript", [], []
+            )
+
+        self.assertEqual(len(candidates), 1)
+        self.assertIn("Voynich Manuscript (149)", candidates[0]["title"])
+        self.assertEqual(candidates[0]["license"], "Public domain")
+        self.assertEqual(candidates[0]["credit_page"],
+            "https://commons.wikimedia.org/wiki/File:Voynich_Manuscript_(149).jpg")
+        params = get.call_args.kwargs["params"]
+        self.assertEqual(params["generator"], "categorymembers")
+        self.assertEqual(params["gcmtitle"], "Category:Voynich manuscript")
+        self.assertEqual(params["gcmtype"], "file")
 
     def test_query_relevance_maps_portuguese_manuscript_to_catalog_term(self):
         from media_provider_router_v2 import query_relevance
