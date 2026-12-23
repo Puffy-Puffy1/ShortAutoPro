@@ -28,6 +28,7 @@ BASE = Path(
 SID = env_short_id()
 MEDIA = BASE / "imagens" / f"short_{SID}"
 VIDEO = BASE / "videos" / f"short_v6_{SID}.mp4"
+MIN_SOURCE_PIXELS = 1280 * 720
 MAP = BASE / "roteiros" / f"scene_map_{SID}.json"
 VSCORE = BASE / "roteiros" / f"visual_score_{SID}.json"
 RUNTIME = BASE / "roteiros" / f"pro_edit_runtime_{SID}.json"
@@ -627,10 +628,10 @@ def main() -> int:
                 "provider": provider or None,
             }
 
-            if width * height < 320 * 180:
-                issues.append(f"critical_resolution:{path.name}")
-            elif width * height < 1280 * 720:
-                warnings.append(f"low_resolution:{path.name}")
+            if width * height < MIN_SOURCE_PIXELS:
+                issues.append(
+                    f"source_resolution_below_720p:{path.name}:{width}x{height}"
+                )
 
             if duplicate:
                 issues.append(f"exact_duplicate:{path.name}:{duplicate}")
@@ -679,8 +680,8 @@ def main() -> int:
         unique_ratio = float(diversity.get("unique_ratio", 0.0) or 0.0)
         change_ratio = float(diversity.get("change_ratio", 0.0) or 0.0)
         if str(diversity.get("status", "")).upper() == "REVIEW":
-            warnings.append(
-                "visual_diversity_low:"
+            issues.append(
+                "visual_diversity_below_minimum:"
                 f"unique={diversity.get('unique_visual_clusters')}/{diversity.get('expected_scenes')}:"
                 f"change_ratio={change_ratio:.3f}"
             )
@@ -739,7 +740,7 @@ def main() -> int:
 
     payload = {
         "short_id": SID,
-        "version": "1.4_RENDERED_CONTENT_INTEGRITY",
+        "version": "1.5_SOURCE_QUALITY_AND_DIVERSITY_GATE",
         "visual_qa_score": score,
         "status": status,
         "issues": issues,
