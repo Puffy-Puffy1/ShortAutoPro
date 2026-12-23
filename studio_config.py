@@ -6,12 +6,15 @@ or execute a second rendering path.
 """
 from __future__ import annotations
 
+import hashlib
 import os
+import re
+import unicodedata
 from typing import Any
 
 SHORT_DURATIONS = (30, 45, 60)
 LONG_DURATIONS_MINUTES = (10, 15, 20)
-STYLES = {
+VIDEO_STYLES = {
     "documentary",
     "cinematic",
     "storytelling",
@@ -26,6 +29,52 @@ STYLES = {
     "nature",
     "technology",
 }
+STYLES = VIDEO_STYLES | {"auto"}
+
+
+def _normalized_topic(value: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", str(value or "").casefold())
+    ascii_text = decomposed.encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^a-z0-9]+", " ", ascii_text).strip()
+
+
+def resolve_studio_style(
+    requested_style: str,
+    *,
+    theme: str = "",
+    exact_topic: str = "",
+) -> str:
+    """Resolve auto to a repeatable editorial style based on the requested subject."""
+    requested = str(requested_style or "auto").strip().lower()
+    if requested != "auto":
+        if requested not in VIDEO_STYLES:
+            raise ValueError("estilo não suportado")
+        return requested
+
+    subject = _normalized_topic(" ".join((theme, exact_topic)))
+    if not subject:
+        return "storytelling"
+
+    routes = (
+        ("anime", ("anime", "manga")),
+        ("cartoon", ("cartoon", "desenho animado")),
+        ("animation", ("animation", "animacao", "animated", "animado")),
+        ("horror", ("horror", "terror", "assombrado", "fantasma", "ghost", "haunted", "demon", "demonio", "monster", "monstro")),
+        ("mystery", ("mystery", "misterio", "crime", "investigacao", "investigation", "desaparecimento", "conspiracao", "unexplained")),
+        ("historical", ("history", "historia", "historic", "historical", "ancient", "antigo", "imperio", "guerra", "war", "biografia", "biography", "revolucao", "revolution", "civilizacao", "civilization")),
+        ("nature", ("nature", "natureza", "animal", "animais", "wildlife", "fauna", "flora", "oceano", "ocean", "floresta", "forest", "climate", "clima", "ecology", "ecologia")),
+        ("technology", ("technology", "tecnologia", "artificial intelligence", "inteligencia artificial", "software", "programacao", "programming", "robotica", "robotics", "computacao", "computing", "internet", "smartphone", "aplicativo", "inovacao", "innovation")),
+        ("educational", ("science", "ciencia", "scientific", "cientifico", "matematica", "math", "physics", "fisica", "biology", "biologia", "quimica", "chemistry", "tutorial", "aula", "lesson", "education", "educacao", "how", "como", "why", "por que", "what is", "o que e", "explained", "explicado", "explain", "explicar")),
+    )
+    for style, terms in routes:
+        if any(re.search(rf"\\b{re.escape(term)}\\b", subject) for term in terms):
+            return style
+
+    # Unknown subjects still avoid a documentary-only default. Hashing makes the
+    # selected style stable for the same topic across retries and reproductions.
+    digest = hashlib.sha256(subject.encode("utf-8")).digest()
+    fallback_styles = ("storytelling", "cinematic", "educational")
+    return fallback_styles[int.from_bytes(digest[:4], "big") % len(fallback_styles)]
 
 
 def _clean_text(value: Any, *, limit: int = 120) -> str:
@@ -43,7 +92,7 @@ def build_studio_config(
     *,
     theme: str = "",
     exact_topic: str = "",
-    style: str = "documentary",
+    style: str = "auto",
     cloud_ai: bool = False,
 ) -> dict[str, Any]:
     """Return a bounded, reproducible production configuration.
@@ -54,14 +103,19 @@ def build_studio_config(
     if kind not in {"short", "long"}:
         raise ValueError("formato deve ser 'short' ou 'long'")
 
-    selected_style = str(style or "documentary").strip().lower()
-    if selected_style not in STYLES:
+    requested_style = str(style or "auto").strip().lower()
+    if requested_style not in STYLES:
         raise ValueError("estilo não suportado")
 
     clean_theme = _clean_text(theme, limit=100)
     clean_exact_topic = _clean_text(exact_topic, limit=180)
     if clean_theme and clean_exact_topic:
         raise ValueError("escolha tema amplo ou assunto exato, não os dois")
+    selected_style = resolve_studio_style(
+        requested_style,
+        theme=clean_theme,
+        exact_topic=clean_exact_topic,
+    )
 
     if kind == "short":
         seconds = 45 if duration is None else int(duration)
@@ -175,6 +229,7 @@ __all__ = [
     "SHORT_DURATIONS",
     "LONG_DURATIONS_MINUTES",
     "STYLES",
+    "resolve_studio_style",
     "build_studio_config",
     "script_length_valid",
     "apply_studio_config",
