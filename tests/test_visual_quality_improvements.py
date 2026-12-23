@@ -52,6 +52,21 @@ class VisualQualityImprovementTests(unittest.TestCase):
         self.assertEqual(ranked[0]["id"], "distinct")
         self.assertIn("_sap_visual_quality", ranked[0])
 
+    def test_first_scene_preserves_provider_candidate_order(self):
+        candidates = [
+            {"id": "provider-first", "source": "Pexels", "description": "generic mountain image", "score": 40},
+            {"id": "provider-second", "source": "Wikimedia", "description": "specific historic cabin photo", "score": 15},
+        ]
+        ranked = media_engine_v2._rank_candidates_by_visual_diversity(
+            candidates,
+            {"segment": "A cabin appears in the mountain landscape.", "query": "historic cabin mountain"},
+            [],
+        )
+        self.assertEqual(
+            [item["id"] for item in ranked],
+            ["provider-first", "provider-second"],
+        )
+
     def test_scene_durations_keep_a_floor_without_changing_total_runtime(self):
         weights = [0.2, 0.2, 0.2, 0.2, 100.0, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2]
         durations = allocate_scene_durations(45.0, weights)
