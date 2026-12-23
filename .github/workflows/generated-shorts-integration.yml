@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feat/shorts-generated-clips-clean-final
+      - improve/visual-quality-diversity-pacing-20261222
   pull_request:
     branches:
       - main
@@ -55,7 +56,7 @@ jobs:
   real-short-visual-proof:
     # One real, non-publishing production for the visual-quality PR only.
     # Uses Studio's free/local mode; no cloud AI or paid API key is injected.
-    if: github.event_name == 'pull_request' && github.head_ref == 'improve/visual-quality-diversity-pacing-20261222'
+    if: (github.event_name == 'pull_request' && github.head_ref == 'improve/visual-quality-diversity-pacing-20261222') || (github.event_name == 'push' && github.ref == 'refs/heads/improve/visual-quality-diversity-pacing-20261222')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
