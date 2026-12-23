@@ -97,7 +97,8 @@ jobs:
           echo "exit_code=$status" >> "$GITHUB_OUTPUT"
           echo "Studio command exit code: $status" >> "$GITHUB_STEP_SUMMARY"
           if [ "$status" -ne 0 ]; then
-            echo "::warning::Studio returned $status. Rendered MP4 and QA evidence will still be uploaded for inspection."
+            echo "::error::ShortAutoPro Studio failed with exit code $status. Logs and reports will still be uploaded."
+            exit "$status"
           fi
 
       - name: Validate rendered MP4 with FFprobe
