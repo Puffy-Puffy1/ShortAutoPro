@@ -2800,25 +2800,37 @@ def _rank_candidates_by_visual_diversity(
             signature = str(assessment.get("signature") or "")
             similarity = float(assessment.get("max_recent_similarity", 0.0) or 0.0)
             adjustment = float(assessment.get("adjustment", 0.0) or 0.0)
-            base_score = float(candidate.get("score", 0.0) or 0.0)
+            base_score = float(
+                candidate.get("_sap_original_score", candidate.get("score", 0.0)) or 0.0
+            )
             if not math.isfinite(base_score):
                 base_score = 0.0
             if not math.isfinite(adjustment):
                 adjustment = 0.0
             if not math.isfinite(similarity):
                 similarity = 0.0
+            candidate["_sap_original_score"] = base_score
             candidate["_sap_semantic_signature"] = signature
             candidate["_sap_visual_quality"] = {
                 "adjustment": round(adjustment, 3),
                 "max_recent_similarity": round(similarity, 4),
                 "reasons": list(assessment.get("reasons") or []),
             }
-            # A strong semantic duplicate is a last-resort fallback, not the
-            # first choice when a distinct, scene-relevant option is available.
-            ranked.append((similarity >= 0.75, -(base_score + adjustment), index, candidate))
+            # Push strong semantic duplicates outside the bounded verification
+            # pool when a distinct candidate exists; keep them as last-resort
+            # candidates when the scene has no genuinely different alternative.
+            diversity_penalty = 1000.0 if similarity >= 0.75 else 0.0
+            candidate["score"] = base_score + adjustment - diversity_penalty
+            ranked.append((similarity >= 0.75, -candidate["score"], index, candidate))
         except Exception:
             candidate["_sap_semantic_signature"] = _semantic_signature(candidate)
-            ranked.append((False, -float(candidate.get("score", 0.0) or 0.0), index, candidate))
+            try:
+                fallback_score = float(candidate.get("_sap_original_score", candidate.get("score", 0.0)) or 0.0)
+            except (TypeError, ValueError, OverflowError):
+                fallback_score = 0.0
+            candidate["_sap_original_score"] = fallback_score
+            candidate["score"] = fallback_score
+            ranked.append((False, -fallback_score, index, candidate))
 
     ranked.sort(key=lambda row: (row[0], row[1], row[2]))
     strong_duplicates = sum(1 for row in ranked if row[0])
@@ -4407,6 +4419,9 @@ def acquire_scene(
         # that case, continue with another real image and require pixel-level
         # MUST/AVOID verification before accepting it.
         visual_source = [*candidates, *relaxed]
+        visual_source = _rank_candidates_by_visual_diversity(
+            visual_source, scene, used_semantic_signatures
+        )
         visual_pool = _visual_fallback_candidates(
             query,
             visual_source,
@@ -4461,6 +4476,9 @@ def acquire_scene(
                 }
                 for candidate in alternate_candidates
                 if isinstance(candidate, dict)
+            )
+            visual_source = _rank_candidates_by_visual_diversity(
+                visual_source, scene, used_semantic_signatures
             )
             visual_pool = _visual_fallback_candidates(
                 query,
@@ -4523,6 +4541,9 @@ def acquire_scene(
                     }
                     for candidate in targeted_candidates
                     if isinstance(candidate, dict)
+                )
+                visual_source = _rank_candidates_by_visual_diversity(
+                    visual_source, scene, used_semantic_signatures
                 )
                 visual_pool = _visual_fallback_candidates(
                     query,
@@ -4902,6 +4923,8 @@ def _load_generated_shorts_manifest(path: str | Path, expected_scenes: int) -> d
     width, height = int(spec.get("width") or 0), int(spec.get("height") or 0)
     if width <= 0 or height <= 0 or width >= height:
         raise RuntimeError("MEDIA_GENERATED_MANIFEST_DIMENSIONS_INVALID")
+    if width * height < MIN_VISUAL_PIXELS:
+        raise RuntimeError("MEDIA_GENERATED_MANIFEST_RESOLUTION_BELOW_720P")
     expected_start = 0
     for index, clip in enumerate(clips, 1):
         if not isinstance(clip, dict):
