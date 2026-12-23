@@ -13,6 +13,7 @@ from typing import Any
 from media_validator_v2 import validate as validate_asset
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", Path.home() / "ShortAutoPro")).resolve()
+MIN_VISUAL_PIXELS = 1280 * 720
 
 
 def canonical_json(payload: dict[str, Any]) -> bytes:
@@ -114,6 +115,8 @@ def evaluate(short_id: str) -> dict[str, Any]:
         probe = validation.get("probe", {})
         if not isinstance(probe, dict) or int(probe.get("width", 0) or 0) <= 0 or int(probe.get("height", 0) or 0) <= 0:
             errors.append(f"scene_{index:02d}:invalid_dimensions")
+        elif int(probe.get("width", 0) or 0) * int(probe.get("height", 0) or 0) < MIN_VISUAL_PIXELS:
+            errors.append(f"scene_{index:02d}:source_resolution_below_720p")
         if not errors or not any(item.startswith(f"scene_{index:02d}:") for item in errors):
             validated_count += 1
 
