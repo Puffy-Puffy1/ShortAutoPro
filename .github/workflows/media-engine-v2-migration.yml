@@ -67,6 +67,8 @@ jobs:
           python -m unittest -v             tests_sim.test_media_engine_v2_contract             tests_sim.test_media_engine_v2_failure_modes             tests_sim.test_media_visual_verifier             tests_sim.test_gemini_runtime_unification             tests_sim.test_media_provider_v2             tests_sim.test_media_engine_v2_integration             tests_sim.test_render_plan_v2             tests_sim.test_media_external_resilience tests_sim.test_scene_must_policy
       - name: Independent Media Acquisition V2 tests
         run: python -m unittest -v tests.test_media_acquisition_v2
+      - name: Visual quality and editing regression tests
+        run: python -m unittest -v tests.test_visual_quality_improvements
       - name: Architecture boundary audit
         run: |
           set -euo pipefail
