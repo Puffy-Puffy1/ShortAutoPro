@@ -68,6 +68,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python -m unittest tests_sim.test_semantic_numeric_tokens -v
           if [ ! -f config.sh ]; then
             echo '# Temporary GitHub Actions config; Studio runs in free/local mode.' > config.sh
           fi
@@ -85,10 +86,9 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          set +e
-          python main.py studio --format long --duration 10 --topic "Manuscrito Voynich" --style documentary 2>&1 | tee "$RUNNER_TEMP/studio.log"
-          status=\${PIPESTATUS[0]}
-          set -e
+          python main.py studio --format long --duration 10 --topic "Manuscrito Voynich" --style documentary > "$RUNNER_TEMP/studio.log" 2>&1
+          status=$?
+          cat "$RUNNER_TEMP/studio.log"
           echo "exit_code=$status" >> "$GITHUB_OUTPUT"
           echo "Studio command exit code: $status" >> "$GITHUB_STEP_SUMMARY"
           if [ "$status" -ne 0 ]; then
