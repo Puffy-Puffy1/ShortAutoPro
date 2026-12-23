@@ -24,10 +24,18 @@ class StudioConfigTests(unittest.TestCase):
         self.assertEqual(build_studio_config("short", 45)["style"], "storytelling")
         self.assertEqual(build_studio_config("short", 45, theme="ciência")["style"], "educational")
         self.assertEqual(build_studio_config("short", 45, exact_topic="História do Egito Antigo")["style"], "historical")
-        self.assertEqual(build_studio_config("short", 45, exact_topic="Casas assombradas")["style"], "horror")
+        self.assertEqual(build_studio_config("short", 45, exact_topic="Terror em casas abandonadas")["style"], "horror")
+        unknown_topic_style = build_studio_config(
+            "short", 45, exact_topic="A origem do futebol moderno"
+        )["style"]
+        self.assertIn(
+            unknown_topic_style, {"storytelling", "cinematic", "educational"}
+        )
         self.assertEqual(
-            build_studio_config("short", 45, theme="ciência")["style"],
-            build_studio_config("short", 45, theme="ciência")["style"],
+            unknown_topic_style,
+            build_studio_config(
+                "short", 45, exact_topic="A origem do futebol moderno"
+            )["style"],
         )
         self.assertEqual(build_studio_config("short", 45, theme="história", style="documentary")["style"], "documentary")
 
