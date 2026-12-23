@@ -1,5 +1,5 @@
 name: ShortAutoPro Studio Long-form Proof
-# Retry with Commons category-member retrieval for Voynich assets enabled
+# Retry with local CLIP pixel verification and Commons category retrieval
 
 on:
   push:
@@ -44,7 +44,10 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install --upgrade pip
-          python -m pip install --disable-pip-version-check --no-cache-dir requests piper-tts
+          python -m pip install --disable-pip-version-check --no-cache-dir \
+            --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
+          python -m pip install --disable-pip-version-check --no-cache-dir \
+            requests piper-tts transformers==4.49.0 pillow
           python -m piper.download_voices pt_BR-faber-medium --data-dir "$GITHUB_WORKSPACE/piper/voice"
           test -s "$GITHUB_WORKSPACE/piper/voice/pt_BR-faber-medium.onnx"
           test -s "$GITHUB_WORKSPACE/piper/voice/pt_BR-faber-medium.onnx.json"
@@ -72,7 +75,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m unittest tests_sim.test_semantic_numeric_tokens tests_sim.test_media_provider_v2 -v
+          python -m unittest tests_sim.test_semantic_numeric_tokens tests_sim.test_media_provider_v2 tests_sim.test_media_visual_verifier_local -v
+          export HF_HOME="$RUNNER_TEMP/huggingface"
+          mkdir -p "$HF_HOME"
+          echo "HF_HOME=$HF_HOME" >> "$GITHUB_ENV"
+          echo "SAP_LOCAL_VISUAL_VERIFIER=1" >> "$GITHUB_ENV"
+          echo "SAP_LOCAL_CLIP_MODEL=openai/clip-vit-base-patch32" >> "$GITHUB_ENV"
+          python - <<'PY'
+          from transformers import CLIPModel, CLIPProcessor
+          model_id = "openai/clip-vit-base-patch32"
+          CLIPProcessor.from_pretrained(model_id)
+          CLIPModel.from_pretrained(model_id)
+          print("SAP_LOCAL_CLIP_MODEL=READY")
+          PY
           if [ ! -f config.sh ]; then
             echo '# Temporary GitHub Actions config; Studio runs in free/local mode.' > config.sh
           fi
