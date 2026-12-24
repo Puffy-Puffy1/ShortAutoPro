@@ -12,8 +12,32 @@ class StudioConfigTests(unittest.TestCase):
         config = build_studio_config("short", 45, theme="ciência")
         self.assertEqual(config["orientation"], "portrait")
         self.assertEqual((config["width"], config["height"], config["fps"]), (1080, 1920, 30))
-        self.assertEqual(config["scene_count"], 12)
+        self.assertEqual(config["scene_count"], 24)
         self.assertEqual((config["script_min_words"], config["script_max_words"]), (105, 125))
+
+    def test_short_profiles_double_scene_density(self):
+        self.assertEqual(build_studio_config("short", 30)["scene_count"], 16)
+        self.assertEqual(build_studio_config("short", 45)["scene_count"], 24)
+        self.assertEqual(build_studio_config("short", 60)["scene_count"], 32)
+
+    def test_auto_style_routes_by_topic_and_is_not_documentary_default(self):
+        self.assertEqual(build_studio_config("short", 45)["style"], "storytelling")
+        self.assertEqual(build_studio_config("short", 45, theme="ciência")["style"], "educational")
+        self.assertEqual(build_studio_config("short", 45, exact_topic="História do Egito Antigo")["style"], "historical")
+        self.assertEqual(build_studio_config("short", 45, exact_topic="Terror em casas abandonadas")["style"], "horror")
+        unknown_topic_style = build_studio_config(
+            "short", 45, exact_topic="A origem do futebol moderno"
+        )["style"]
+        self.assertIn(
+            unknown_topic_style, {"storytelling", "cinematic", "educational"}
+        )
+        self.assertEqual(
+            unknown_topic_style,
+            build_studio_config(
+                "short", 45, exact_topic="A origem do futebol moderno"
+            )["style"],
+        )
+        self.assertEqual(build_studio_config("short", 45, theme="história", style="documentary")["style"], "documentary")
 
     def test_long_profiles_are_landscape_and_scale_scene_and_script_budget(self):
         ten = build_studio_config("long", 10, theme="história")
@@ -64,9 +88,9 @@ class StudioConfigTests(unittest.TestCase):
                 config = build_studio_config("short", 45, style=style)
                 with patch.dict(os.environ, {}, clear=True):
                     apply_studio_config(config)
-                    self.assertEqual(os.environ["SAP_STUDIO_STYLE"], style)
+                    self.assertEqual(os.environ["SAP_STUDIO_STYLE"], config["style"])
                     self.assertEqual(os.environ["SAP_STUDIO_FORMAT"], "short")
-                    self.assertEqual(os.environ["SHORT_QTD_CENAS"], "12")
+                    self.assertEqual(os.environ["SHORT_QTD_CENAS"], "24")
 
     def test_free_mode_removes_cloud_key_after_config_is_loaded(self):
         config = build_studio_config("short", 30)

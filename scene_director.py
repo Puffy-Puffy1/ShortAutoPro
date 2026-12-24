@@ -32,9 +32,9 @@ GEMINI_KEY = os.getenv("GEMINI_API_KEY")
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 try:
-    QTD_CENAS = int(os.getenv("SHORT_QTD_CENAS", "12"))
+    QTD_CENAS = int(os.getenv("SHORT_QTD_CENAS", "24"))
 except ValueError:
-    QTD_CENAS = 12
+    QTD_CENAS = 24
 QTD_CENAS = max(6, min(QTD_CENAS, 80))
 
 if not os.path.isfile(ROTEIRO):

@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -50,7 +51,8 @@ class RenderedVisualDiversityTests(unittest.TestCase):
             frames = []
             for value in ([20] * 4 + [120] * 4 + [230] * 4):
                 frames.append(bytes([value] * (24 * 24 * 3)))
-            with mock.patch.object(visual_qa, "RUNTIME", runtime), \
+            with mock.patch.dict(os.environ, {"SHORT_QTD_CENAS": "12"}), \
+                 mock.patch.object(visual_qa, "RUNTIME", runtime), \
                  mock.patch.object(visual_qa, "_frame_sample", side_effect=frames):
                 result = visual_qa.analyze_scene_diversity(video)
             self.assertTrue(result["available"])
@@ -82,7 +84,8 @@ class RenderedVisualDiversityTests(unittest.TestCase):
             video = base / "video.mp4"
             video.write_bytes(b"x")
             frames = [bytes([min(255, i * 20)] * (24 * 24 * 3)) for i in range(12)]
-            with mock.patch.object(visual_qa, "RUNTIME", runtime), \
+            with mock.patch.dict(os.environ, {"SHORT_QTD_CENAS": "12"}), \
+                 mock.patch.object(visual_qa, "RUNTIME", runtime), \
                  mock.patch.object(visual_qa, "_frame_sample", side_effect=frames):
                 result = visual_qa.analyze_scene_diversity(video)
             self.assertTrue(result["available"])

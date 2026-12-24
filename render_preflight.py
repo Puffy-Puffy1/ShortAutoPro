@@ -147,7 +147,7 @@ def inspect(short_id: str) -> dict[str, Any]:
     short_id = str(short_id or "").strip()
     if short_id:
         short_id = _validated_short_id(short_id)
-    expected = env_int("SHORT_QTD_CENAS", 12, 6, 80)
+    expected = env_int("SHORT_QTD_CENAS", 24, 6, 80)
     scene_map_path = BASE / "roteiros" / f"scene_map_{short_id}.json"
     pro_plan_path = BASE / "roteiros" / f"pro_edit_plan_{short_id}.json"
     media_dir = BASE / "imagens" / f"short_{short_id}"

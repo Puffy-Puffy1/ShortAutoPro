@@ -33,7 +33,7 @@ from render_v2.ffmpeg_visual_renderer import render_visual_ffmpeg
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", Path.home() / "ShortAutoPro")).resolve()
 RENDER_PROJECT = Path(__file__).resolve().parent / "render_v2"
-ENGINE_VERSION = "2.0.1"
+ENGINE_VERSION = "2.0.2"
 
 def _canonical_json(payload: dict[str, Any]) -> bytes:
     return json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -139,6 +139,37 @@ def audio_duration(path: Path) -> float:
     if not math.isfinite(value) or value <= 0:
         raise RuntimeError("INVALID_DURATION: audio")
     return value
+
+def allocate_scene_durations(
+    total_duration: float,
+    weights: list[float],
+    minimum_scene_seconds: float = 1.15,
+) -> list[float]:
+    """Allocate the soundtrack across scenes without flicker-fast visual cuts."""
+    try:
+        total = float(total_duration)
+        normalized_weights = [max(0.2, float(value)) for value in weights]
+        minimum = max(0.1, float(minimum_scene_seconds))
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("INVALID_SCENE_DURATION_INPUT") from exc
+    if not math.isfinite(total) or total <= 0 or not normalized_weights:
+        raise ValueError("INVALID_SCENE_DURATION_INPUT")
+    if any(not math.isfinite(value) for value in normalized_weights):
+        raise ValueError("INVALID_SCENE_DURATION_WEIGHT")
+
+    average = total / len(normalized_weights)
+    # Keep the floor proportional for unusually dense/short timelines.
+    floor = min(minimum, average * 0.70)
+    distributable = max(0.0, total - floor * len(normalized_weights))
+    weight_total = sum(normalized_weights)
+    durations = [
+        floor + distributable * weight / weight_total
+        for weight in normalized_weights
+    ]
+    # Absorb floating-point residue so the scene timeline remains audio-locked.
+    durations[-1] = max(0.0, total - sum(durations[:-1]))
+    return durations
+
 
 def validate_short_id(short_id: str) -> str:
     sid = str(short_id or "").strip()
@@ -288,13 +319,7 @@ def build_job(short_id: str) -> Path:
             words = max(1, len(str(scene.get("segment", "")).split()))
         pace = float(edit.get("pace_multiplier", 1.0) or 1.0)
         weights.append(max(0.2, words * max(0.78, min(1.14, pace))))
-    total_weight = sum(weights)
-    durations = [duration * w / total_weight for w in weights]
-    min_scene = 0.45
-    for i, value in enumerate(durations):
-        durations[i] = max(min_scene, value)
-    scale = duration / sum(durations)
-    durations = [x * scale for x in durations]
+    durations = allocate_scene_durations(duration, weights)
     root = BASE / "render_jobs" / short_id
     render_id = choose_render_id(root)
     job = root / render_id

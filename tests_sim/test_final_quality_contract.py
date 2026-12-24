@@ -14,7 +14,7 @@ def valid_manifest():
         "status": "QUALITY_PASS",
         "quality": quality,
         "video": {"duration_seconds": 43.0},
-        "scenes": {"count": 12, "physical_count": 12},
+        "scenes": {"count": 24, "physical_count": 24},
     }
 
 

@@ -15,9 +15,9 @@ BASE = Path(os.getenv("SHORTAUTOPRO_BASE", os.path.expanduser("~/ShortAutoPro"))
 SHORT_ID = env_short_id()
 
 try:
-    QTD_CENAS = int(os.getenv("SHORT_QTD_CENAS", "12"))
+    QTD_CENAS = int(os.getenv("SHORT_QTD_CENAS", "24"))
 except (TypeError, ValueError):
-    QTD_CENAS = 12
+    QTD_CENAS = 24
 QTD_CENAS = max(6, min(QTD_CENAS, 80))
 
 STUDIO_FORMAT = os.getenv("SAP_STUDIO_FORMAT", "short").strip().lower()

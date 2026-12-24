@@ -835,7 +835,7 @@ def cli() -> int:
     )
     studio.add_argument("--theme", default="", help="Tema amplo, como ciência, história ou games")
     studio.add_argument("--topic", default="", help="Assunto exato documentado; não usar junto com --theme")
-    studio.add_argument("--style", choices=tuple(sorted(STYLES)), default="documentary")
+    studio.add_argument("--style", choices=tuple(sorted(STYLES)), default="auto", help="Auto seleciona um estilo coerente com o tema; também aceita escolha manual.")
     longform = sub.add_parser("longform", help="criar, retomar ou consultar vídeos longos")
     longform_sub = longform.add_subparsers(dest="longform_command", required=True)
     longform_run = longform_sub.add_parser("run")
