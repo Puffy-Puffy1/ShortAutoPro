@@ -311,7 +311,7 @@ def normalize_apollo_first_step_scene(scene: dict[str, Any], topic: str) -> bool
 
 
 def normalize_apollo_sample_return_scene(scene: dict[str, Any], topic: str) -> bool:
-    """Give the lunar sample-return beat its own object-level closing visual."""
+    """Use exact NASA/Commons Apollo 11 sample-collection photographs."""
     if "apollo 11" not in norm(topic):
         return False
     segment = norm(clean(scene.get("segment")))
@@ -328,31 +328,33 @@ def normalize_apollo_sample_return_scene(scene: dict[str, Any], topic: str) -> b
     if not (has_sample_collection and is_return_transition):
         return False
 
-    primary = "Apollo 11 Moon Rocks"
+    primary = "File:AS11-40-5964 (21037459754).jpg"
     alternatives = [
-        "LUNAR SAMPLES APOLLO 11",
-        "Apollo 11 Moon rocks 1",
-        "Apollo 11 moon rock sample 10072",
+        "File:AS11-40-5963 (21634064266).jpg",
+        "File:LUNAR SAMPLES - APOLLO 11 (S69-40749).jpg",
+        "File:Apollo 11 Moon rocks 1.jpg",
     ]
-    main_subject = "Apollo 11 lunar rock samples and their sample return container"
-    environment = "close-up archival view of collected lunar material from Apollo 11"
+    main_subject = "Apollo 11 astronaut Aldrin collecting a lunar drive-tube core sample on the Moon"
+    environment = "Apollo 11 extravehicular activity on the lunar surface, July 1969"
     changed = norm(clean(scene.get("query"))) != norm(primary)
     scene["query"] = primary
     scene["alt_queries"] = alternatives
     scene["main_subject"] = main_subject
     scene["environment"] = environment
-    scene["location"] = "Moon; lunar material later returned to Earth"
+    scene["location"] = "Moon; Apollo 11 landing site"
     scene["era"] = "July 1969"
-    scene["visual_context"] = primary
-    scene["visual_mode"] = "object"
-    scene["shot_type"] = "closeup"
+    scene["visual_context"] = main_subject
+    scene["visual_mode"] = "human_context"
+    scene["shot_type"] = "medium"
     scene["visual_evidence_note"] = (
-        "A close-up of Apollo 11 lunar sample material/container is contextual "
-        "visual evidence only; it does not assert the exact 21.5 kg amount."
+        "NASA Apollo 11 Hasselblad image AS11-40-5964 documents Aldrin collecting "
+        "lunar drive-tube sample 10005 during EVA. Alternative archival files show "
+        "the core-sampling activity or Apollo 11 lunar material in the receiving "
+        "laboratory. Do not claim these stills show the exact 21.5 kg total or the "
+        "later transport sequence."
     )
     scene["apollo_sample_return_visual_normalized"] = True
     return changed
-
 
 def normalize_apollo_eagle_landing_time_scene(scene: dict[str, Any], topic: str) -> bool:
     """Use a distinct lunar-module-on-surface visual for the Eagle landing timestamp."""
