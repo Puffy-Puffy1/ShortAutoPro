@@ -198,6 +198,64 @@ def salient(scene: dict[str, Any], topic: str) -> list[str]:
     merged = proper_phrases + normal + proper
     return merged[:8]
 
+def normalize_apollo_opening_scene(scene: dict[str, Any], topic: str) -> bool:
+    """Replace generic first-minute searches with distinct NASA Apollo 11 sources."""
+    if "apollo 11" not in norm(topic):
+        return False
+    segment = norm(clean(scene.get("segment")))
+    context = norm(clean(scene.get("visual_context")))
+    combined = " ".join((segment, context, norm(clean(scene.get("main_subject")))))
+
+    if re.search(r"\b(?:espacial tripulado|crewed spaceflight|crew assignment)\b", segment):
+        primary = "File:Apollo 11 Crew (black and white).jpg"
+        alternatives = [
+            "File:Apollo XI - Prime Crew Portrait (S69-31740).jpg",
+            "File:Saturn Apollo Program (8903695).jpg",
+            "File:Apollo11 Aldrin Armstrong Collins 24mai1969.jpg",
+        ]
+        main_subject = "the three Apollo 11 prime crew astronauts in their official 1969 portrait"
+        environment = "NASA crew portrait at Johnson Space Center in January 1969"
+        era = "10 January 1969"
+        note = (
+            "NASA file S69-16681 depicts Edwin Aldrin, Neil Armstrong and Michael "
+            "Collins during the Apollo 11 crew introduction. This is a pre-mission "
+            "crew portrait, not an in-flight or lunar-surface photograph."
+        )
+        shot_type = "medium"
+    elif re.search(r"\b(?:primeiro pouso na lua|first lunar landing|first landing on the moon)\b", segment):
+        primary = "File:Apollo 11 Launch - GPN-2000-000629.jpg"
+        alternatives = [
+            "File:Apollo 11 Launched Via Saturn V Rocket.jpg",
+            "File:Apollo 11 liftoff.jpg",
+            "File:Apollo 11 launch.jpg",
+        ]
+        main_subject = "Apollo 11 Saturn V launch vehicle lifting off from Kennedy Space Center"
+        environment = "Launch Complex 39A, Kennedy Space Center, Florida"
+        era = "16 July 1969"
+        note = (
+            "NASA image GPN-2000-000629 documents the Saturn V liftoff that began "
+            "Apollo 11. It provides launch context for the first lunar landing mission; "
+            "it is not presented as an image of the landing itself."
+        )
+        shot_type = "wide"
+    else:
+        return False
+
+    changed = norm(clean(scene.get("query"))) != norm(primary)
+    scene["query"] = primary
+    scene["alt_queries"] = alternatives
+    scene["main_subject"] = main_subject
+    scene["environment"] = environment
+    scene["location"] = "Kennedy Space Center, Florida" if "Launch" in primary or "launch" in primary.casefold() else "Johnson Space Center, Houston, Texas"
+    scene["era"] = era
+    scene["visual_context"] = main_subject
+    scene["visual_mode"] = "human_context" if shot_type == "medium" else "environment"
+    scene["shot_type"] = shot_type
+    scene["visual_evidence_note"] = note
+    scene["apollo_opening_visual_normalized"] = True
+    return changed
+
+
 def normalize_cta_closing_visual(scene: dict[str, Any], topic: str) -> bool:
     """Replace spoken call-to-action words with a topic-grounded closing shot."""
     segment = norm(clean(scene.get("segment")))
@@ -679,6 +737,8 @@ def main() -> int:
             continue
         if normalize_cta_closing_visual(scene, topic):
             cta_scenes.add(scene_index)
+        elif normalize_apollo_opening_scene(scene, topic):
+            special_visual_scenes.add(scene_index)
         elif normalize_apollo_first_step_scene(scene, topic):
             special_visual_scenes.add(scene_index)
         elif normalize_apollo_sample_return_scene(scene, topic):
