@@ -206,7 +206,25 @@ def normalize_apollo_opening_scene(scene: dict[str, Any], topic: str) -> bool:
     context = norm(clean(scene.get("visual_context")))
     combined = " ".join((segment, context, norm(clean(scene.get("main_subject")))))
 
-    if re.search(r"\b(?:apollo\s+11\s+foi\s+um\s+voo|apollo\s+11\s+was\s+a\s+flight)\b", segment):
+    if re.search(r"\b(?:astronautas?\s+neil\s+armstrong\s+e\s+buzz|neil\s+armstrong\s+and\s+buzz\s+aldrin)\b", segment):
+        primary = "File:A Man on the Moon, AS11-40-5903.png"
+        alternatives = [
+            "File:A Man on the Moon, AS11-40-5903 (21039130393).jpg",
+            "File:AS11-40-5903 - Buzz Aldrin by Neil Armstrong (full frame).jpg",
+            "File:Aldrin Apollo 11 original.jpg",
+        ]
+        main_subject = "Buzz Aldrin on the lunar surface with Neil Armstrong reflected in his helmet visor"
+        environment = "Apollo 11 extravehicular activity on the lunar surface, July 1969"
+        era = "20 July 1969"
+        note = (
+            "NASA Hasselblad image AS11-40-5903 shows Buzz Aldrin on the lunar "
+            "surface. Neil Armstrong, who took the photograph, is visible in "
+            "reflection on Aldrin's helmet visor. This is an accurate visual of "
+            "both astronauts in the scene, with Armstrong represented by reflection."
+        )
+        shot_type = "medium"
+        location = "Moon; Apollo 11 landing site"
+    elif re.search(r"\b(?:apollo\s+11\s+foi\s+um\s+voo|apollo\s+11\s+was\s+a\s+flight)\b", segment):
         primary = (
             "File:AS11-36-5375 - Apollo 11 - Apollo 11 Mission image - "
             "Earth view - NARA - 16683193.jpg"
