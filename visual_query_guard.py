@@ -52,6 +52,13 @@ TRANSLATE = {
     "misterio":"mystery","misterioso":"mysterious","testemunha":"witness","testemunhas":"witnesses",
     "investigacao":"investigation","caso":"case","hotel":"hotel","quarto":"room","carro":"car","veiculo":"vehicle",
     "cemiterio":"cemetery","fazenda":"farm","praia":"beach","mar":"sea","montanha":"mountain","caverna":"cave",
+    "lua":"moon","espaco":"space","espacial":"space","voo":"flight","missao":"mission","missoes":"missions",
+    "astronauta":"astronaut","astronautas":"astronauts","modulo":"module","modulos":"modules",
+    "lunar":"lunar","foguete":"rocket","foguetes":"rockets","orbita":"orbit","orbital":"orbital",
+    "comando":"command","servico":"service","tripulado":"crewed","tripulada":"crewed",
+    "superficie":"surface","espaconave":"spacecraft","nave":"spacecraft","pouso":"landing",
+    "alunissagem":"moon landing","terra":"Earth","terrestre":"Earth","lancamento":"launch",
+    "satelite":"satellite","amostras":"samples","transmitida":"broadcast","televisao":"television",
 }
 
 def clean(v: Any) -> str:
@@ -123,9 +130,15 @@ def salient(scene: dict[str, Any], topic: str) -> list[str]:
         clean(scene.get("main_subject")),
         clean(scene.get("location")),
         clean(scene.get("environment")),
+        clean(scene.get("visual_context")),
         clean(scene.get("segment")),
         topic,
     ]
+    placeholders = {
+        "video scene context", "scene context", "documentary subject",
+        "documentary context", "historical scene",
+    }
+    sources = [value for value in sources if norm(value) not in placeholders]
     proper_phrases: list[str] = []
     seen_phrases: set[str] = set()
     for source in sources:
@@ -160,7 +173,7 @@ def salient(scene: dict[str, Any], topic: str) -> list[str]:
                 proper.append(out)
             else:
                 normal.append(out)
-    merged = proper_phrases + proper + normal
+    merged = proper_phrases + normal + proper
     return merged[:8]
 
 def is_generic(query: str) -> bool:
