@@ -129,7 +129,13 @@ def local_contract(scene: dict[str, Any]) -> dict[str, Any]:
         "technology": "technology visual scene",
         "minimal": "minimal editorial illustration",
     }
-    fallback_subject = clean(scene.get("main_subject")) or clean(scene.get("environment")) or "video scene context"
+    fallback_subject = (
+        clean(scene.get("main_subject"))
+        or clean(scene.get("environment"))
+        or clean(scene.get("visual_context"))
+        or segment
+        or "documentary subject"
+    )
     fallback_query = fallback_queries.get(style, "documentary context archival visual")
     return {
         "scene": int(scene["scene"]),
