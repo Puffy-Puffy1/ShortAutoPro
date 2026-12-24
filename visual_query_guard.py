@@ -198,6 +198,76 @@ def salient(scene: dict[str, Any], topic: str) -> list[str]:
     merged = proper_phrases + normal + proper
     return merged[:8]
 
+def normalize_cta_closing_visual(scene: dict[str, Any], topic: str) -> bool:
+    """Replace spoken call-to-action words with a topic-grounded closing shot."""
+    segment = norm(clean(scene.get("segment")))
+    query = norm(clean(scene.get("query")))
+    cta_patterns = (
+        r"\bcomente\b",
+        r"\bcomentar\b",
+        r"\bdeixe\s+(?:seu|sua)\s+comentario\b",
+        r"\bqual\s+detalhe\b.*\bcomente\b",
+        r"\bo\s+que\s+achou\b",
+        r"\bwhat\s+do\s+you\s+think\b",
+        r"\blet\s+us\s+know\b",
+        r"\bcomment\s+below\b",
+        r"\bsubscribe\b",
+        r"\binscreva(?:-se)?\b",
+    )
+    if not any(re.search(pattern, segment) for pattern in cta_patterns):
+        # Some scene maps keep the entire call-to-action only in the old query.
+        if not any(re.search(pattern, query) for pattern in cta_patterns):
+            return False
+
+    topic_phrases = named_phrases(topic)
+    anchor = topic_phrases[0] if topic_phrases else clean(topic)
+    if not anchor:
+        return False
+
+    topic_norm = norm(anchor)
+    if "apollo 11" in topic_norm:
+        primary = f"{anchor} moon landing panorama"
+        alternatives = [
+            f"{anchor} lunar module Eagle",
+            f"{anchor} mission patch",
+        ]
+        main_subject = "wide historical panorama of the Apollo 11 Moon landing"
+        environment = "lunar surface during the Apollo 11 mission"
+        location = "Moon"
+        era = "July 1969"
+    else:
+        primary = f"{anchor} historical closing photograph"
+        alternatives = [
+            f"{anchor} archival photograph",
+            f"{anchor} historic documentary image",
+        ]
+        main_subject = f"historical photograph representing {anchor}"
+        environment = f"archival historical context for {anchor}"
+        location = str(scene.get("location") or "").strip()
+        era = str(scene.get("era") or "").strip()
+
+    changed = (
+        norm(clean(scene.get("query"))) != norm(primary)
+        or norm(clean(scene.get("main_subject"))) != norm(main_subject)
+    )
+    scene["query"] = primary
+    scene["alt_queries"] = alternatives
+    scene["main_subject"] = main_subject
+    scene["environment"] = environment
+    scene["location"] = location
+    scene["era"] = era
+    scene["visual_context"] = primary
+    scene["visual_mode"] = "environment"
+    scene["shot_type"] = "wide"
+    scene["narrative_role"] = "closing_visual"
+    scene["visual_evidence_note"] = (
+        "Topic-matched closing image for the spoken call to action; "
+        "the outro is editorial framing, not a new factual claim."
+    )
+    scene["cta_visual_normalized"] = True
+    return changed
+
+
 def build_visual_alternates(scene: dict[str, Any], topic: str) -> list[str]:
     """Add concise, source-grounded object searches for Commons-style catalogs."""
     context = norm(" ".join(
@@ -312,9 +382,13 @@ def main() -> int:
     scenes = data["scenes"]
     expected = max(1, len(scenes))
     topic = topic_text()
+    cta_scenes: set[int] = set()
+    for scene_index, scene in enumerate(scenes, 1):
+        if isinstance(scene, dict) and normalize_cta_closing_visual(scene, topic):
+            cta_scenes.add(scene_index)
     counts = Counter(norm(scene.get("query")) for scene in scenes)
-    changed: list[int] = []
-    reasons: dict[str, list[int]] = {"generic": [], "repeated": []}
+    changed: list[int] = sorted(cta_scenes)
+    reasons: dict[str, list[int]] = {"generic": [], "repeated": [], "cta": sorted(cta_scenes)}
     used: Counter[str] = Counter()
 
     for idx, scene in enumerate(scenes, 1):
@@ -323,6 +397,9 @@ def main() -> int:
             return 1
         old = clean(scene.get("query"))
         key = norm(old)
+        if idx in cta_scenes:
+            used[key] += 1
+            continue
         generic = is_generic(old)
         repeated = bool(key) and counts[key] >= 3
         if generic:
