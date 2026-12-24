@@ -206,7 +206,27 @@ def normalize_apollo_opening_scene(scene: dict[str, Any], topic: str) -> bool:
     context = norm(clean(scene.get("visual_context")))
     combined = " ".join((segment, context, norm(clean(scene.get("main_subject")))))
 
-    if re.search(r"\b(?:espacial tripulado|crewed spaceflight|crew assignment)\b", segment):
+    if re.search(r"\b(?:apollo\s+11\s+foi\s+um\s+voo|apollo\s+11\s+was\s+a\s+flight)\b", segment):
+        primary = (
+            "File:AS11-36-5375 - Apollo 11 - Apollo 11 Mission image - "
+            "Earth view - NARA - 16683193.jpg"
+        )
+        alternatives = [
+            "File:Apollo11-13.png",
+            "File:Apollo11-moon-mission.png",
+            "File:Apollo 11 CSM photographed from Lunar Module (AS11-37-5445).jpg",
+        ]
+        main_subject = "Earth viewed from Apollo 11 during the translunar flight phase"
+        environment = "space between Earth and the Moon during the Apollo 11 mission"
+        era = "July 1969"
+        note = (
+            "NARA image AS11-36-5375 documents an Earth view photographed during "
+            "the translunar phase of Apollo 11. It is an in-flight mission photograph, "
+            "not a launch or lunar-surface image."
+        )
+        shot_type = "wide"
+        location = "translunar space between Earth and the Moon"
+    elif re.search(r"\b(?:espacial tripulado|crewed spaceflight|crew assignment)\b", segment):
         primary = "File:Apollo 11 Crew (black and white).jpg"
         alternatives = [
             "File:Apollo XI - Prime Crew Portrait (S69-31740).jpg",
@@ -222,6 +242,7 @@ def normalize_apollo_opening_scene(scene: dict[str, Any], topic: str) -> bool:
             "crew portrait, not an in-flight or lunar-surface photograph."
         )
         shot_type = "medium"
+        location = "Johnson Space Center, Houston, Texas"
     elif re.search(r"\b(?:primeiro pouso na lua|first lunar landing|first landing on the moon)\b", segment):
         primary = "File:Apollo 11 Launch - GPN-2000-000629.jpg"
         alternatives = [
@@ -238,6 +259,7 @@ def normalize_apollo_opening_scene(scene: dict[str, Any], topic: str) -> bool:
             "it is not presented as an image of the landing itself."
         )
         shot_type = "wide"
+        location = "Kennedy Space Center, Florida"
     else:
         return False
 
@@ -246,7 +268,7 @@ def normalize_apollo_opening_scene(scene: dict[str, Any], topic: str) -> bool:
     scene["alt_queries"] = alternatives
     scene["main_subject"] = main_subject
     scene["environment"] = environment
-    scene["location"] = "Kennedy Space Center, Florida" if "Launch" in primary or "launch" in primary.casefold() else "Johnson Space Center, Houston, Texas"
+    scene["location"] = location
     scene["era"] = era
     scene["visual_context"] = main_subject
     scene["visual_mode"] = "human_context" if shot_type == "medium" else "environment"
