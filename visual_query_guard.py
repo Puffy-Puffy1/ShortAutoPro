@@ -437,6 +437,51 @@ def normalize_apollo_first_step_scene(scene: dict[str, Any], topic: str) -> bool
     return changed
 
 
+def normalize_apollo_sample_mass_scene(scene: dict[str, Any], topic: str) -> bool:
+    """Use the returned lunar sample container for the narration's mass statistic."""
+    if "apollo 11" not in norm(topic):
+        return False
+    segment = norm(clean(scene.get("segment")))
+    context = norm(clean(scene.get("visual_context")))
+    if not re.search(r"\b21\s*,?\s*5\s*(?:quilogramas|kg|kilograms)\b", segment):
+        return False
+    if not re.search(
+        r"\b(?:material|lunar sample|amostras|sample return|lunar rocks)\b",
+        " ".join((segment, context)),
+    ):
+        return False
+
+    primary = (
+        "File:First Apollo 11 Sample Return Containers - Unloading - Lunar Receiving Lab "
+        "(LRL) - MSC (S69-40110).jpg"
+    )
+    alternatives = [
+        "File:Apollo 11 Moon rocks 1.jpg",
+        "File:Second (2nd) Apollo XI Sample Return Container - Vacuum Laboratory - MSC (S69-45507).jpg",
+        "File:LUNAR SAMPLES - APOLLO 11 (S69-40749).jpg",
+    ]
+    main_subject = "Apollo 11 lunar sample return container holding material collected on the Moon"
+    environment = "Lunar Receiving Laboratory, Manned Spacecraft Center, July 1969"
+    changed = norm(clean(scene.get("query"))) != norm(primary)
+    scene["query"] = primary
+    scene["alt_queries"] = alternatives
+    scene["main_subject"] = main_subject
+    scene["environment"] = environment
+    scene["location"] = "Lunar Receiving Laboratory, Houston, Texas"
+    scene["era"] = "25 July 1969"
+    scene["visual_context"] = main_subject
+    scene["visual_mode"] = "object"
+    scene["shot_type"] = "medium"
+    scene["visual_evidence_note"] = (
+        "NASA/MSC image S69-40110 documents the first Apollo 11 sample-return "
+        "container after arrival at the Lunar Receiving Laboratory. It represents "
+        "the returned lunar material; the 21.5 kg quantity is a separate mission "
+        "statistic and is not visually measured by this photograph."
+    )
+    scene["apollo_sample_mass_visual_normalized"] = True
+    return changed
+
+
 def normalize_apollo_sample_return_scene(scene: dict[str, Any], topic: str) -> bool:
     """Use exact NASA/Commons Apollo 11 sample-collection photographs."""
     if "apollo 11" not in norm(topic):
@@ -811,6 +856,8 @@ def main() -> int:
         elif normalize_apollo_surface_step_scene(scene, topic):
             special_visual_scenes.add(scene_index)
         elif normalize_apollo_first_step_scene(scene, topic):
+            special_visual_scenes.add(scene_index)
+        elif normalize_apollo_sample_mass_scene(scene, topic):
             special_visual_scenes.add(scene_index)
         elif normalize_apollo_sample_return_scene(scene, topic):
             special_visual_scenes.add(scene_index)
