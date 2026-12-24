@@ -106,7 +106,7 @@ def topic_text() -> str:
 def named_phrases(value: Any) -> list[str]:
     """Keep multi-word proper names intact in local fallback search queries."""
     pattern = re.compile(
-        r"\b[A-ZÀ-ÖØ-Þ][a-zà-ÿ'-]+(?:\s+[A-ZÀ-ÖØ-Þ][a-zà-ÿ'-]+)+\b"
+        r"\b[A-ZÀ-ÖØ-Þ][a-zà-ÿ'-]+(?:\s+(?:[A-ZÀ-ÖØ-Þ][a-zà-ÿ'-]+|\d{1,3})){1,2}\b"
     )
     phrases: list[str] = []
     seen: set[str] = set()
@@ -126,14 +126,15 @@ def named_phrases(value: Any) -> list[str]:
 
 
 def salient(scene: dict[str, Any], topic: str) -> list[str]:
-    sources = [
-        clean(scene.get("main_subject")),
-        clean(scene.get("location")),
-        clean(scene.get("environment")),
-        clean(scene.get("visual_context")),
-        clean(scene.get("segment")),
-        topic,
-    ]
+    segment = clean(scene.get("segment"))
+    context = clean(scene.get("visual_context"))
+    main_subject = clean(scene.get("main_subject"))
+    location = clean(scene.get("location"))
+    environment = clean(scene.get("environment"))
+    # Topic identity and the exact narrated segment must outrank incidental
+    # names that occur later in the full source sentence.
+    phrase_sources = [topic, segment, main_subject, context, location, environment]
+    sources = [segment, context, main_subject, location, environment, topic]
     placeholders = {
         "video scene context", "scene context", "documentary subject",
         "documentary context", "historical scene",
@@ -141,7 +142,7 @@ def salient(scene: dict[str, Any], topic: str) -> list[str]:
     sources = [value for value in sources if norm(value) not in placeholders]
     proper_phrases: list[str] = []
     seen_phrases: set[str] = set()
-    for source in sources:
+    for source in phrase_sources:
         for phrase in named_phrases(source):
             key = norm(phrase)
             if key and key not in seen_phrases:
@@ -189,7 +190,15 @@ def is_generic(query: str) -> bool:
 
 def build_query(scene: dict[str, Any], topic: str, extra_skip: int = 0) -> str:
     terms = salient(scene, topic)
-    if extra_skip and len(terms) > extra_skip:
+    topic_phrases = named_phrases(topic)
+    topic_anchor = topic_phrases[0] if topic_phrases else ""
+    if topic_anchor:
+        remaining = [item for item in terms if norm(item) != norm(topic_anchor)]
+        if extra_skip and remaining:
+            offset = extra_skip % len(remaining)
+            remaining = remaining[offset:] + remaining[:offset]
+        terms = [topic_anchor, *remaining]
+    elif extra_skip and len(terms) > extra_skip:
         terms = terms[extra_skip:] + terms[:extra_skip]
     core = terms[:6]
     while len(core) < 3:
