@@ -5,7 +5,13 @@ from script_claim_traceability import (
     ScriptClaimTraceabilityError,
     enforce_script_claim_traceability,
 )
-from script_fallback import build_extractive_script, count_words, source_sentences
+from script_fallback import (
+    build_extractive_script,
+    count_words,
+    sentence_context_for_word_range,
+    source_sentences,
+)
+from visual_query_guard import build_query
 
 
 SOURCE = (
@@ -27,6 +33,19 @@ TOPIC = "O misterioso desaparecimento de Agatha Christie em 1926"
 UNRELATED_SENTENCE = (
     "A autora publicou livros famosos e recebeu atenção dos leitores durante sua carreira."
 )
+
+APOLLO_LEAD_SOURCE = (
+    "Apollo 11 foi um voo espacial tripulado norte-americano responsável pelo primeiro pouso na Lua em julho de 1969. "
+    "Os astronautas Neil Armstrong e Buzz Aldrin alunissaram o módulo lunar Eagle, enquanto Michael Collins permaneceu no módulo de comando Columbia em órbita. "
+    "Durante a atividade externa, os astronautas coletaram amostras de rochas, instalaram instrumentos científicos e registraram imagens antes de voltar ao módulo lunar. "
+    "A equipe deixou a superfície e reencontrou Collins, depois retornou à Terra e amerissou no Oceano Pacífico após oito dias no espaço. "
+    "== Antecedentes == "
+    "As tecnologias e técnicas para o Programa Apollo foram desenvolvidas pelo Projeto Gemini. "
+    "Apollo foi paralisada abruptamente depois do incêndio da Apollo 1 em janeiro de 1967. "
+    "A Apollo 7 avaliou o módulo de comando e serviço em órbita terrestre."
+)
+
+
 TOPIC_SOURCE = " ".join([
     *([UNRELATED_SENTENCE] * 45),
     "Em dezembro de 1926, Agatha Christie desapareceu depois de deixar sua casa em Berkshire.",
@@ -40,6 +59,39 @@ TOPIC_SOURCE = " ".join([
 
 
 class ScriptClaimTraceabilityTests(unittest.TestCase):
+    def test_topic_fallback_prefers_article_lead_before_later_sections(self):
+        result = build_extractive_script(APOLLO_LEAD_SOURCE, topic="Apollo 11")
+        self.assertTrue(result.startswith("Apollo 11 foi um voo espacial"))
+        self.assertIn("Neil Armstrong", result)
+        self.assertIn("Buzz Aldrin", result)
+        self.assertNotIn("Projeto Gemini", result)
+
+    def test_scene_word_range_resolves_to_its_full_source_sentence(self):
+        source = (
+            "Apollo 11 foi um voo espacial. "
+            "Neil Armstrong pousou no módulo Eagle."
+        )
+        self.assertEqual(
+            sentence_context_for_word_range(source, 6, 11),
+            "Neil Armstrong pousou no módulo Eagle.",
+        )
+
+    def test_free_visual_query_uses_topic_names_and_sentence_context(self):
+        scene = {
+            "main_subject": "video scene context",
+            "segment": "Neil Armstrong e Buzz Aldrin",
+            "visual_context": (
+                "Apollo 11 levou Neil Armstrong e Buzz Aldrin até a Lua "
+                "no módulo lunar Eagle."
+            ),
+        }
+        query = build_query(scene, "Apollo 11")
+        self.assertNotIn("video scene context", query.casefold())
+        self.assertIn("Apollo 11", query)
+        self.assertIn("Neil Armstrong", query)
+        self.assertTrue("moon" in query.casefold() or "lunar" in query.casefold())
+
+
     def test_traceable_script_is_preserved(self):
         script = (
             "Todos os integrantes possuíam experiência em excursões de esqui e expedições em montanhas. "
