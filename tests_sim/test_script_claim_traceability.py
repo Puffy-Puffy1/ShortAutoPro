@@ -11,7 +11,7 @@ from script_fallback import (
     sentence_context_for_word_range,
     source_sentences,
 )
-from visual_query_guard import build_query, build_visual_alternates
+from visual_query_guard import build_query, build_visual_alternates, normalize_cta_closing_visual
 
 
 SOURCE = (
@@ -155,6 +155,31 @@ class ScriptClaimTraceabilityTests(unittest.TestCase):
         command_alts = build_visual_alternates(command, "Apollo 11")
         self.assertIn("Apollo 11 command module Columbia", command_alts)
         self.assertIn("Apollo 11 Michael Collins Columbia", command_alts)
+
+    def test_comment_cta_uses_topic_specific_closing_visual_not_comment_search(self):
+        scene = {
+            "segment": "Qual detalhe mais chamou sua atenção? Comente.",
+            "query": "Apollo 11 acha Comente",
+            "main_subject": "video scene context",
+        }
+        changed = normalize_cta_closing_visual(scene, "Apollo 11")
+        self.assertTrue(changed)
+        self.assertEqual(scene["query"], "Apollo 11 moon landing panorama")
+        self.assertEqual(scene["alt_queries"], [
+            "Apollo 11 lunar module Eagle",
+            "Apollo 11 mission patch",
+        ])
+        self.assertEqual(scene["narrative_role"], "closing_visual")
+        self.assertNotIn("comente", scene["query"].casefold())
+
+    def test_unrelated_topic_cta_gets_archival_closing_visual(self):
+        scene = {
+            "segment": "What do you think? Let us know in the comments.",
+            "query": "Dyatlov Pass comment below",
+        }
+        self.assertTrue(normalize_cta_closing_visual(scene, "Dyatlov Pass"))
+        self.assertEqual(scene["query"], "Dyatlov Pass historical closing photograph")
+        self.assertNotIn("comment", scene["query"].casefold())
 
     def test_traceable_script_is_preserved(self):
         script = (
