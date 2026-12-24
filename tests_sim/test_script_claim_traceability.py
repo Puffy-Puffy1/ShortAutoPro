@@ -15,6 +15,7 @@ from visual_query_guard import (
     build_query,
     build_visual_alternates,
     normalize_apollo_opening_scene,
+    normalize_apollo_surface_step_scene,
     normalize_apollo_first_step_scene,
     normalize_apollo_sample_return_scene,
     normalize_apollo_eagle_landing_time_scene,
@@ -215,6 +216,31 @@ class ScriptClaimTraceabilityTests(unittest.TestCase):
         self.assertTrue(normalize_cta_closing_visual(scene, "Dyatlov Pass"))
         self.assertEqual(scene["query"], "Dyatlov Pass historical closing photograph")
         self.assertNotIn("comment", scene["query"].casefold())
+
+    def test_apollo_first_surface_step_uses_archival_bootprint_image(self):
+        scene = {
+            "segment": "a pisar na superfície lunar seis horas depois já no",
+            "visual_context": (
+                "Armstrong tornou-se o primeiro humano a pisar na superfície lunar "
+                "seis horas depois já no dia 21, seguido por Aldrin vinte minutos depois."
+            ),
+            "query": "Apollo 11 investigation documents archive historical scene illustration",
+        }
+        # The segment ending "seis horas depois" is the ladder/descent cue;
+        # the first-step image is resolved from the shorter preceding clause.
+        first_step = {
+            **scene,
+            "segment": "a pisar na superfície lunar",
+        }
+        self.assertTrue(normalize_apollo_surface_step_scene(first_step, "Apollo 11"))
+        self.assertEqual(
+            first_step["query"],
+            "File:Close-up view of astronauts foot and footprint in lunar soil (as11-40-5880).jpg",
+        )
+        self.assertEqual(first_step["shot_type"], "closeup")
+        self.assertIn("GPN-2001-000014", first_step["alt_queries"][0])
+        self.assertIn("does not identify the boot as Armstrong's", first_step["visual_evidence_note"])
+        self.assertNotIn("first_step", scene.get("apollo_surface_step_visual_normalized", ""))
 
     def test_apollo_first_step_time_cue_uses_lunar_module_ladder_queries(self):
         scene = {
