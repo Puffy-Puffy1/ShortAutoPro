@@ -112,6 +112,7 @@ jobs:
           echo "Sentence-backed visual context and topic-specific free query tests passed." >> "$GITHUB_STEP_SUMMARY"
           echo "Lead-window selection and English spatial-search terms are also under regression coverage." >> "$GITHUB_STEP_SUMMARY"
           echo "Concise, object-led Commons search variants are covered by regression tests." >> "$GITHUB_STEP_SUMMARY"
+          echo "Moonwalk, lunar sample, and command-module queries are also covered." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prepare isolated free-mode configuration
         shell: bash
