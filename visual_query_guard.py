@@ -206,7 +206,28 @@ def normalize_apollo_opening_scene(scene: dict[str, Any], topic: str) -> bool:
     context = norm(clean(scene.get("visual_context")))
     combined = " ".join((segment, context, norm(clean(scene.get("main_subject")))))
 
-    if re.search(r"\b(?:astronautas?\s+neil\s+armstrong\s+e\s+buzz|neil\s+armstrong\s+and\s+buzz\s+aldrin)\b", segment):
+    if re.search(r"\barmstrong\s+tornou-se\s+o\s+primeiro\s+humano\b", segment):
+        primary = (
+            "File:AS11-37-5528 - Apollo 11 - Apollo 11 Mission image - "
+            "Neil A. Armstrong inside the Lunar Module after EVA - "
+            "NARA - 16683662.jpg"
+        )
+        alternatives = [
+            "File:Apollo AS11-37-5528.jpg",
+            "File:Neil Armstrong.jpg",
+            "File:AS11-37-5529 - Apollo 11 - Apollo 11 Mission image - Neil A. Armstrong inside the Lunar Module after EVA - NARA - 16683665.jpg",
+        ]
+        main_subject = "Neil Armstrong inside the Apollo 11 Lunar Module after completing the first lunar EVA"
+        environment = "inside the Eagle Lunar Module on the Moon after the Apollo 11 surface excursion"
+        era = "20 July 1969"
+        note = (
+            "NARA image AS11-37-5528 shows Apollo 11 commander Neil Armstrong inside "
+            "the Lunar Module after completion of the EVA, photographed by Buzz Aldrin. "
+            "It is a post-EVA contextual portrait, not a photograph of the exact first step."
+        )
+        shot_type = "medium"
+        location = "inside Lunar Module Eagle on the Moon"
+    elif re.search(r"\b(?:astronautas?\s+neil\s+armstrong\s+e\s+buzz|neil\s+armstrong\s+and\s+buzz\s+aldrin)\b", segment):
         primary = "File:A Man on the Moon, AS11-40-5903.png"
         alternatives = [
             "File:A Man on the Moon, AS11-40-5903 (21039130393).jpg",
