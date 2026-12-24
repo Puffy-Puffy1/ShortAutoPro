@@ -9,6 +9,7 @@ from datetime import date
 
 from scene_must_policy import normalize_visual_musts
 from scene_segment_integrity import retain_source_ordered_scenes
+from script_fallback import sentence_context_for_word_range
 from visual_shot_policy import (
     fallback_shot,
     normalize_narrative_role,
@@ -138,9 +139,12 @@ def fallback_local_scenes(texto, quantidade):
 
     for indice in range(quantidade):
         tamanho = base + (1 if indice < resto else 0)
-        trecho_palavras = palavras[cursor:cursor + tamanho]
+        word_start = cursor
+        trecho_palavras = palavras[word_start:word_start + tamanho]
         cursor += tamanho
+        word_end = cursor
         trecho = " ".join(trecho_palavras).strip()
+        visual_context = sentence_context_for_word_range(texto, word_start, word_end) or trecho
 
         query = visual_queries[indice] if indice < len(visual_queries) else ""
         if not query:
@@ -155,6 +159,7 @@ def fallback_local_scenes(texto, quantidade):
         cenas.append(
             {
                 "segment": trecho,
+                "visual_context": visual_context,
                 "query": query,
                 "visual_mode": "environment",
                 "shot_type": shot_type,
@@ -320,8 +325,14 @@ def merge_pair(a, b):
         5,
     )
     merged = dict(a)
+    contexts = []
+    for value in (a.get("visual_context"), b.get("visual_context")):
+        value = str(value or "").strip()
+        if value and value not in contexts:
+            contexts.append(value)
     merged.update({
         "segment": segmento,
+        "visual_context": " ".join(contexts),
         "query": query,
         "must_have": must,
         "avoid": avoid,
@@ -437,6 +448,7 @@ for numero, item in enumerate(scenes, start=1):
     resultado.append({
         "scene": numero,
         "segment": trecho,
+        "visual_context": str(item.get("visual_context", "")).strip(),
         "query": busca,
         "visual_mode": visual_mode,
         "shot_type": shot_type,
