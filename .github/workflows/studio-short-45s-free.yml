@@ -129,6 +129,7 @@ jobs:
           echo "Apollo 11 first surface-step beat uses archival boot/footprint imagery, distinct from the ladder descent shot." >> "$GITHUB_STEP_SUMMARY"
           echo "Apollo 11 opening shot uses a documented translunar Earth-view archive image, not a generic query." >> "$GITHUB_STEP_SUMMARY"
           echo "Apollo 11 21.5 kg statistic is illustrated by the archived sample-return container, not a generic landscape." >> "$GITHUB_STEP_SUMMARY"
+          echo "Apollo 11 Armstrong/Aldrin opening scene uses the NASA Hasselblad visor-reflection photo in high resolution." >> "$GITHUB_STEP_SUMMARY"
           echo "Opening translunar image test now asserts the exact Commons File: title prefix." >> "$GITHUB_STEP_SUMMARY"
           echo "Opening scene source notes are checked with exact wording in regression tests." >> "$GITHUB_STEP_SUMMARY"
           echo "Lunar sample imagery uses Wikimedia Commons-indexed Apollo 11 file-title searches." >> "$GITHUB_STEP_SUMMARY"
