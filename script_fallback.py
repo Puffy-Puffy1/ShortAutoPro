@@ -171,6 +171,43 @@ def source_sentences(text: str) -> list[str]:
     return out
 
 
+def _lead_sentence_limit(source: str) -> int | None:
+    """Return the count of sentences before the first source section heading."""
+    match = re.search(r"={2,}\\s*[^=\\n]+?\\s*={2,}", str(source or ""))
+    if not match:
+        return None
+    return len(source_sentences(str(source or "")[:match.start()]))
+
+
+def sentence_context_for_word_range(
+    source: str,
+    start_word: int,
+    end_word: int,
+) -> str:
+    """Resolve a word slice to the source sentence that best explains it."""
+    try:
+        start = max(0, int(start_word))
+        end = max(start, int(end_word))
+    except (TypeError, ValueError):
+        return ""
+    if end <= start:
+        return ""
+
+    cursor = 0
+    best = ""
+    best_overlap = 0
+    for sentence in source_sentences(source):
+        next_cursor = cursor + count_words(sentence)
+        overlap = max(0, min(end, next_cursor) - max(start, cursor))
+        if overlap > best_overlap:
+            best = sentence
+            best_overlap = overlap
+        cursor = next_cursor
+        if cursor >= end:
+            break
+    return best
+
+
 def build_extractive_script(
     source: str,
     *,
@@ -190,8 +227,9 @@ def build_extractive_script(
     if not sentences:
         return ""
 
+    lead_limit = _lead_sentence_limit(source)
     cta_words = count_words(cta)
-    candidates: list[tuple[tuple[int, int, int], str]] = []
+    candidates: list[tuple[tuple[int, int, int, int], str]] = []
 
     limit = len(sentences)
     for start in range(limit):
@@ -210,7 +248,9 @@ def build_extractive_script(
                 # then fewer sentences for cleaner narration.
                 if topic and not is_topic_relevant(" ".join(chosen), topic):
                     continue
+                in_lead = lead_limit is not None and end < lead_limit
                 score = (
+                    0 if in_lead else 1,
                     -topic_relevance_score(" ".join(chosen), topic),
                     abs(count_words(text) - 116),
                     start,
@@ -225,7 +265,7 @@ def build_extractive_script(
         return candidates[0][1]
 
     # Second pass without CTA; retain source order and topic relevance.
-    fallback_candidates: list[tuple[tuple[int, int, int], str]] = []
+    fallback_candidates: list[tuple[tuple[int, int, int, int], str]] = []
     for start in range(limit):
         chosen = []
         factual_words = 0
@@ -237,7 +277,9 @@ def build_extractive_script(
                 text = " ".join(chosen).strip()
                 if topic and not is_topic_relevant(text, topic):
                     continue
+                in_lead = lead_limit is not None and end < lead_limit
                 score = (
+                    0 if in_lead else 1,
                     -topic_relevance_score(text, topic),
                     abs(count_words(text) - 116),
                     start,
