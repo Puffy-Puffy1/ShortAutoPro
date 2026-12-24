@@ -368,19 +368,27 @@ class ScriptClaimTraceabilityTests(unittest.TestCase):
         self.assertIn("Apollo 11 Eagle lunar module landing gear", scene["alt_queries"])
         self.assertIn("exact landing timestamp", scene["visual_evidence_note"])
 
-    def test_apollo_aldrin_twenty_minute_cue_uses_distinct_human_context(self):
+    def test_apollo_aldrin_twenty_minute_cue_uses_nara_flag_photo(self):
         scene = {
             "segment": "vinte minutos depois Os dois",
             "visual_context": (
                 "Armstrong tornou-se o primeiro humano a pisar na superfície lunar, "
                 "seguido por Aldrin vinte minutos depois."
             ),
-            "query": "Apollo 11 historical news archive historical scene illustration",
+            "query": "Apollo 11 Buzz Aldrin on the lunar surface",
         }
         self.assertTrue(normalize_apollo_aldrin_followup_scene(scene, "Apollo 11"))
-        self.assertEqual(scene["query"], "Apollo 11 Buzz Aldrin on the lunar surface")
-        self.assertIn("Buzz Aldrin on the Moon Apollo 11", scene["alt_queries"])
-        self.assertIn("representative context", scene["visual_evidence_note"])
+        self.assertEqual(
+            scene["query"],
+            "File:AS11-40-5875 - Apollo 11 - Apollo 11 Mission image - Astronaut Edwin Aldrin salutes the U.S. flag that has been placed on the moon - NARA - 16685052.jpg",
+        )
+        self.assertIn(
+            "File:AS11-40-5874 - Apollo 11 - Apollo 11 Mission image",
+            scene["alt_queries"][0],
+        )
+        self.assertIn("representative EVA context", scene["visual_evidence_note"])
+        self.assertIn("not a frame from the exact twenty-minute interval", scene["visual_evidence_note"])
+
 
     def test_apollo_collins_orbit_scenes_use_five_distinct_archival_visuals(self):
         source = (
