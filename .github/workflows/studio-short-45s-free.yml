@@ -115,6 +115,7 @@ jobs:
           echo "Moonwalk, lunar sample, and command-module queries are also covered." >> "$GITHUB_STEP_SUMMARY"
           echo "Spoken comment CTAs must resolve to topic-grounded closing visuals, not comment-keyword searches." >> "$GITHUB_STEP_SUMMARY"
           echo "Apollo 11 first-step time cue uses targeted lunar-module ladder imagery, with no claim of the exact first-step frame." >> "$GITHUB_STEP_SUMMARY"
+          echo "Apollo 11 lunar sample-return scenes use a distinct close-up search rather than recycling moonwalk images." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prepare isolated free-mode configuration
         shell: bash
