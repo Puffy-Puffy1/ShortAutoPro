@@ -111,6 +111,7 @@ jobs:
           python -m unittest tests_sim.test_studio_config tests_sim.test_script_claim_traceability tests_sim.test_scene_segment_integrity tests_sim.test_media_visual_verifier_local -v
           echo "Sentence-backed visual context and topic-specific free query tests passed." >> "$GITHUB_STEP_SUMMARY"
           echo "Lead-window selection and English spatial-search terms are also under regression coverage." >> "$GITHUB_STEP_SUMMARY"
+          echo "Concise, object-led Commons search variants are covered by regression tests." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prepare isolated free-mode configuration
         shell: bash
