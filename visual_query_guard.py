@@ -345,15 +345,16 @@ def normalize_cta_closing_visual(scene: dict[str, Any], topic: str) -> bool:
 
     topic_norm = norm(anchor)
     if "apollo 11" in topic_norm:
-        primary = f"{anchor} moon landing panorama"
+        primary = "File:Apollo 11 lunar surface panoramic views (S69-44465).jpg"
         alternatives = [
-            f"{anchor} lunar module Eagle",
-            f"{anchor} mission patch",
+            "File:Apollo 11 lunar surface panoramic views (S69-44464).jpg",
+            "File:Apollo 11 lunar surface panoramic views (S69-44463).jpg",
+            "File:Apollo 11 Mission image - Lunar surface and horizon (as11-40-5881).jpg",
         ]
-        main_subject = "wide historical panorama of the Apollo 11 Moon landing"
-        environment = "lunar surface during the Apollo 11 mission"
-        location = "Moon"
-        era = "July 1969"
+        main_subject = "wide lunar-surface panorama photographed from Apollo 11 Lunar Module Eagle"
+        environment = "Sea of Tranquility near the Apollo 11 Eagle landing site"
+        location = "Sea of Tranquility, Moon"
+        era = "20 July 1969"
     else:
         primary = f"{anchor} historical closing photograph"
         alternatives = [
@@ -380,8 +381,9 @@ def normalize_cta_closing_visual(scene: dict[str, Any], topic: str) -> bool:
     scene["shot_type"] = "wide"
     scene["narrative_role"] = "closing_visual"
     scene["visual_evidence_note"] = (
-        "Topic-matched closing image for the spoken call to action; "
-        "the outro is editorial framing, not a new factual claim."
+        "NASA Apollo 11 panoramic view of the lunar surface photographed from "
+        "the Lunar Module while it rested on the Moon. This is a mission-context "
+        "panorama, not a social-media icon, logo, thumbs-up symbol, or a new factual claim."
     )
     scene["cta_visual_normalized"] = True
     return changed
