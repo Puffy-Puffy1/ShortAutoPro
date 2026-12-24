@@ -102,7 +102,7 @@ class ScriptClaimTraceabilityTests(unittest.TestCase):
         self.assertEqual(launch["query"], "File:Apollo 11 Launch - GPN-2000-000629.jpg")
         self.assertNotEqual(crew["query"], launch["query"])
         self.assertIn("pre-mission crew portrait", crew["visual_evidence_note"])
-        self.assertIn("not an image of the landing itself", launch["visual_evidence_note"])
+        self.assertIn("not presented as an image of the landing itself", launch["visual_evidence_note"])
 
     def test_topic_fallback_prefers_article_lead_before_later_sections(self):
         result = build_extractive_script(APOLLO_LEAD_SOURCE, topic="Apollo 11")
