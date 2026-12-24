@@ -229,7 +229,7 @@ def build_extractive_script(
 
     lead_limit = _lead_sentence_limit(source)
     cta_words = count_words(cta)
-    candidates: list[tuple[tuple[int, int, int, int], str]] = []
+    candidates: list[tuple[tuple[int, int, int, int, int], str]] = []
 
     limit = len(sentences)
     for start in range(limit):
@@ -251,6 +251,7 @@ def build_extractive_script(
                 in_lead = lead_limit is not None and end < lead_limit
                 score = (
                     0 if in_lead else 1,
+                    start if in_lead else 0,
                     -topic_relevance_score(" ".join(chosen), topic),
                     abs(count_words(text) - 116),
                     start,
@@ -265,7 +266,7 @@ def build_extractive_script(
         return candidates[0][1]
 
     # Second pass without CTA; retain source order and topic relevance.
-    fallback_candidates: list[tuple[tuple[int, int, int, int], str]] = []
+    fallback_candidates: list[tuple[tuple[int, int, int, int, int], str]] = []
     for start in range(limit):
         chosen = []
         factual_words = 0
@@ -280,6 +281,7 @@ def build_extractive_script(
                 in_lead = lead_limit is not None and end < lead_limit
                 score = (
                     0 if in_lead else 1,
+                    start if in_lead else 0,
                     -topic_relevance_score(text, topic),
                     abs(count_words(text) - 116),
                     start,
