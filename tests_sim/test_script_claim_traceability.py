@@ -81,6 +81,24 @@ TOPIC_SOURCE = " ".join([
 
 
 class ScriptClaimTraceabilityTests(unittest.TestCase):
+    def test_apollo_armstrong_and_aldrin_scene_uses_visor_reflection_photo(self):
+        scene = {
+            "segment": "astronautas Neil Armstrong e Buzz",
+            "visual_context": (
+                "Os astronautas Neil Armstrong e Buzz Aldrin alunissaram o módulo "
+                "lunar Eagle em 20 de julho de 1969."
+            ),
+            "query": "Apollo 11 night sky documentary context historical scene illustration",
+        }
+        self.assertTrue(normalize_apollo_opening_scene(scene, "Apollo 11"))
+        self.assertEqual(scene["query"], "File:A Man on the Moon, AS11-40-5903.png")
+        self.assertIn(
+            "File:A Man on the Moon, AS11-40-5903 (21039130393).jpg",
+            scene["alt_queries"],
+        )
+        self.assertIn("Neil Armstrong", scene["visual_evidence_note"])
+        self.assertIn("reflection", scene["visual_evidence_note"])
+
     def test_apollo_first_scene_uses_documented_translunar_earth_view(self):
         scene = {
             "segment": "Apollo 11 foi um voo",
