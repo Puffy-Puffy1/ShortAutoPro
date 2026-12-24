@@ -326,6 +326,53 @@ def normalize_cta_closing_visual(scene: dict[str, Any], topic: str) -> bool:
     return changed
 
 
+def normalize_apollo_surface_step_scene(scene: dict[str, Any], topic: str) -> bool:
+    """Use documented Apollo EVA boot/footprint imagery for the surface-step cue."""
+    if "apollo 11" not in norm(topic):
+        return False
+    segment = norm(clean(scene.get("segment")))
+    context = norm(clean(scene.get("visual_context")))
+    combined = " ".join((segment, context, norm(clean(scene.get("main_subject")))))
+    is_first_surface_step = (
+        bool(re.search(r"\b(?:armstrong|first human|primeiro humano)\b", combined))
+        and bool(re.search(r"\b(?:a pisar|pisar na superficie|stepped onto the surface|first step)\b", segment))
+        and bool(re.search(r"\b(?:lunar|lua|moon|superficie|surface)\b", combined))
+        and not bool(re.search(r"\b(?:seis horas|six hours)\b", segment))
+    )
+    if not is_first_surface_step:
+        return False
+
+    primary = (
+        "File:Close-up view of astronauts foot and footprint in lunar soil "
+        "(as11-40-5880).jpg"
+    )
+    alternatives = [
+        "File:Apollo 11 bootprint - GPN-2001-000014.jpg",
+        "File:AS11-40-5877 - Apollo 11 - Apollo 11 Mission image - Astronaut bootprint on the lunar surface - NARA - 16685058.jpg",
+        "File:AS11-40-5878 - Apollo 11 - Apollo 11 Mission image - Astronaut bootprint on the lunar surface - NARA - 16685061.jpg",
+    ]
+    main_subject = "Apollo 11 astronaut boot and footprint pressed into the lunar soil"
+    environment = "close-up of the lunar surface during Apollo 11 extravehicular activity"
+    changed = norm(clean(scene.get("query"))) != norm(primary)
+    scene["query"] = primary
+    scene["alt_queries"] = alternatives
+    scene["main_subject"] = main_subject
+    scene["environment"] = environment
+    scene["location"] = "Moon; Apollo 11 landing site"
+    scene["era"] = "20 July 1969"
+    scene["visual_context"] = main_subject
+    scene["visual_mode"] = "object"
+    scene["shot_type"] = "closeup"
+    scene["visual_evidence_note"] = (
+        "NASA Apollo 11 image AS11-40-5880 documents an astronaut's boot and "
+        "footprint in lunar soil during the surface EVA. Use this as representative "
+        "evidence of the first lunar walk; it does not identify the boot as "
+        "Armstrong's or show the exact first step."
+    )
+    scene["apollo_surface_step_visual_normalized"] = True
+    return changed
+
+
 def normalize_apollo_first_step_scene(scene: dict[str, Any], topic: str) -> bool:
     """Use a specific lunar-module ladder/EVA view for the first-step time cue."""
     topic_value = norm(topic)
@@ -738,6 +785,8 @@ def main() -> int:
         if normalize_cta_closing_visual(scene, topic):
             cta_scenes.add(scene_index)
         elif normalize_apollo_opening_scene(scene, topic):
+            special_visual_scenes.add(scene_index)
+        elif normalize_apollo_surface_step_scene(scene, topic):
             special_visual_scenes.add(scene_index)
         elif normalize_apollo_first_step_scene(scene, topic):
             special_visual_scenes.add(scene_index)
