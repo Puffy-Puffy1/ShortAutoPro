@@ -39,6 +39,7 @@ APOLLO_LEAD_SOURCE = (
     "Os astronautas Neil Armstrong e Buzz Aldrin alunissaram o módulo lunar Eagle, enquanto Michael Collins permaneceu no módulo de comando Columbia em órbita. "
     "Durante a atividade externa, os astronautas coletaram amostras de rochas, instalaram instrumentos científicos e registraram imagens antes de voltar ao módulo lunar. "
     "A equipe deixou a superfície e reencontrou Collins, depois retornou à Terra e amerissou no Oceano Pacífico após oito dias no espaço. "
+    "A missão foi lançada pelo foguete Saturno V do Centro Espacial John F. Kennedy na Flórida em 16 de julho de 1969. "
     "== Antecedentes == "
     "As tecnologias e técnicas para o Programa Apollo foram desenvolvidas pelo Projeto Gemini. "
     "Apollo foi paralisada abruptamente depois do incêndio da Apollo 1 em janeiro de 1967. "
