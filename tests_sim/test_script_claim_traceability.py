@@ -40,6 +40,15 @@ APOLLO_LEAD_SOURCE = (
     "Durante a atividade externa, os astronautas coletaram amostras de rochas, instalaram instrumentos científicos e registraram imagens antes de voltar ao módulo lunar. "
     "A equipe deixou a superfície e reencontrou Collins, depois retornou à Terra e amerissou no Oceano Pacífico após oito dias no espaço. "
     "A missão foi lançada pelo foguete Saturno V do Centro Espacial John F. Kennedy na Flórida em 16 de julho de 1969. "
+    "A nave Apollo era formada por três partes: um módulo de comando com cabine para três astronautas, um módulo de serviço e um módulo lunar de dois estágios. "
+    "Os astronautas viajaram por três dias até entrarem na órbita da Lua, e Armstrong e Aldrin depois pousaram em Mare Tranquillitatis. "
+    "Os astronautas usaram o estágio de subida do módulo lunar para saírem da Lua e acoplarem com o Columbia. "
+    "O Eagle foi abandonado antes de realizarem as manobras que os colocaram em uma trajetória de volta para a Terra. "
+    "Eles retornaram em segurança e amerissaram no Oceano Pacífico após oito dias no espaço. "
+    "A alunissagem foi transmitida ao vivo mundialmente pela televisão. "
+    "Armstrong pisou na superfície lunar e falou palavras que ficaram famosas. "
+    "A Apollo 11 encerrou a Corrida Espacial e realizou o objetivo nacional norte-americano. "
+    "Os três astronautas foram recebidos com celebrações nos Estados Unidos e pelo mundo. "
     "== Antecedentes == "
     "As tecnologias e técnicas para o Programa Apollo foram desenvolvidas pelo Projeto Gemini. "
     "Apollo foi paralisada abruptamente depois do incêndio da Apollo 1 em janeiro de 1967. "
@@ -92,6 +101,20 @@ class ScriptClaimTraceabilityTests(unittest.TestCase):
         self.assertIn("Neil Armstrong", query)
         self.assertTrue("moon" in query.casefold() or "lunar" in query.casefold())
 
+
+    def test_free_visual_query_translates_spatial_action_terms(self):
+        context = (
+            "Os astronautas usaram o estágio de subida do módulo lunar "
+            "para saírem da Lua e acoplarem com o Columbia."
+        )
+        query = build_query(
+            {"segment": "Os astronautas usaram o estágio", "visual_context": context},
+            "Apollo 11",
+        )
+        self.assertIn("Apollo 11", query)
+        self.assertIn("stage", query)
+        self.assertIn("ascent", query)
+        self.assertNotIn("usaram", query.casefold())
 
     def test_traceable_script_is_preserved(self):
         script = (
