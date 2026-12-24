@@ -42,7 +42,7 @@ jobs:
       SAP_LOCAL_VISUAL_VERIFIER: "1"
       SAP_LOCAL_CLIP_MODEL: "openai/clip-vit-base-patch32"
       SAP_LOCAL_CLIP_THREADS: "2"
-      HF_HOME: ${{ runner.temp }}/huggingface
+      HF_HOME: ${{ github.workspace }}/.cache/huggingface
       TOPIC: ${{ inputs.topic || 'Apollo 11' }}
       SHORT_LANGUAGE: "pt-BR"
       SHORT_WHISPER_LANGUAGE: "pt"
