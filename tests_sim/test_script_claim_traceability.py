@@ -245,7 +245,7 @@ class ScriptClaimTraceabilityTests(unittest.TestCase):
         self.assertIn("Apollo 11 command module Columbia", command_alts)
         self.assertIn("Apollo 11 Michael Collins Columbia", command_alts)
 
-    def test_comment_cta_uses_topic_specific_closing_visual_not_comment_search(self):
+        def test_comment_cta_uses_topic_specific_closing_visual_not_comment_search(self):
         scene = {
             "segment": "Qual detalhe mais chamou sua atenção? Comente.",
             "query": "Apollo 11 acha Comente",
@@ -253,13 +253,22 @@ class ScriptClaimTraceabilityTests(unittest.TestCase):
         }
         changed = normalize_cta_closing_visual(scene, "Apollo 11")
         self.assertTrue(changed)
-        self.assertEqual(scene["query"], "Apollo 11 moon landing panorama")
-        self.assertEqual(scene["alt_queries"], [
-            "Apollo 11 lunar module Eagle",
-            "Apollo 11 mission patch",
-        ])
+        self.assertEqual(
+            scene["query"],
+            "File:Apollo 11 lunar surface panoramic views (S69-44465).jpg",
+        )
+        self.assertEqual(
+            scene["alt_queries"],
+            [
+                "File:Apollo 11 lunar surface panoramic views (S69-44464).jpg",
+                "File:Apollo 11 lunar surface panoramic views (S69-44463).jpg",
+                "File:Apollo 11 Mission image - Lunar surface and horizon (as11-40-5881).jpg",
+            ],
+        )
         self.assertEqual(scene["narrative_role"], "closing_visual")
         self.assertNotIn("comente", scene["query"].casefold())
+        self.assertIn("not a social-media icon", scene["visual_evidence_note"])
+
 
     def test_unrelated_topic_cta_gets_archival_closing_visual(self):
         scene = {
