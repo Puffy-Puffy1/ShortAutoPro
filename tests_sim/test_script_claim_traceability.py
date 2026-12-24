@@ -214,12 +214,21 @@ class ScriptClaimTraceabilityTests(unittest.TestCase):
             "query": "Apollo 11 dois passaram duas horas quinze documentary archive",
         }
         self.assertTrue(normalize_apollo_sample_return_scene(scene, "Apollo 11"))
-        self.assertEqual(scene["query"], "Apollo 11 Moon Rocks")
-        self.assertEqual(scene["shot_type"], "closeup")
-        self.assertIn("LUNAR SAMPLES APOLLO 11", scene["alt_queries"])
-        self.assertIn("Apollo 11 Moon rocks 1", scene["alt_queries"])
+        self.assertEqual(
+            scene["query"],
+            "File:AS11-40-5964 (21037459754).jpg",
+        )
+        self.assertEqual(scene["shot_type"], "medium")
+        self.assertEqual(
+            scene["alt_queries"],
+            [
+                "File:AS11-40-5963 (21634064266).jpg",
+                "File:LUNAR SAMPLES - APOLLO 11 (S69-40749).jpg",
+                "File:Apollo 11 Moon rocks 1.jpg",
+            ],
+        )
+        self.assertIn("AS11-40-5964", scene["visual_evidence_note"])
         self.assertIn("exact 21.5 kg", scene["visual_evidence_note"])
-        self.assertIn("Apollo 11 moon rock sample 10072", scene["alt_queries"])
 
     def test_apollo_eagle_landing_timestamp_uses_lunar_module_surface_view(self):
         scene = {
