@@ -46,7 +46,7 @@ jobs:
       TOPIC: ${{ inputs.topic || 'Apollo 11' }}
       SHORT_LANGUAGE: "pt-BR"
       SHORT_WHISPER_LANGUAGE: "pt"
-      PIPER_MODEL: "pt_BR-faber-medium"
+      PIPER_MODEL: ${{ github.workspace }}/piper/voice/pt_BR-faber-medium.onnx
       PIPER_VOICE_PATH: ${{ github.workspace }}/piper/voice
 
     steps:
@@ -69,8 +69,13 @@ jobs:
           python -m pip install --disable-pip-version-check --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
           python -m pip install --disable-pip-version-check --no-cache-dir requests piper-tts transformers==4.49.0 pillow
           python -m piper.download_voices pt_BR-faber-medium --data-dir "$GITHUB_WORKSPACE/piper/voice"
-          test -s "$GITHUB_WORKSPACE/piper/voice/pt_BR-faber-medium.onnx"
-          test -s "$GITHUB_WORKSPACE/piper/voice/pt_BR-faber-medium.onnx.json"
+          VOICE_MODEL="$GITHUB_WORKSPACE/piper/voice/pt_BR-faber-medium.onnx"
+          test -s "$VOICE_MODEL"
+          test -s "$VOICE_MODEL.json"
+          piper -m "$VOICE_MODEL" -f "$RUNNER_TEMP/piper-smoke.raw" -- "Teste de voz do ShortAutoPro."
+          test -s "$RUNNER_TEMP/piper-smoke.raw"
+          echo "PIPER_MODEL=$VOICE_MODEL" >> "$GITHUB_ENV"
+          echo "PIPER_VOICE_SMOKE=PASS" >> "$GITHUB_STEP_SUMMARY"
           command -v piper
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
@@ -127,7 +132,7 @@ jobs:
           fi
           echo "SAP_FREE_MODE=1" >> "$GITHUB_ENV"
           echo "SHORTAUTOPRO_BASE=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
-          echo "PIPER_MODEL=pt_BR-faber-medium" >> "$GITHUB_ENV"
+          echo "PIPER_MODEL=$GITHUB_WORKSPACE/piper/voice/pt_BR-faber-medium.onnx" >> "$GITHUB_ENV"
           echo "PIPER_VOICE_PATH=$GITHUB_WORKSPACE/piper/voice" >> "$GITHUB_ENV"
           echo "SHORT_LANGUAGE=pt-BR" >> "$GITHUB_ENV"
           echo "SHORT_WHISPER_LANGUAGE=pt" >> "$GITHUB_ENV"
