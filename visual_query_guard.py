@@ -357,7 +357,7 @@ def normalize_apollo_sample_return_scene(scene: dict[str, Any], topic: str) -> b
     return changed
 
 def normalize_apollo_collins_orbit_scene(scene: dict[str, Any], topic: str) -> bool:
-    """Use distinct archival images of Columbia/CSM in lunar orbit."""
+    """Assign distinct, documented Apollo orbital views to each Collins beat."""
     if "apollo 11" not in norm(topic):
         return False
     segment = norm(clean(scene.get("segment")))
@@ -376,32 +376,104 @@ def normalize_apollo_collins_orbit_scene(scene: dict[str, Any], topic: str) -> b
     if not (mentions_collins and mentions_columbia and mentions_command_module and mentions_lunar_orbit):
         return False
 
-    primary = "File:Apollo 11 CSM photographed from Lunar Module (AS11-37-5445).jpg"
-    alternatives = [
-        "File:Apollo 11 Mission image - View of Lunar Module separation from the Command Module (as11-44-6581).jpg",
-        "File:Apollo 11 Lunar Module returning to CSM (AS11-44-6626).jpg",
-        "File:Apollo 11 Command Service Module “Columbia” (CSM107) (51102281155).jpg",
-    ]
-    main_subject = "Apollo 11 Command and Service Modules Columbia in lunar orbit"
-    environment = "lunar orbit above the Moon during the Apollo 11 landing mission"
+    # These contiguous narration segments share one sentence. They need
+    # distinct assets so the edit does not repeat the same CSM photograph.
+    if re.search(r"\bcollins\b", segment) and re.search(r"\bpilotou\b", segment):
+        primary = "File:Apollo 11 CSM photographed from Lunar Module (AS11-37-5445).jpg"
+        alternatives = [
+            "File:Apollo 11 Mission image - View of Lunar Module separation from the Command Module (as11-44-6581).jpg",
+            "File:Apollo 11 Lunar Module returning to CSM (AS11-44-6626).jpg",
+            "File:AS11-44-6547.jpg",
+        ]
+        main_subject = "Apollo 11 Command and Service Modules Columbia in lunar orbit"
+        environment = "lunar orbit above the Moon during the Apollo 11 landing mission"
+        era = "20 July 1969"
+        note = (
+            "AS11-37-5445 documents the Apollo 11 Command and Service Modules in "
+            "lunar orbit, photographed from the Lunar Module. The CSM is visible; "
+            "Michael Collins is not asserted to be visible in this photograph."
+        )
+        shot_type = "wide"
+    elif re.search(r"\bmodulo de comando\b", segment):
+        primary = "File:Apollo 11 Command Service Module “Columbia” (CSM107) (51102281155).jpg"
+        alternatives = [
+            "File:Apollo 11 Command Module Columbia (NASM2016-04274).jpg",
+            "File:Apollo 11 Command module Columbia.jpg",
+            "File:Apollo 11 CSM photographed from Lunar Module (AS11-37-5445).jpg",
+        ]
+        main_subject = "the historic Apollo 11 Command and Service Module Columbia spacecraft"
+        environment = "documented display of the actual Apollo 11 Columbia command and service spacecraft"
+        era = "Apollo 11 spacecraft, preserved as a historic artifact"
+        note = (
+            "This is the actual Apollo 11 Command and Service Module Columbia, shown "
+            "as a preserved spacecraft artifact. It is not presented as an in-flight "
+            "photograph or as proof that Collins is visible."
+        )
+        shot_type = "medium"
+    elif re.search(r"\bservico columbia\b", segment):
+        primary = "File:Apollo 11 Mission image - View of Lunar Module separation from the Command Module (as11-44-6581).jpg"
+        alternatives = [
+            "File:AS11-44-6623 (21513316868).jpg",
+            "File:Apollo 11 Lunar Module returning to CSM (AS11-44-6626).jpg",
+            "File:Apollo 11 CSM photographed from Lunar Module (AS11-37-5445).jpg",
+        ]
+        main_subject = "Apollo 11 Lunar Module Eagle photographed from the Command Module in lunar orbit"
+        environment = "lunar orbit during the separation of Eagle and Columbia"
+        era = "20 July 1969"
+        note = (
+            "AS11-44-6581 shows the Lunar Module in landing configuration as "
+            "photographed from the Command and Service Modules in lunar orbit. "
+            "It establishes the orbital operation, not a portrait of Collins."
+        )
+        shot_type = "wide"
+    elif re.search(r"\bda lua enquanto seus\b", segment):
+        primary = "File:AS11-44-6547.jpg"
+        alternatives = [
+            "File:Apollo 11 CSM photographed from Lunar Module (AS11-37-5445).jpg",
+            "File:Apollo 11 Mission image - View of Lunar Module separation from the Command Module (as11-44-6581).jpg",
+            "File:Apollo 11 Lunar Module returning to CSM (AS11-44-6626).jpg",
+        ]
+        main_subject = "Earthrise above the lunar horizon as viewed from Apollo 11 Columbia"
+        environment = "lunar orbit above Mare Smythii, viewed from the Command Module"
+        era = "20 July 1969"
+        note = (
+            "AS11-44-6547 is an Earthrise photograph taken from the Command Module "
+            "Columbia during Apollo 11. It provides an orbital point of view; it "
+            "does not depict Collins himself."
+        )
+        shot_type = "wide"
+    elif re.search(r"\bcompanheiros estavam na superficie\b", segment):
+        primary = "File:Apollo 11 Lunar Module returning to CSM (AS11-44-6626).jpg"
+        alternatives = [
+            "File:AS11-44-6623 (21513316868).jpg",
+            "File:Apollo 11 Mission image - View of Lunar Module separation from the Command Module (as11-44-6581).jpg",
+            "File:AS11-44-6547.jpg",
+        ]
+        main_subject = "Apollo 11 Lunar Module ascent stage returning to the Command Module Columbia"
+        environment = "lunar orbit during the Eagle and Columbia rendezvous"
+        era = "21 July 1969"
+        note = (
+            "AS11-44-6626 documents the Lunar Module ascent stage approaching the "
+            "Command and Service Modules in lunar orbit. It illustrates the rendezvous "
+            "while Collins remained with Columbia; Collins is not asserted to be visible."
+        )
+        shot_type = "wide"
+    else:
+        return False
+
     changed = norm(clean(scene.get("query"))) != norm(primary)
     scene["query"] = primary
     scene["alt_queries"] = alternatives
     scene["main_subject"] = main_subject
     scene["environment"] = environment
     scene["location"] = "Lunar orbit above the Moon"
-    scene["era"] = "July 1969"
+    scene["era"] = era
     scene["visual_context"] = main_subject
     scene["visual_mode"] = "environment"
-    scene["shot_type"] = "wide"
-    scene["visual_evidence_note"] = (
-        "AS11-37-5445 documents the Apollo 11 Command and Service Modules in lunar "
-        "orbit, photographed from the Lunar Module. The photo establishes the CSM "
-        "and orbital context; Michael Collins is not asserted to be visible in it."
-    )
+    scene["shot_type"] = shot_type
+    scene["visual_evidence_note"] = note
     scene["apollo_collins_orbit_visual_normalized"] = True
     return changed
-
 
 def normalize_apollo_eagle_landing_time_scene(scene: dict[str, Any], topic: str) -> bool:
     """Use a distinct lunar-module-on-surface visual for the Eagle landing timestamp."""
