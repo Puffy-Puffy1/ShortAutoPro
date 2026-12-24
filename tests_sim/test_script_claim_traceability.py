@@ -94,7 +94,7 @@ class ScriptClaimTraceabilityTests(unittest.TestCase):
             scene["query"],
             "File:AS11-36-5375 - Apollo 11 - Apollo 11 Mission image - Earth view - NARA - 16683193.jpg",
         )
-        self.assertIn("Apollo11-13.png", scene["alt_queries"])
+        self.assertIn("File:Apollo11-13.png", scene["alt_queries"])
         self.assertIn("translunar phase", scene["visual_evidence_note"])
         self.assertEqual(scene["location"], "translunar space between Earth and the Moon")
 
