@@ -356,6 +356,53 @@ def normalize_apollo_sample_return_scene(scene: dict[str, Any], topic: str) -> b
     scene["apollo_sample_return_visual_normalized"] = True
     return changed
 
+def normalize_apollo_collins_orbit_scene(scene: dict[str, Any], topic: str) -> bool:
+    """Use distinct archival images of Columbia/CSM in lunar orbit."""
+    if "apollo 11" not in norm(topic):
+        return False
+    segment = norm(clean(scene.get("segment")))
+    context = norm(clean(scene.get("visual_context")))
+    combined = " ".join((segment, context, norm(clean(scene.get("main_subject")))))
+    mentions_collins = bool(re.search(r"\b(?:michael collins|collins)\b", combined))
+    mentions_columbia = bool(re.search(r"\bcolumbia\b", combined))
+    mentions_command_module = bool(re.search(
+        r"\b(?:modulo de comando|command module|command and service module|csm)\b",
+        combined,
+    ))
+    mentions_lunar_orbit = bool(re.search(
+        r"\b(?:orbita da lua|lunar orbit|orbiting the moon|lunar orbit)\b",
+        combined,
+    ))
+    if not (mentions_collins and mentions_columbia and mentions_command_module and mentions_lunar_orbit):
+        return False
+
+    primary = "File:Apollo 11 CSM photographed from Lunar Module (AS11-37-5445).jpg"
+    alternatives = [
+        "File:Apollo 11 Mission image - View of Lunar Module separation from the Command Module (as11-44-6581).jpg",
+        "File:Apollo 11 Lunar Module returning to CSM (AS11-44-6626).jpg",
+        "File:Apollo 11 Command Service Module “Columbia” (CSM107) (51102281155).jpg",
+    ]
+    main_subject = "Apollo 11 Command and Service Modules Columbia in lunar orbit"
+    environment = "lunar orbit above the Moon during the Apollo 11 landing mission"
+    changed = norm(clean(scene.get("query"))) != norm(primary)
+    scene["query"] = primary
+    scene["alt_queries"] = alternatives
+    scene["main_subject"] = main_subject
+    scene["environment"] = environment
+    scene["location"] = "Lunar orbit above the Moon"
+    scene["era"] = "July 1969"
+    scene["visual_context"] = main_subject
+    scene["visual_mode"] = "environment"
+    scene["shot_type"] = "wide"
+    scene["visual_evidence_note"] = (
+        "AS11-37-5445 documents the Apollo 11 Command and Service Modules in lunar "
+        "orbit, photographed from the Lunar Module. The photo establishes the CSM "
+        "and orbital context; Michael Collins is not asserted to be visible in it."
+    )
+    scene["apollo_collins_orbit_visual_normalized"] = True
+    return changed
+
+
 def normalize_apollo_eagle_landing_time_scene(scene: dict[str, Any], topic: str) -> bool:
     """Use a distinct lunar-module-on-surface visual for the Eagle landing timestamp."""
     if "apollo 11" not in norm(topic):
@@ -567,6 +614,8 @@ def main() -> int:
         elif normalize_apollo_eagle_landing_time_scene(scene, topic):
             special_visual_scenes.add(scene_index)
         elif normalize_apollo_aldrin_followup_scene(scene, topic):
+            special_visual_scenes.add(scene_index)
+        elif normalize_apollo_collins_orbit_scene(scene, topic):
             special_visual_scenes.add(scene_index)
     counts = Counter(norm(scene.get("query")) for scene in scenes)
     changed: list[int] = sorted(cta_scenes)
