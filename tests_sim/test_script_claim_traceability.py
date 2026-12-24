@@ -245,7 +245,7 @@ class ScriptClaimTraceabilityTests(unittest.TestCase):
         self.assertIn("Apollo 11 command module Columbia", command_alts)
         self.assertIn("Apollo 11 Michael Collins Columbia", command_alts)
 
-        def test_comment_cta_uses_topic_specific_closing_visual_not_comment_search(self):
+    def test_comment_cta_uses_topic_specific_closing_visual_not_comment_search(self):
         scene = {
             "segment": "Qual detalhe mais chamou sua atenção? Comente.",
             "query": "Apollo 11 acha Comente",
