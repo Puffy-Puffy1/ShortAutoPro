@@ -126,6 +126,7 @@ jobs:
           echo "Apollo 11 Collins/Columbia scene uses documented CSM lunar-orbit imagery." >> "$GITHUB_STEP_SUMMARY"
           echo "Five contiguous Collins narration beats must resolve to five unique archival image queries." >> "$GITHUB_STEP_SUMMARY"
           echo "Apollo 11 opening beats use a crew portrait and a separately sourced Saturn V liftoff." >> "$GITHUB_STEP_SUMMARY"
+          echo "Opening scene source notes are checked with exact wording in regression tests." >> "$GITHUB_STEP_SUMMARY"
           echo "Lunar sample imagery uses Wikimedia Commons-indexed Apollo 11 file-title searches." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prepare isolated free-mode configuration
