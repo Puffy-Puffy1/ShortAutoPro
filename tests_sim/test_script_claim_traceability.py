@@ -81,6 +81,22 @@ TOPIC_SOURCE = " ".join([
 
 
 class ScriptClaimTraceabilityTests(unittest.TestCase):
+    def test_apollo_armstrong_first_human_beat_uses_post_eva_portrait(self):
+        scene = {
+            "segment": "Armstrong tornou-se o primeiro humano",
+            "visual_context": (
+                "Armstrong tornou-se o primeiro humano a pisar na superfície lunar."
+            ),
+            "query": "Apollo 11 historical location exterior historical scene illustration",
+        }
+        self.assertTrue(normalize_apollo_opening_scene(scene, "Apollo 11"))
+        self.assertEqual(
+            scene["query"],
+            "File:AS11-37-5528 - Apollo 11 - Apollo 11 Mission image - Neil A. Armstrong inside the Lunar Module after EVA - NARA - 16683662.jpg",
+        )
+        self.assertIn("File:Apollo AS11-37-5528.jpg", scene["alt_queries"])
+        self.assertIn("not a photograph of the exact first step", scene["visual_evidence_note"])
+
     def test_apollo_armstrong_and_aldrin_scene_uses_visor_reflection_photo(self):
         scene = {
             "segment": "astronautas Neil Armstrong e Buzz",
