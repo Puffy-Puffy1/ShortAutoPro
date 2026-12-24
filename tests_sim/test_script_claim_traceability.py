@@ -11,7 +11,7 @@ from script_fallback import (
     sentence_context_for_word_range,
     source_sentences,
 )
-from visual_query_guard import build_query
+from visual_query_guard import build_query, build_visual_alternates
 
 
 SOURCE = (
@@ -115,6 +115,18 @@ class ScriptClaimTraceabilityTests(unittest.TestCase):
         self.assertIn("stage", query)
         self.assertIn("ascent", query)
         self.assertNotIn("usaram", query.casefold())
+
+    def test_free_visual_alternates_target_lunar_module_and_moon_landing(self):
+        context = (
+            "Os astronautas Neil Armstrong e Buzz Aldrin alunissaram "
+            "o módulo lunar Eagle em 20 de julho de 1969."
+        )
+        alternatives = build_visual_alternates(
+            {"segment": "Aldrin alunissaram o módulo lunar", "visual_context": context},
+            "Apollo 11",
+        )
+        self.assertIn("Apollo 11 lunar module Eagle", alternatives)
+        self.assertIn("Apollo 11 moon landing", alternatives)
 
     def test_traceable_script_is_preserved(self):
         script = (
