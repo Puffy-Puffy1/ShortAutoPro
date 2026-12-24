@@ -1,0 +1,192 @@
+name: ShortAutoPro Studio 45s Free Short Proof
+
+on:
+  push:
+    branches:
+      - chatgpt/run-studio-short-45s-free-20261223
+    paths:
+      - ".github/workflows/studio-short-45s-free.yml"
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Assunto exato documentado para o Short"
+        required: true
+        default: "Apollo 11"
+        type: string
+      run_video:
+        description: "Confirma a geração de um MP4 real em modo gratuito"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shortautopro-studio-short-free
+  cancel-in-progress: false
+
+jobs:
+  studio-short:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.run_video == true)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: "utf-8"
+      SHORTAUTOPRO_BASE: ${{ github.workspace }}
+      SAP_FREE_MODE: "1"
+      SAP_MEDIA_API_TIMEOUT: "20"
+      SAP_MEDIA_DOWNLOAD_READ_TIMEOUT: "45"
+      SAP_WIKIMEDIA_MIN_INTERVAL: "1.5"
+      TOPIC: ${{ inputs.topic || 'Apollo 11' }}
+      SHORT_LANGUAGE: "pt-BR"
+      SHORT_WHISPER_LANGUAGE: "pt"
+      PIPER_MODEL: "pt_BR-faber-medium"
+      PIPER_VOICE_PATH: ${{ github.workspace }}/piper/voice
+
+    steps:
+      - name: Checkout ShortAutoPro
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up FFmpeg and FFprobe
+        uses: ./.github/actions/setup-ffmpeg
+
+      - name: Install free Studio runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --disable-pip-version-check --no-cache-dir requests piper-tts pillow
+          python -m piper.download_voices pt_BR-faber-medium --data-dir "$GITHUB_WORKSPACE/piper/voice"
+          test -s "$GITHUB_WORKSPACE/piper/voice/pt_BR-faber-medium.onnx"
+          test -s "$GITHUB_WORKSPACE/piper/voice/pt_BR-faber-medium.onnx.json"
+          command -v piper
+          ffmpeg -version | head -n 1
+          ffprobe -version | head -n 1
+
+      - name: Build Whisper.cpp for Portuguese subtitles
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake build-essential
+          WHISPER_ROOT="$RUNNER_TEMP/whisper.cpp"
+          git clone --depth 1 https://github.com/ggerganov/whisper.cpp.git "$WHISPER_ROOT"
+          cmake -S "$WHISPER_ROOT" -B "$WHISPER_ROOT/build" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$WHISPER_ROOT/build" --config Release -j2 --target whisper-cli
+          bash "$WHISPER_ROOT/models/download-ggml-model.sh" base
+          test -x "$WHISPER_ROOT/build/bin/whisper-cli"
+          test -s "$WHISPER_ROOT/models/ggml-base.bin"
+          echo "WHISPER_CLI=$WHISPER_ROOT/build/bin/whisper-cli" >> "$GITHUB_ENV"
+          echo "WHISPER_MODEL=$WHISPER_ROOT/models/ggml-base.bin" >> "$GITHUB_ENV"
+
+      - name: Validate repository and Studio contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m compileall -q .
+          python -m unittest tests_sim.test_studio_config tests_sim.test_script_claim_traceability tests_sim.test_scene_segment_integrity -v
+
+      - name: Prepare isolated free-mode configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f config.sh ]; then
+            printf '%s\n' '# Temporary GitHub Actions config; no API secrets are used.' > config.sh
+          fi
+          echo "SAP_FREE_MODE=1" >> "$GITHUB_ENV"
+          echo "SHORTAUTOPRO_BASE=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          echo "PIPER_MODEL=pt_BR-faber-medium" >> "$GITHUB_ENV"
+          echo "PIPER_VOICE_PATH=$GITHUB_WORKSPACE/piper/voice" >> "$GITHUB_ENV"
+          echo "SHORT_LANGUAGE=pt-BR" >> "$GITHUB_ENV"
+          echo "SHORT_WHISPER_LANGUAGE=pt" >> "$GITHUB_ENV"
+          echo "SAP_LOCAL_VISUAL_VERIFIER=0" >> "$GITHUB_ENV"
+
+      - name: Generate 45-second Short with the official Studio
+        id: studio
+        shell: bash
+        run: |
+          set -uo pipefail
+          RUN_SHORT_ID="short45_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
+          echo "short_id=$RUN_SHORT_ID" >> "$GITHUB_OUTPUT"
+          echo "Starting free Studio generation: topic=$TOPIC id=$RUN_SHORT_ID"
+          set +e
+          FIRST_VIDEO_LIVE=1 SHORT_ID="$RUN_SHORT_ID" python main.py studio --format short --duration 45 --topic "$TOPIC" --style historical > "$RUNNER_TEMP/studio.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/studio.log"
+          echo "exit_code=$status" >> "$GITHUB_OUTPUT"
+          echo "Studio exit code: $status" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            echo "::error::ShortAutoPro Studio failed with exit code $status."
+            exit "$status"
+          fi
+
+      - name: Validate real MP4 with FFprobe
+        id: validate
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          RUN_SHORT_ID="short45_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
+          video="$GITHUB_WORKSPACE/videos/short_v6_$RUN_SHORT_ID.mp4"
+          if [ ! -s "$video" ]; then
+            echo "::error::Expected MP4 was not generated: $video"
+            find videos -maxdepth 1 -type f -name '*.mp4' -printf '%p (%s bytes)\n' 2>/dev/null || true
+            exit 1
+          fi
+          ffprobe -v error -show_entries format=duration,size:stream=codec_type,codec_name,width,height,avg_frame_rate -of json "$video" > "$RUNNER_TEMP/shortautopro_ffprobe.json"
+          cat "$RUNNER_TEMP/shortautopro_ffprobe.json"
+          python - "$RUNNER_TEMP/shortautopro_ffprobe.json" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          video = next(s for s in data["streams"] if s.get("codec_type") == "video")
+          audio = next(s for s in data["streams"] if s.get("codec_type") == "audio")
+          duration = float(data["format"].get("duration") or 0)
+          assert (video.get("width"), video.get("height")) == (1080, 1920), video
+          assert video.get("codec_name") == "h264", video
+          assert audio.get("codec_name") == "aac", audio
+          assert video.get("avg_frame_rate") in {"30/1", "30000/1001"}, video
+          assert 25 <= duration <= 75, duration
+          print(f"SHORTAUTOPRO_SHORT_FFPROBE=PASS duration={duration:.2f}s")
+          PY
+          echo "VIDEO_PATH=$video" >> "$GITHUB_ENV"
+          echo "MP4 validation passed." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Collect generation logs and evidence
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/shortautopro-short-evidence"
+          cp "$RUNNER_TEMP/studio.log" "$RUNNER_TEMP/shortautopro-short-evidence/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/shortautopro_ffprobe.json" "$RUNNER_TEMP/shortautopro-short-evidence/" 2>/dev/null || true
+          {
+            echo "ShortAutoPro Studio 45s"
+            echo "Topic: $TOPIC"
+            echo "Mode: free/local; no Gemini key; no paid API key"
+            echo "Profile: 45s; 1080x1920; 30fps"
+            echo "Studio exit code: ${{ steps.studio.outputs.exit_code }}"
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > "$RUNNER_TEMP/shortautopro-short-evidence/README.txt"
+
+      - name: Upload MP4 and production evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shortautopro-studio-45s-free
+          path: |
+            videos/short_v6_*.mp4
+            videos/short_*.ass
+            reports/**
+            manifests/**
+            roteiros/**
+            audios/**
+            ${{ runner.temp }}/shortautopro-short-evidence/**
+          if-no-files-found: warn
+          retention-days: 7
