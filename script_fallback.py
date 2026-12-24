@@ -173,7 +173,7 @@ def source_sentences(text: str) -> list[str]:
 
 def _lead_sentence_limit(source: str) -> int | None:
     """Return the count of sentences before the first source section heading."""
-    match = re.search(r"={2,}\\s*[^=\\n]+?\\s*={2,}", str(source or ""))
+    match = re.search(r"={2,}\s*[^=\n]+?\s*={2,}", str(source or ""))
     if not match:
         return None
     return len(source_sentences(str(source or "")[:match.start()]))
