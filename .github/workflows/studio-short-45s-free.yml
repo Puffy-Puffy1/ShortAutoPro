@@ -39,6 +39,10 @@ jobs:
       SAP_MEDIA_API_TIMEOUT: "20"
       SAP_MEDIA_DOWNLOAD_READ_TIMEOUT: "45"
       SAP_WIKIMEDIA_MIN_INTERVAL: "1.5"
+      SAP_LOCAL_VISUAL_VERIFIER: "1"
+      SAP_LOCAL_CLIP_MODEL: "openai/clip-vit-base-patch32"
+      SAP_LOCAL_CLIP_THREADS: "2"
+      HF_HOME: ${{ runner.temp }}/huggingface
       TOPIC: ${{ inputs.topic || 'Apollo 11' }}
       SHORT_LANGUAGE: "pt-BR"
       SHORT_WHISPER_LANGUAGE: "pt"
@@ -62,13 +66,26 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install --upgrade pip
-          python -m pip install --disable-pip-version-check --no-cache-dir requests piper-tts pillow
+          python -m pip install --disable-pip-version-check --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
+          python -m pip install --disable-pip-version-check --no-cache-dir requests piper-tts transformers==4.49.0 pillow
           python -m piper.download_voices pt_BR-faber-medium --data-dir "$GITHUB_WORKSPACE/piper/voice"
           test -s "$GITHUB_WORKSPACE/piper/voice/pt_BR-faber-medium.onnx"
           test -s "$GITHUB_WORKSPACE/piper/voice/pt_BR-faber-medium.onnx.json"
           command -v piper
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
+
+      - name: Download local CLIP visual-verification model
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from transformers import CLIPModel, CLIPProcessor
+          model_id = "openai/clip-vit-base-patch32"
+          CLIPProcessor.from_pretrained(model_id)
+          CLIPModel.from_pretrained(model_id).eval()
+          print("SAP_LOCAL_CLIP_MODEL=READY")
+          PY
 
       - name: Build Whisper.cpp for Portuguese subtitles
         shell: bash
@@ -91,7 +108,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m compileall -q .
-          python -m unittest tests_sim.test_studio_config tests_sim.test_script_claim_traceability tests_sim.test_scene_segment_integrity -v
+          python -m unittest tests_sim.test_studio_config tests_sim.test_script_claim_traceability tests_sim.test_scene_segment_integrity tests_sim.test_media_visual_verifier_local -v
 
       - name: Prepare isolated free-mode configuration
         shell: bash
@@ -106,7 +123,9 @@ jobs:
           echo "PIPER_VOICE_PATH=$GITHUB_WORKSPACE/piper/voice" >> "$GITHUB_ENV"
           echo "SHORT_LANGUAGE=pt-BR" >> "$GITHUB_ENV"
           echo "SHORT_WHISPER_LANGUAGE=pt" >> "$GITHUB_ENV"
-          echo "SAP_LOCAL_VISUAL_VERIFIER=0" >> "$GITHUB_ENV"
+          echo "SAP_LOCAL_VISUAL_VERIFIER=1" >> "$GITHUB_ENV"
+          echo "SAP_LOCAL_CLIP_MODEL=openai/clip-vit-base-patch32" >> "$GITHUB_ENV"
+          echo "SAP_LOCAL_CLIP_THREADS=2" >> "$GITHUB_ENV"
 
       - name: Generate 45-second Short with the official Studio
         id: studio
