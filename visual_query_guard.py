@@ -728,7 +728,7 @@ def normalize_apollo_eagle_landing_time_scene(scene: dict[str, Any], topic: str)
 
 
 def normalize_apollo_aldrin_followup_scene(scene: dict[str, Any], topic: str) -> bool:
-    """Use a distinct Aldrin-on-the-Moon view for the twenty-minute follow-up cue."""
+    """Use an exact NARA photo of Aldrin on the Moon for the twenty-minute cue."""
     if "apollo 11" not in norm(topic):
         return False
     segment = norm(clean(scene.get("segment")))
@@ -742,32 +742,36 @@ def normalize_apollo_aldrin_followup_scene(scene: dict[str, Any], topic: str) ->
     if not is_aldrin_followup:
         return False
 
-    primary = "Apollo 11 Buzz Aldrin on the lunar surface"
+    primary = (
+        "File:AS11-40-5875 - Apollo 11 - Apollo 11 Mission image - "
+        "Astronaut Edwin Aldrin salutes the U.S. flag that has been placed "
+        "on the moon - NARA - 16685052.jpg"
+    )
     alternatives = [
-        "Buzz Aldrin on the Moon Apollo 11",
-        "Apollo 11 Buzz Aldrin lunar EVA 1969",
-        "Apollo 11 astronaut on Moon Hasselblad photo",
+        "File:AS11-40-5874 - Apollo 11 - Apollo 11 Mission image - Astronaut Edwin Aldrin poses beside the U.S. flag that has been placed on the moon - NARA - 16685049.jpg",
+        "File:AS11-40-5875 (21037481544).jpg",
+        "File:Buzz Aldrin and the US flag on the Moon, AS11-40-5875.jpg",
     ]
-    main_subject = "Buzz Aldrin standing on the lunar surface during Apollo 11"
-    environment = "lunar surface during the Apollo 11 EVA in July 1969"
+    main_subject = "Buzz Aldrin saluting the U.S. flag on the lunar surface during Apollo 11"
+    environment = "Apollo 11 lunar surface EVA at Tranquility Base with LM and footprints visible"
     changed = norm(clean(scene.get("query"))) != norm(primary)
     scene["query"] = primary
     scene["alt_queries"] = alternatives
     scene["main_subject"] = main_subject
     scene["environment"] = environment
-    scene["location"] = "Moon"
-    scene["era"] = "July 1969"
-    scene["visual_context"] = primary
+    scene["location"] = "Tranquility Base, Moon"
+    scene["era"] = "20 July 1969"
+    scene["visual_context"] = main_subject
     scene["visual_mode"] = "human_context"
     scene["shot_type"] = "medium"
     scene["visual_evidence_note"] = (
-        "Use an identified Apollo 11 photograph of Buzz Aldrin on the lunar "
-        "surface as representative context, not as a frame from the exact "
-        "twenty-minute interval in the narration."
+        "NASA/NARA image AS11-40-5875 documents Edwin Aldrin saluting the U.S. "
+        "flag on the lunar surface; the Lunar Module and astronaut footprints "
+        "are visible. It is representative EVA context, not a frame from the "
+        "exact twenty-minute interval in the narration."
     )
     scene["apollo_aldrin_followup_visual_normalized"] = True
     return changed
-
 
 def build_visual_alternates(scene: dict[str, Any], topic: str) -> list[str]:
     """Add concise, source-grounded object searches for Commons-style catalogs."""
