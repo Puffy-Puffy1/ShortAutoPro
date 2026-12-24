@@ -15,6 +15,7 @@ from visual_query_guard import (
     build_query,
     build_visual_alternates,
     normalize_apollo_first_step_scene,
+    normalize_apollo_sample_return_scene,
     normalize_cta_closing_visual,
 )
 
@@ -200,6 +201,22 @@ class ScriptClaimTraceabilityTests(unittest.TestCase):
         self.assertIn("Apollo 11 Eagle lunar module ladder", scene["alt_queries"])
         self.assertIn("Apollo 11 EVA lunar surface 1969", scene["alt_queries"])
         self.assertIn("exact first step", scene["visual_evidence_note"])
+
+    def test_apollo_sample_return_transition_uses_distinct_closeup_visual(self):
+        scene = {
+            "segment": "volta à Terra Michael",
+            "visual_context": (
+                "Os dois passaram por volta de duas horas e quinze minutos fora da "
+                "espaçonave e coletaram 21,5 quilogramas de material para trazer de volta à Terra."
+            ),
+            "query": "Apollo 11 dois passaram duas horas quinze documentary archive",
+        }
+        self.assertTrue(normalize_apollo_sample_return_scene(scene, "Apollo 11"))
+        self.assertEqual(scene["query"], "Apollo 11 lunar sample collection")
+        self.assertEqual(scene["shot_type"], "closeup")
+        self.assertIn("Apollo 11 lunar sample return bag", scene["alt_queries"])
+        self.assertIn("Apollo 11 moon rock samples close up", scene["alt_queries"])
+        self.assertIn("exact 21.5 kg", scene["visual_evidence_note"])
 
     def test_traceable_script_is_preserved(self):
         script = (
