@@ -18,6 +18,7 @@ from visual_query_guard import (
     normalize_apollo_sample_return_scene,
     normalize_apollo_eagle_landing_time_scene,
     normalize_apollo_aldrin_followup_scene,
+    normalize_apollo_collins_orbit_scene,
     normalize_cta_closing_visual,
 )
 
@@ -257,6 +258,27 @@ class ScriptClaimTraceabilityTests(unittest.TestCase):
         self.assertEqual(scene["query"], "Apollo 11 Buzz Aldrin on the lunar surface")
         self.assertIn("Buzz Aldrin on the Moon Apollo 11", scene["alt_queries"])
         self.assertIn("representative context", scene["visual_evidence_note"])
+
+    def test_apollo_collins_orbit_scene_uses_documented_csm_archival_photo(self):
+        scene = {
+            "segment": "Collins pilotou sozinho o",
+            "visual_context": (
+                "Michael Collins pilotou sozinho o módulo de comando e serviço Columbia "
+                "na órbita da Lua enquanto seus companheiros estavam na superfície."
+            ),
+            "query": "Apollo 11 Michael Collins pilotou sozinho module command documentary archive",
+        }
+        self.assertTrue(normalize_apollo_collins_orbit_scene(scene, "Apollo 11"))
+        self.assertEqual(
+            scene["query"],
+            "File:Apollo 11 CSM photographed from Lunar Module (AS11-37-5445).jpg",
+        )
+        self.assertIn(
+            "File:Apollo 11 Mission image - View of Lunar Module separation from the Command Module (as11-44-6581).jpg",
+            scene["alt_queries"],
+        )
+        self.assertIn("AS11-37-5445", scene["visual_evidence_note"])
+        self.assertIn("not asserted to be visible", scene["visual_evidence_note"])
 
     def test_traceable_script_is_preserved(self):
         script = (
