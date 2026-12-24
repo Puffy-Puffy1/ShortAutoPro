@@ -72,8 +72,14 @@ TRANSLATE = {
     "coletaram":"collected","instrumentos":"instruments","cientificos":"scientific",
     "imagens":"images","lancada":"launched","foguete":"rocket","florida":"Florida",
     "orbita":"orbit","alunissaram":"landed","alunissagem":"moon landing",
-    "levou":"carried","mission":"mission","voo":"flight","piloto":"pilot",
-    "pilotar":"pilot","voaram":"flew","aterrissaram":"landed","pousaram":"landed",
+    "levou":"carried","voo":"flight","piloto":"pilot","pilotar":"pilot",
+    "voaram":"flew","aterrissaram":"landed","pousaram":"landed","pisar":"step",
+    "pisou":"stepped","armstrong":"Armstrong","responsavel":"responsible",
+    "norte-americano":"American","tornou-se":"became","fora":"outside",
+    "espaçonave":"spacecraft","espaconave":"spacecraft","coletaram":"collected",
+    "material":"material","terra":"Earth","collins":"Collins","comando":"command",
+    "servico":"service","serviço":"service","columbia":"Columbia","amostras":"samples",
+    "quilogramas":"kilograms","rochas":"rocks","externa":"extravehicular",
 }
 
 def clean(v: Any) -> str:
@@ -214,13 +220,36 @@ def build_visual_alternates(scene: dict[str, Any], topic: str) -> list[str]:
 
     moon_landing = (
         bool(re.search(r"\b(?:lua|moon|lunar)\b", context))
-        and bool(re.search(r"\b(?:pouso|pousaram|aluniss\w*|pisou|landing)\b", context))
+        and bool(re.search(r"\b(?:pouso|pousaram|aluniss\w*|pisar|pisou|landing)\b", context))
     )
     if moon_landing:
         alternatives.append(f"{anchor} moon landing")
 
+    if re.search(r"\b(?:armstrong|buzz aldrin)\b", context) and re.search(
+        r"\b(?:pisar|pisou|primeiro humano|surface|superficie|moonwalk)\b", context
+    ):
+        alternatives.append(f"{anchor} Armstrong moonwalk")
+
+    if re.search(r"\b(?:amostras|samples|coletaram|collected|rochas|rocks)\b", context):
+        alternatives.append(f"{anchor} lunar rock samples")
+        alternatives.append(f"{anchor} astronauts moonwalk")
+
+    command_module = bool(re.search(r"\bmodulo de comando\b|\bcommand module\b", context))
+    if command_module:
+        craft = "Columbia" if re.search(r"\bcolumbia\b", context) else ""
+        object_query = f"{anchor} command module"
+        if craft:
+            object_query += f" {craft}"
+        alternatives.append(object_query)
+
+    if re.search(r"\bmichael collins\b", context):
+        alternatives.append(f"{anchor} Michael Collins Columbia")
+
     if re.search(r"\bsaturno\s+v\b|\bsaturn\s+v\b", context):
         alternatives.append(f"{anchor} Saturn V rocket")
+
+    if re.search(r"\bcorrida espacial\b|\bspace race\b", context):
+        alternatives.append(f"{anchor} Space Race")
 
     output: list[str] = []
     seen: set[str] = set()
