@@ -328,11 +328,11 @@ def normalize_apollo_sample_return_scene(scene: dict[str, Any], topic: str) -> b
     if not (has_sample_collection and is_return_transition):
         return False
 
-    primary = "Apollo 11 lunar sample collection"
+    primary = "Apollo 11 Moon Rocks"
     alternatives = [
-        "Apollo 11 lunar sample return bag",
-        "Apollo 11 Apollo lunar sample container",
-        "Apollo 11 moon rock samples close up",
+        "LUNAR SAMPLES APOLLO 11",
+        "Apollo 11 Moon rocks 1",
+        "Apollo 11 moon rock sample 10072",
     ]
     main_subject = "Apollo 11 lunar rock samples and their sample return container"
     environment = "close-up archival view of collected lunar material from Apollo 11"
