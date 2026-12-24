@@ -11,7 +11,12 @@ from script_fallback import (
     sentence_context_for_word_range,
     source_sentences,
 )
-from visual_query_guard import build_query, build_visual_alternates, normalize_cta_closing_visual
+from visual_query_guard import (
+    build_query,
+    build_visual_alternates,
+    normalize_apollo_first_step_scene,
+    normalize_cta_closing_visual,
+)
 
 
 SOURCE = (
@@ -180,6 +185,21 @@ class ScriptClaimTraceabilityTests(unittest.TestCase):
         self.assertTrue(normalize_cta_closing_visual(scene, "Dyatlov Pass"))
         self.assertEqual(scene["query"], "Dyatlov Pass historical closing photograph")
         self.assertNotIn("comment", scene["query"].casefold())
+
+    def test_apollo_first_step_time_cue_uses_lunar_module_ladder_queries(self):
+        scene = {
+            "segment": "seis horas depois já no",
+            "visual_context": (
+                "Armstrong tornou-se o primeiro humano a pisar na superfície lunar "
+                "seis horas depois já no dia 21, seguido por Aldrin vinte minutos depois."
+            ),
+            "query": "Apollo 11 seis horas depois became first documentary archive",
+        }
+        self.assertTrue(normalize_apollo_first_step_scene(scene, "Apollo 11"))
+        self.assertEqual(scene["query"], "Apollo 11 lunar module ladder descent")
+        self.assertIn("Apollo 11 Eagle lunar module ladder", scene["alt_queries"])
+        self.assertIn("Apollo 11 EVA lunar surface 1969", scene["alt_queries"])
+        self.assertIn("exact first step", scene["visual_evidence_note"])
 
     def test_traceable_script_is_preserved(self):
         script = (
