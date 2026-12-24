@@ -59,6 +59,20 @@ TRANSLATE = {
     "superficie":"surface","espaconave":"spacecraft","nave":"spacecraft","pouso":"landing",
     "alunissagem":"moon landing","terra":"Earth","terrestre":"Earth","lancamento":"launch",
     "satelite":"satellite","amostras":"samples","transmitida":"broadcast","televisao":"television",
+    "usaram":"used","usou":"used","estagio":"stage","subida":"ascent","sairem":"exit",
+    "sair":"exit","acoplarem":"dock","acoplar":"dock","abandonado":"discarded",
+    "manobras":"maneuvers","colocaram":"placed","trajetoria":"trajectory","volta":"return",
+    "retornaram":"returned","retornou":"returned","seguranca":"safely","amerissaram":"splashed",
+    "oceano":"ocean","pacifico":"Pacific","julho":"July","dias":"days","transmitida":"broadcast",
+    "mundialmente":"worldwide","pisou":"stepped","falou":"said","palavras":"words",
+    "ficaram":"became","famosas":"famous","homem":"man","humanidade":"humanity",
+    "corrida":"race","encerrou":"ended","realizou":"achieved","objetivo":"goal",
+    "nacional":"national","estabelecido":"established","presidente":"president",
+    "primeiro":"first","pouso":"landing","missao":"mission","espacial":"space",
+    "primeira":"first","humano":"human","superficie":"surface","rochas":"rocks",
+    "coletaram":"collected","instrumentos":"instruments","cientificos":"scientific",
+    "imagens":"images","lançada":"launched","lancada":"launched","foguete":"rocket",
+    "florida":"Florida","florida":"Florida","orbita":"orbit","órbita":"orbit",
 }
 
 def clean(v: Any) -> str:
