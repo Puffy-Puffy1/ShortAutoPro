@@ -68,11 +68,12 @@ TRANSLATE = {
     "ficaram":"became","famosas":"famous","homem":"man","humanidade":"humanity",
     "corrida":"race","encerrou":"ended","realizou":"achieved","objetivo":"goal",
     "nacional":"national","estabelecido":"established","presidente":"president",
-    "primeiro":"first","pouso":"landing","missao":"mission","espacial":"space",
-    "primeira":"first","humano":"human","superficie":"surface","rochas":"rocks",
+    "primeiro":"first","primeira":"first","humano":"human","superficie":"surface","rochas":"rocks",
     "coletaram":"collected","instrumentos":"instruments","cientificos":"scientific",
-    "imagens":"images","lançada":"launched","lancada":"launched","foguete":"rocket",
-    "florida":"Florida","florida":"Florida","orbita":"orbit","órbita":"orbit",
+    "imagens":"images","lancada":"launched","foguete":"rocket","florida":"Florida",
+    "orbita":"orbit","alunissaram":"landed","alunissagem":"moon landing",
+    "levou":"carried","mission":"mission","voo":"flight","piloto":"pilot",
+    "pilotar":"pilot","voaram":"flew","aterrissaram":"landed","pousaram":"landed",
 }
 
 def clean(v: Any) -> str:
@@ -191,6 +192,46 @@ def salient(scene: dict[str, Any], topic: str) -> list[str]:
     merged = proper_phrases + normal + proper
     return merged[:8]
 
+def build_visual_alternates(scene: dict[str, Any], topic: str) -> list[str]:
+    """Add concise, source-grounded object searches for Commons-style catalogs."""
+    context = norm(" ".join(
+        clean(scene.get(key))
+        for key in ("segment", "visual_context", "main_subject", "environment")
+    ))
+    topic_phrases = named_phrases(topic)
+    anchor = topic_phrases[0] if topic_phrases else clean(topic)
+    if not anchor:
+        return []
+
+    alternatives: list[str] = []
+    lunar_module = bool(re.search(r"\bmodulo\s+lunar\b|\blunar\s+module\b", context))
+    if lunar_module:
+        craft = re.search(r"\b(eagle|columbia)\b", context)
+        object_query = f"{anchor} lunar module"
+        if craft:
+            object_query += f" {craft.group(1).title()}"
+        alternatives.append(object_query)
+
+    moon_landing = (
+        bool(re.search(r"\b(?:lua|moon|lunar)\b", context))
+        and bool(re.search(r"\b(?:pouso|pousaram|aluniss\w*|pisou|landing)\b", context))
+    )
+    if moon_landing:
+        alternatives.append(f"{anchor} moon landing")
+
+    if re.search(r"\bsaturno\s+v\b|\bsaturn\s+v\b", context):
+        alternatives.append(f"{anchor} Saturn V rocket")
+
+    output: list[str] = []
+    seen: set[str] = set()
+    for item in alternatives:
+        key = norm(item)
+        if key and key not in seen:
+            output.append(item)
+            seen.add(key)
+    return output[:3]
+
+
 def is_generic(query: str) -> bool:
     q = norm(query)
     if not q:
@@ -269,6 +310,7 @@ def main() -> int:
             alts = scene.get("alt_queries") if isinstance(scene.get("alt_queries"), list) else []
             alt_values = [clean(x) for x in alts if clean(x) and norm(x) != norm(old)]
             derived = [
+                *build_visual_alternates(scene, topic),
                 build_query(scene, topic, extra_skip=1),
                 build_query(scene, topic, extra_skip=2),
             ]
