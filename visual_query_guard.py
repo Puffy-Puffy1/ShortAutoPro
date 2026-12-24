@@ -310,6 +310,50 @@ def normalize_apollo_first_step_scene(scene: dict[str, Any], topic: str) -> bool
     return changed
 
 
+def normalize_apollo_sample_return_scene(scene: dict[str, Any], topic: str) -> bool:
+    """Give the lunar sample-return beat its own object-level closing visual."""
+    if "apollo 11" not in norm(topic):
+        return False
+    segment = norm(clean(scene.get("segment")))
+    context = norm(clean(scene.get("visual_context")))
+    combined = " ".join((segment, context, norm(clean(scene.get("main_subject")))))
+    has_sample_collection = bool(re.search(
+        r"\b(?:coletaram|collected|lunar rock samples|moon rocks|amostras lunares)\b",
+        combined,
+    ))
+    is_return_transition = bool(re.search(
+        r"\b(?:volta a terra|return to earth|bring back to earth|trazer de volta)\b",
+        segment,
+    ))
+    if not (has_sample_collection and is_return_transition):
+        return False
+
+    primary = "Apollo 11 lunar sample collection"
+    alternatives = [
+        "Apollo 11 lunar sample return bag",
+        "Apollo 11 Apollo lunar sample container",
+        "Apollo 11 moon rock samples close up",
+    ]
+    main_subject = "Apollo 11 lunar rock samples and their sample return container"
+    environment = "close-up archival view of collected lunar material from Apollo 11"
+    changed = norm(clean(scene.get("query"))) != norm(primary)
+    scene["query"] = primary
+    scene["alt_queries"] = alternatives
+    scene["main_subject"] = main_subject
+    scene["environment"] = environment
+    scene["location"] = "Moon; lunar material later returned to Earth"
+    scene["era"] = "July 1969"
+    scene["visual_context"] = primary
+    scene["visual_mode"] = "object"
+    scene["shot_type"] = "closeup"
+    scene["visual_evidence_note"] = (
+        "A close-up of Apollo 11 lunar sample material/container is contextual "
+        "visual evidence only; it does not assert the exact 21.5 kg amount."
+    )
+    scene["apollo_sample_return_visual_normalized"] = True
+    return changed
+
+
 def build_visual_alternates(scene: dict[str, Any], topic: str) -> list[str]:
     """Add concise, source-grounded object searches for Commons-style catalogs."""
     context = norm(" ".join(
@@ -432,6 +476,8 @@ def main() -> int:
         if normalize_cta_closing_visual(scene, topic):
             cta_scenes.add(scene_index)
         elif normalize_apollo_first_step_scene(scene, topic):
+            special_visual_scenes.add(scene_index)
+        elif normalize_apollo_sample_return_scene(scene, topic):
             special_visual_scenes.add(scene_index)
     counts = Counter(norm(scene.get("query")) for scene in scenes)
     changed: list[int] = sorted(cta_scenes)
