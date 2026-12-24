@@ -128,6 +128,34 @@ class ScriptClaimTraceabilityTests(unittest.TestCase):
         self.assertIn("Apollo 11 lunar module Eagle", alternatives)
         self.assertIn("Apollo 11 moon landing", alternatives)
 
+    def test_visual_alternates_cover_moonwalk_samples_and_command_module(self):
+        walking = {
+            "visual_context": (
+                "Armstrong tornou-se o primeiro humano a pisar na superfície lunar "
+                "e caminhou no solo da Lua."
+            )
+        }
+        walking_alts = build_visual_alternates(walking, "Apollo 11")
+        self.assertIn("Apollo 11 moon landing", walking_alts)
+        self.assertIn("Apollo 11 Armstrong moonwalk", walking_alts)
+
+        collection = {
+            "visual_context": (
+                "Os astronautas coletaram amostras de rochas lunares fora da espaçonave."
+            )
+        }
+        collection_alts = build_visual_alternates(collection, "Apollo 11")
+        self.assertIn("Apollo 11 lunar rock samples", collection_alts)
+
+        command = {
+            "visual_context": (
+                "Michael Collins pilotou sozinho o módulo de comando Columbia na órbita da Lua."
+            )
+        }
+        command_alts = build_visual_alternates(command, "Apollo 11")
+        self.assertIn("Apollo 11 command module Columbia", command_alts)
+        self.assertIn("Apollo 11 Michael Collins Columbia", command_alts)
+
     def test_traceable_script_is_preserved(self):
         script = (
             "Todos os integrantes possuíam experiência em excursões de esqui e expedições em montanhas. "
