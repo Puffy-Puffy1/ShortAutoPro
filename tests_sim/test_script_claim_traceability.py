@@ -17,6 +17,7 @@ from visual_query_guard import (
     normalize_apollo_opening_scene,
     normalize_apollo_surface_step_scene,
     normalize_apollo_first_step_scene,
+    normalize_apollo_sample_mass_scene,
     normalize_apollo_sample_return_scene,
     normalize_apollo_eagle_landing_time_scene,
     normalize_apollo_aldrin_followup_scene,
@@ -274,6 +275,24 @@ class ScriptClaimTraceabilityTests(unittest.TestCase):
         self.assertIn("Apollo 11 Eagle lunar module ladder", scene["alt_queries"])
         self.assertIn("Apollo 11 EVA lunar surface 1969", scene["alt_queries"])
         self.assertIn("exact first step", scene["visual_evidence_note"])
+
+    def test_apollo_215kg_statistic_uses_lunar_sample_return_container(self):
+        scene = {
+            "segment": "21,5 quilogramas de",
+            "visual_context": (
+                "Os dois passaram por volta de duas horas e quinze minutos fora da "
+                "espaçonave e coletaram 21,5 quilogramas de material para trazer de volta à Terra."
+            ),
+            "query": "Apollo 11 night sky documentary context historical scene illustration",
+        }
+        self.assertTrue(normalize_apollo_sample_mass_scene(scene, "Apollo 11"))
+        self.assertEqual(
+            scene["query"],
+            "File:First Apollo 11 Sample Return Containers - Unloading - Lunar Receiving Lab (LRL) - MSC (S69-40110).jpg",
+        )
+        self.assertIn("File:Apollo 11 Moon rocks 1.jpg", scene["alt_queries"])
+        self.assertEqual(scene["shot_type"], "medium")
+        self.assertIn("not visually measured", scene["visual_evidence_note"])
 
     def test_apollo_sample_return_transition_uses_distinct_closeup_visual(self):
         scene = {
