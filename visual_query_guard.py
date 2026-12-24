@@ -268,6 +268,48 @@ def normalize_cta_closing_visual(scene: dict[str, Any], topic: str) -> bool:
     return changed
 
 
+def normalize_apollo_first_step_scene(scene: dict[str, Any], topic: str) -> bool:
+    """Use a specific lunar-module ladder/EVA view for the first-step time cue."""
+    topic_value = norm(topic)
+    segment = norm(clean(scene.get("segment")))
+    context = norm(clean(scene.get("visual_context")))
+    combined = " ".join((segment, context, norm(clean(scene.get("main_subject")))))
+    is_apollo = "apollo 11" in topic_value
+    is_first_step_context = (
+        bool(re.search(r"\b(?:armstrong|first human|primeiro humano)\b", combined))
+        and bool(re.search(r"\b(?:surface|superficie|lunar|lua|moon|pisar|stepped|step)\b", combined))
+    )
+    is_six_hour_segment = bool(re.search(r"\b(?:seis horas|six hours)\b", segment))
+    if not (is_apollo and is_first_step_context and is_six_hour_segment):
+        return False
+
+    primary = "Apollo 11 lunar module ladder descent"
+    alternatives = [
+        "Apollo 11 Eagle lunar module ladder",
+        "Apollo 11 EVA lunar surface 1969",
+        "Apollo 11 astronaut lunar surface Hasselblad",
+    ]
+    main_subject = "lunar module ladder used by an astronaut descending to the Moon"
+    environment = "Apollo 11 lunar surface EVA in July 1969"
+    changed = norm(clean(scene.get("query"))) != norm(primary)
+    scene["query"] = primary
+    scene["alt_queries"] = alternatives
+    scene["main_subject"] = main_subject
+    scene["environment"] = environment
+    scene["location"] = "Moon"
+    scene["era"] = "July 1969"
+    scene["visual_context"] = primary
+    scene["visual_mode"] = "environment"
+    scene["shot_type"] = "wide"
+    scene["visual_evidence_note"] = (
+        "Use a documented Apollo 11 lunar-module ladder/EVA view to illustrate "
+        "the transition to the first surface walk; do not claim the still is "
+        "a frame of Armstrong's exact first step."
+    )
+    scene["apollo_eva_visual_normalized"] = True
+    return changed
+
+
 def build_visual_alternates(scene: dict[str, Any], topic: str) -> list[str]:
     """Add concise, source-grounded object searches for Commons-style catalogs."""
     context = norm(" ".join(
@@ -383,12 +425,22 @@ def main() -> int:
     expected = max(1, len(scenes))
     topic = topic_text()
     cta_scenes: set[int] = set()
+    special_visual_scenes: set[int] = set()
     for scene_index, scene in enumerate(scenes, 1):
-        if isinstance(scene, dict) and normalize_cta_closing_visual(scene, topic):
+        if not isinstance(scene, dict):
+            continue
+        if normalize_cta_closing_visual(scene, topic):
             cta_scenes.add(scene_index)
+        elif normalize_apollo_first_step_scene(scene, topic):
+            special_visual_scenes.add(scene_index)
     counts = Counter(norm(scene.get("query")) for scene in scenes)
     changed: list[int] = sorted(cta_scenes)
-    reasons: dict[str, list[int]] = {"generic": [], "repeated": [], "cta": sorted(cta_scenes)}
+    reasons: dict[str, list[int]] = {
+        "generic": [],
+        "repeated": [],
+        "cta": sorted(cta_scenes),
+        "topic_visual": sorted(special_visual_scenes),
+    }
     used: Counter[str] = Counter()
 
     for idx, scene in enumerate(scenes, 1):
@@ -397,7 +449,8 @@ def main() -> int:
             return 1
         old = clean(scene.get("query"))
         key = norm(old)
-        if idx in cta_scenes:
+        if idx in cta_scenes or idx in special_visual_scenes:
+            changed.append(idx) if idx in special_visual_scenes else None
             used[key] += 1
             continue
         generic = is_generic(old)
