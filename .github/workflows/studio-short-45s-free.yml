@@ -132,6 +132,7 @@ jobs:
           echo "Apollo 11 Armstrong/Aldrin opening scene uses the NASA Hasselblad visor-reflection photo in high resolution." >> "$GITHUB_STEP_SUMMARY"
           echo "Apollo 11 first-human narration beat uses a distinct post-EVA Armstrong archive portrait, not the exact first-step claim." >> "$GITHUB_STEP_SUMMARY"
           echo "Apollo 11 Aldrin twenty-minute follow-up uses the exact NASA/NARA flag photograph." >> "$GITHUB_STEP_SUMMARY"
+          echo "Apollo 11 CTA outro must use a NASA lunar panorama, never a mission patch or social icon." >> "$GITHUB_STEP_SUMMARY"
           echo "Opening translunar image test now asserts the exact Commons File: title prefix." >> "$GITHUB_STEP_SUMMARY"
           echo "Opening scene source notes are checked with exact wording in regression tests." >> "$GITHUB_STEP_SUMMARY"
           echo "Lunar sample imagery uses Wikimedia Commons-indexed Apollo 11 file-title searches." >> "$GITHUB_STEP_SUMMARY"
