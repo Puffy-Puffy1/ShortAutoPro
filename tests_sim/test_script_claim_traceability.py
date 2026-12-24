@@ -14,6 +14,7 @@ from script_fallback import (
 from visual_query_guard import (
     build_query,
     build_visual_alternates,
+    normalize_apollo_opening_scene,
     normalize_apollo_first_step_scene,
     normalize_apollo_sample_return_scene,
     normalize_apollo_eagle_landing_time_scene,
@@ -78,6 +79,31 @@ TOPIC_SOURCE = " ".join([
 
 
 class ScriptClaimTraceabilityTests(unittest.TestCase):
+    def test_apollo_opening_scenes_use_crew_portrait_and_saturn_v_liftoff(self):
+        crew = {
+            "segment": "espacial tripulado norte-americano responsável pelo",
+            "visual_context": (
+                "Apollo 11 foi um voo espacial tripulado norte-americano responsável "
+                "pelo primeiro pouso na Lua."
+            ),
+            "query": "Apollo 11 crewed American responsible first landing documentary archive",
+        }
+        launch = {
+            "segment": "primeiro pouso na Lua Os",
+            "visual_context": (
+                "Apollo 11 foi um voo espacial tripulado norte-americano responsável "
+                "pelo primeiro pouso na Lua."
+            ),
+            "query": "Apollo 11 space crewed American responsible first documentary archive",
+        }
+        self.assertTrue(normalize_apollo_opening_scene(crew, "Apollo 11"))
+        self.assertTrue(normalize_apollo_opening_scene(launch, "Apollo 11"))
+        self.assertEqual(crew["query"], "File:Apollo 11 Crew (black and white).jpg")
+        self.assertEqual(launch["query"], "File:Apollo 11 Launch - GPN-2000-000629.jpg")
+        self.assertNotEqual(crew["query"], launch["query"])
+        self.assertIn("pre-mission crew portrait", crew["visual_evidence_note"])
+        self.assertIn("not an image of the landing itself", launch["visual_evidence_note"])
+
     def test_topic_fallback_prefers_article_lead_before_later_sections(self):
         result = build_extractive_script(APOLLO_LEAD_SOURCE, topic="Apollo 11")
         self.assertTrue(result.startswith("Apollo 11 foi um voo espacial"))
