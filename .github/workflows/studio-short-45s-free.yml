@@ -109,6 +109,7 @@ jobs:
           set -euo pipefail
           python -m compileall -q .
           python -m unittest tests_sim.test_studio_config tests_sim.test_script_claim_traceability tests_sim.test_scene_segment_integrity tests_sim.test_media_visual_verifier_local -v
+          echo "Sentence-backed visual context and topic-specific free query tests passed." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prepare isolated free-mode configuration
         shell: bash
