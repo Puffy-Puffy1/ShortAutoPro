@@ -16,6 +16,8 @@ from visual_query_guard import (
     build_visual_alternates,
     normalize_apollo_first_step_scene,
     normalize_apollo_sample_return_scene,
+    normalize_apollo_eagle_landing_time_scene,
+    normalize_apollo_aldrin_followup_scene,
     normalize_cta_closing_visual,
 )
 
@@ -217,6 +219,34 @@ class ScriptClaimTraceabilityTests(unittest.TestCase):
         self.assertIn("Apollo 11 lunar sample return bag", scene["alt_queries"])
         self.assertIn("Apollo 11 moon rock samples close up", scene["alt_queries"])
         self.assertIn("exact 21.5 kg", scene["visual_evidence_note"])
+
+    def test_apollo_eagle_landing_timestamp_uses_lunar_module_surface_view(self):
+        scene = {
+            "segment": "Eagle em 20 de julho",
+            "visual_context": (
+                "Os astronautas Neil Armstrong e Buzz Aldrin alunissaram o módulo lunar "
+                "Eagle em 20 de julho de 1969 às 20h17min UTC."
+            ),
+            "query": "Apollo 11 historical news archive historical scene illustration",
+        }
+        self.assertTrue(normalize_apollo_eagle_landing_time_scene(scene, "Apollo 11"))
+        self.assertEqual(scene["query"], "Apollo 11 Eagle lunar module on the Moon")
+        self.assertIn("Apollo 11 Eagle lunar module landing gear", scene["alt_queries"])
+        self.assertIn("exact landing timestamp", scene["visual_evidence_note"])
+
+    def test_apollo_aldrin_twenty_minute_cue_uses_distinct_human_context(self):
+        scene = {
+            "segment": "vinte minutos depois Os dois",
+            "visual_context": (
+                "Armstrong tornou-se o primeiro humano a pisar na superfície lunar, "
+                "seguido por Aldrin vinte minutos depois."
+            ),
+            "query": "Apollo 11 historical news archive historical scene illustration",
+        }
+        self.assertTrue(normalize_apollo_aldrin_followup_scene(scene, "Apollo 11"))
+        self.assertEqual(scene["query"], "Apollo 11 Buzz Aldrin on the lunar surface")
+        self.assertIn("Buzz Aldrin on the Moon Apollo 11", scene["alt_queries"])
+        self.assertIn("representative context", scene["visual_evidence_note"])
 
     def test_traceable_script_is_preserved(self):
         script = (
