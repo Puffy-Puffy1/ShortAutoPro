@@ -80,6 +80,24 @@ TOPIC_SOURCE = " ".join([
 
 
 class ScriptClaimTraceabilityTests(unittest.TestCase):
+    def test_apollo_first_scene_uses_documented_translunar_earth_view(self):
+        scene = {
+            "segment": "Apollo 11 foi um voo",
+            "visual_context": (
+                "Apollo 11 foi um voo espacial tripulado norte-americano responsável "
+                "pelo primeiro pouso na Lua."
+            ),
+            "query": "Apollo 11 archival documentary footage historical scene illustration",
+        }
+        self.assertTrue(normalize_apollo_opening_scene(scene, "Apollo 11"))
+        self.assertEqual(
+            scene["query"],
+            "File:AS11-36-5375 - Apollo 11 - Apollo 11 Mission image - Earth view - NARA - 16683193.jpg",
+        )
+        self.assertIn("Apollo11-13.png", scene["alt_queries"])
+        self.assertIn("translunar phase", scene["visual_evidence_note"])
+        self.assertEqual(scene["location"], "translunar space between Earth and the Moon")
+
     def test_apollo_opening_scenes_use_crew_portrait_and_saturn_v_liftoff(self):
         crew = {
             "segment": "espacial tripulado norte-americano responsável pelo",
