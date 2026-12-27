@@ -112,8 +112,8 @@ def main()->int:
  env=os.environ.copy();env["PIPER_VOICE_PATH"]=str(VOICE_DIR)
  chunks=read_plan();work=Path(tempfile.mkdtemp(prefix=f"sap_tts_{SHORT_ID}_",dir=str(AUDIO_DIR)))
  voice=os.getenv("SAP_EDGE_TTS_VOICE","pt-BR-FranciscaNeural") if engine=="edge" else MODEL
- print("\n================================\\nGERANDO VOZ - SHORTAUTOPRO\\nDYNAMIC SPEECH + LOUDNESS\\n================================")
- print(f"Motor: {engine}\\nVoz: {voice}\\nChunks dirigidos: {len(chunks) if chunks else 0}\\nMaster de voz: {TARGET_LUFS:.1f} LUFS | TP {TRUE_PEAK_DB:.1f} dB")
+ print("\n================================\nGERANDO VOZ - SHORTAUTOPRO\nDYNAMIC SPEECH + LOUDNESS\n================================")
+ print(f"Motor: {engine}\nVoz: {voice}\nChunks dirigidos: {len(chunks) if chunks else 0}\nMaster de voz: {TARGET_LUFS:.1f} LUFS | TP {TRUE_PEAK_DB:.1f} dB")
  try:
   if engine=="edge":
    wav=edge_tts_adapter.render(text,chunks,work,env)
@@ -129,5 +129,5 @@ def main()->int:
  report={"short_id":SHORT_ID,"generated_at":datetime.now().astimezone().isoformat(timespec="seconds"),"model":voice,"engine":engine,"speech_directed":source==SPEECH,"dynamic_chunks":len(chunks),"duration_seconds":round(dur,3),"mastering":{"filter":"loudnorm","target_lufs":TARGET_LUFS,"true_peak_db":TRUE_PEAK_DB,"lra":LRA,"bitrate":"160k","sample_rate":44100,"channels":1},"status":"PASS"}
  try:atomic_json(REPORT,report)
  except Exception as exc:print(f"AVISO relatório: {exc}")
- print(f"\\nÁUDIO {engine.upper()} GERADO | {dur:.2f}s\\n{MP3}\\n");return 0
+ print(f"\nÁUDIO {engine.upper()} GERADO | {dur:.2f}s\n{MP3}\n");return 0
 if __name__=="__main__":raise SystemExit(main())
