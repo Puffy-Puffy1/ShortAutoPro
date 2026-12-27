@@ -103,7 +103,7 @@ def render(text: str, chunks: list[dict[str, Any]], work: Path, env: dict[str, s
         raise RuntimeError("EDGE_TTS_NO_SPEECH_CHUNKS")
     concat = work / "edge_chunks.txt"
     concat.write_text(
-        "".join("file '" + str(path).replace("'", "'\\''") + "'\\n" for path in wavs),
+        "".join("file '" + str(path).replace("'", "'\\''") + "'\n" for path in wavs),
         encoding="utf-8",
     )
     output = work / "speech.wav"
