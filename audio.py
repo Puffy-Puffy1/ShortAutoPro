@@ -93,20 +93,40 @@ def bounded_value(value,default,low,high):
 def render_single(text:str,work:Path,env:dict[str,str])->Path:
  source_wav=work/"speech_piper.wav";wav=work/"speech.wav";piper_wav(text,source_wav,env);run_group(["ffmpeg","-y","-loglevel","error","-i",str(source_wav),"-ar","44100","-ac","1","-c:a","pcm_s16le",str(wav)],check=True,timeout=120);return wav
 def main()->int:
+ engine=(os.getenv("SAP_TTS_ENGINE","piper").strip().lower() or "piper")
+ if engine=="auto":
+  engine="piper" if shutil.which("piper") else ("edge" if shutil.which("edge-tts") else "piper")
+ if engine not in {"piper","edge"}:
+  print(f"ERRO: SAP_TTS_ENGINE inválido: {engine}");return 2
  source=SPEECH if SPEECH.is_file() else ROTEIRO
  if not source.is_file():print(f"ERRO: roteiro/speech não encontrado: {source}");return 1
  text=source.read_text(encoding="utf-8").strip()
  if not text or len(text)>20000:print("ERRO: texto TTS vazio ou excessivo");return 1
- if shutil.which("piper") is None or shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:print("ERRO: Piper/FFmpeg/ffprobe ausente");return 1
- if not VOICE_DIR.is_dir():print(f"ERRO: pasta de voz Piper ausente: {VOICE_DIR}");return 1
- env=os.environ.copy();env["PIPER_VOICE_PATH"]=str(VOICE_DIR);chunks=read_plan();work=Path(tempfile.mkdtemp(prefix=f"sap_tts_{SHORT_ID}_",dir=str(AUDIO_DIR)))
- print("\n================================\nGERANDO VOZ COM PIPER - 3.2\nDYNAMIC SPEECH + LOUDNESS\n================================");print(f"Modelo: {MODEL}\nChunks dirigidos: {len(chunks) if chunks else 0}\nMaster de voz: {TARGET_LUFS:.1f} LUFS | TP {TRUE_PEAK_DB:.1f} dB")
+ if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
+  print("ERRO: FFmpeg/ffprobe ausente");return 1
+ if engine=="piper" and (shutil.which("piper") is None or not VOICE_DIR.is_dir()):
+  print(f"ERRO: Piper ou pasta de voz ausente: {VOICE_DIR}");return 1
+ if engine=="edge" and shutil.which("edge-tts") is None:
+  print("ERRO: edge-tts ausente; execute novamente termux_setup.sh");return 1
+ env=os.environ.copy();env["PIPER_VOICE_PATH"]=str(VOICE_DIR)
+ chunks=read_plan();work=Path(tempfile.mkdtemp(prefix=f"sap_tts_{SHORT_ID}_",dir=str(AUDIO_DIR)))
+ voice=os.getenv("SAP_EDGE_TTS_VOICE","pt-BR-FranciscaNeural") if engine=="edge" else MODEL
+ print("\\n================================\\nGERANDO VOZ - SHORTAUTOPRO\\nDYNAMIC SPEECH + LOUDNESS\\n================================")
+ print(f"Motor: {engine}\\nVoz: {voice}\\nChunks dirigidos: {len(chunks) if chunks else 0}\\nMaster de voz: {TARGET_LUFS:.1f} LUFS | TP {TRUE_PEAK_DB:.1f} dB")
  try:
-  wav=render_segmented(chunks,work,env) if chunks else render_single(text,work,env);tmp=work/"final.mp3";loud=f"loudnorm=I={TARGET_LUFS:.1f}:TP={TRUE_PEAK_DB:.1f}:LRA={LRA:.1f}";run_group(["ffmpeg","-y","-loglevel","error","-i",str(wav),"-af",loud,"-ar","44100","-ac","1","-codec:a","libmp3lame","-b:a","160k",str(tmp)],check=True,timeout=180);dur=audio_duration(tmp);os.replace(tmp,MP3)
- except Exception as exc:print(f"ERRO AUDIO: {exc}");return 1
- finally:shutil.rmtree(work,ignore_errors=True)
- report={"short_id":SHORT_ID,"generated_at":datetime.now().astimezone().isoformat(timespec="seconds"),"model":MODEL if engine=="piper" else os.getenv("SAP_EDGE_TTS_VOICE","pt-BR-FranciscaNeural"),"engine":engine,"speech_directed":source==SPEECH,"dynamic_chunks":len(chunks),"duration_seconds":round(dur,3),"mastering":{"filter":"loudnorm","target_lufs":TARGET_LUFS,"true_peak_db":TRUE_PEAK_DB,"lra":LRA,"bitrate":"160k","sample_rate":44100,"channels":1},"status":"PASS"}
+  if engine=="edge":
+   wav=edge_tts_adapter.render(text,chunks,work,env)
+  else:
+   wav=render_segmented(chunks,work,env) if chunks else render_single(text,work,env)
+  tmp=work/"final.mp3";loud=f"loudnorm=I={TARGET_LUFS:.1f}:TP={TRUE_PEAK_DB:.1f}:LRA={LRA:.1f}"
+  run_group(["ffmpeg","-y","-loglevel","error","-i",str(wav),"-af",loud,"-ar","44100","-ac","1","-codec:a","libmp3lame","-b:a","160k",str(tmp)],check=True,timeout=180)
+  dur=audio_duration(tmp);os.replace(tmp,MP3)
+ except Exception as exc:
+  print(f"ERRO AUDIO: {exc}");return 1
+ finally:
+  shutil.rmtree(work,ignore_errors=True)
+ report={"short_id":SHORT_ID,"generated_at":datetime.now().astimezone().isoformat(timespec="seconds"),"model":voice,"engine":engine,"speech_directed":source==SPEECH,"dynamic_chunks":len(chunks),"duration_seconds":round(dur,3),"mastering":{"filter":"loudnorm","target_lufs":TARGET_LUFS,"true_peak_db":TRUE_PEAK_DB,"lra":LRA,"bitrate":"160k","sample_rate":44100,"channels":1},"status":"PASS"}
  try:atomic_json(REPORT,report)
  except Exception as exc:print(f"AVISO relatório: {exc}")
- print(f"\nÁUDIO PIPER GERADO | {dur:.2f}s\n{MP3}\n");return 0
+ print(f"\\nÁUDIO {engine.upper()} GERADO | {dur:.2f}s\\n{MP3}\\n");return 0
 if __name__=="__main__":raise SystemExit(main())
