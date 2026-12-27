@@ -89,7 +89,7 @@ Para voltar ao Piper local, use `SAP_TTS_ENGINE="piper"`. O modo `auto` prefere 
 export SAP_RENDER_V2_BACKEND="hyperframes"
 ```
 
-O backend gera a composição a partir dos assets e da timeline já congelados pelo Render V2; a etapa canônica de finalização ainda muxa o áudio e executa os mesmos gates FFprobe/QA. Nesta primeira integração, HyperFrames está limitado a jobs de 30 fps; trabalhos de 24 fps (como os perfis longos) devem continuar no backend FFmpeg até a validação explícita da taxa de quadros no CLI. No Android/Termux, mantenha `SAP_RENDER_V2_BACKEND="auto"` ou `"ffmpeg"`. O HyperFrames CLI é fixado em 0.10.10 para evitar atualizações inesperadas.
+O backend gera a composição a partir dos assets e da timeline já congelados pelo Render V2; a etapa canônica de finalização ainda muxa o áudio e executa os mesmos gates FFprobe/QA. Nesta primeira integração, HyperFrames está limitado a jobs de 30 fps; trabalhos de 24 fps (como os perfis longos) devem continuar no backend FFmpeg até a validação explícita da taxa de quadros no CLI. No Android/Termux, mantenha `SAP_RENDER_V2_BACKEND="auto"` ou `"ffmpeg"`. O HyperFrames CLI é fixado em 0.10.59 para evitar atualizações inesperadas.
 
 ## O que significa “gratuito”
 
