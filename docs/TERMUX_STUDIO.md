@@ -83,13 +83,7 @@ export SAP_EDGE_TTS_PITCH="+0Hz"
 
 Para voltar ao Piper local, use `SAP_TTS_ENGINE="piper"`. O modo `auto` prefere Piper e só seleciona Edge TTS quando Piper não está disponível. O texto de narração é enviado ao serviço online quando Edge TTS é escolhido; não use essa opção para conteúdo que precise permanecer offline. A escolha do motor e da voz fica registrada no relatório de áudio.
 
-**HyperFrames** é um renderizador visual complementar, baseado em HTML/CSS, Node.js, Chrome e FFmpeg. Ele não substitui o backend FFmpeg nativo do Termux: o renderizador HyperFrames é destinado a Linux/desktop com Node.js 22.19+ e Chrome compatível. Em um ambiente desktop configurado, selecione-o explicitamente:
-
-```bash
-export SAP_RENDER_V2_BACKEND="hyperframes"
-```
-
-O backend gera a composição a partir dos assets e da timeline já congelados pelo Render V2; a etapa canônica de finalização ainda muxa o áudio e executa os mesmos gates FFprobe/QA. Nesta primeira integração, HyperFrames está limitado a jobs de 30 fps; trabalhos de 24 fps (como os perfis longos) devem continuar no backend FFmpeg até a validação explícita da taxa de quadros no CLI. No Android/Termux, mantenha `SAP_RENDER_V2_BACKEND="auto"` ou `"ffmpeg"`. O HyperFrames CLI é fixado em 0.10.59 para evitar atualizações inesperadas.
+**HyperFrames 0.10.59** permanece isolado como protótipo experimental. O Render V2 não o seleciona nem o importa no caminho de execução. Ainda falta validar o formato real do projeto/timeline, comandos CLI, sincronização de cenas, legendas, frame rate e saída em runner desktop. Não defina `SAP_RENDER_V2_BACKEND="hyperframes"` nesta versão. Os backends suportados continuam sendo Remotion no desktop e FFmpeg no Android/Termux.
 
 ## O que significa “gratuito”
 
