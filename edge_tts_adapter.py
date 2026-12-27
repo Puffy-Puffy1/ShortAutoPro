@@ -44,7 +44,7 @@ def render(text: str, chunks: list[dict[str, Any]], work: Path, env: dict[str, s
     if len(rate) > 16 or len(volume) > 16 or len(pitch) > 16:
         raise RuntimeError("EDGE_TTS_INVALID_VOICE_SETTINGS")
 
-    items = chunks or [{"text": text, "tts_text": text, "tempo": 1.0, "pause_ms": 0}]
+    if chunks:\n        items = chunks\n    else:\n        # Edge TTS has per-request text limits; split long narration at sentence\n        # boundaries and then at whitespace without dropping any characters.\n        sentences = re.split(r"(?<=[.!?])\\s+", text.strip())\n        pieces: list[str] = []\n        current = ""\n        for sentence in sentences:\n            while len(sentence) > 2800:\n                cut = sentence.rfind(" ", 0, 2800)\n                cut = cut if cut > 0 else 2800\n                pieces.append(sentence[:cut].strip())\n                sentence = sentence[cut:].strip()\n            candidate = (current + " " + sentence).strip()\n            if current and len(candidate) > 2800:\n                pieces.append(current)\n                current = sentence\n            else:\n                current = candidate\n        if current:\n            pieces.append(current)\n        items = [{"text": part, "tts_text": part, "tempo": 1.0, "pause_ms": 120}\n                 for part in pieces if part]
     wavs: list[Path] = []
     for index, item in enumerate(items, 1):
         phrase = str(item.get("tts_text") or item.get("text") or "").strip()
