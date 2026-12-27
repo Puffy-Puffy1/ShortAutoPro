@@ -68,6 +68,29 @@ Assunto exato (não use junto com `--theme`):
 python main.py studio --format long --duration 10 --topic "Apollo 11" --style historical
 ```
 
+## Voz neural e ferramentas de mídia
+
+O pipeline já usa **FFmpeg/FFprobe** para montagem, codificação e validação e **Whisper.cpp** para transcrição local. O instalador prepara o Whisper.cpp e o modelo base; não é necessário instalar outro Whisper por cima.
+
+O motor de voz padrão continua sendo **Piper**, que funciona localmente. Também há suporte opcional ao **Edge TTS**, que gera vozes neurais online e exige conexão com a internet. Para ativá-lo, edite o `config.sh` local:
+
+```bash
+export SAP_TTS_ENGINE="edge"
+export SAP_EDGE_TTS_VOICE="pt-BR-FranciscaNeural"
+export SAP_EDGE_TTS_RATE="+0%"
+export SAP_EDGE_TTS_PITCH="+0Hz"
+```
+
+Para voltar ao Piper local, use `SAP_TTS_ENGINE="piper"`. O modo `auto` prefere Piper e só seleciona Edge TTS quando Piper não está disponível. O texto de narração é enviado ao serviço online quando Edge TTS é escolhido; não use essa opção para conteúdo que precise permanecer offline. A escolha do motor e da voz fica registrada no relatório de áudio.
+
+**HyperFrames** é um renderizador visual complementar, baseado em HTML/CSS, Node.js, Chrome e FFmpeg. Ele não substitui o backend FFmpeg nativo do Termux: o renderizador HyperFrames é destinado a Linux/desktop com Node.js 22.19+ e Chrome compatível. Em um ambiente desktop configurado, selecione-o explicitamente:
+
+```bash
+export SAP_RENDER_V2_BACKEND="hyperframes"
+```
+
+O backend gera a composição a partir dos assets e da timeline já congelados pelo Render V2; a etapa canônica de finalização ainda muxa o áudio e executa os mesmos gates FFprobe/QA. No Android/Termux, mantenha `SAP_RENDER_V2_BACKEND="auto"` ou `"ffmpeg"`. O HyperFrames CLI é fixado em 0.10.10 para evitar atualizações inesperadas.
+
 ## O que significa “gratuito”
 
 O modo gratuito é o padrão e desativa a chave Gemini. Voz, transcrição e montagem são executadas localmente com Piper, Whisper.cpp e FFmpeg. Pesquisa e obtenção de mídia ainda precisam de internet e dependem de serviços/fontes gratuitos disponíveis. Algumas fontes opcionais podem exigir chave; nenhuma chave paga é obrigatória para o modo gratuito. Dados móveis e armazenamento do aparelho continuam sendo custos do usuário.
