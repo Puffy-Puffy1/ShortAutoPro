@@ -112,7 +112,7 @@ def main()->int:
  env=os.environ.copy();env["PIPER_VOICE_PATH"]=str(VOICE_DIR)
  chunks=read_plan();work=Path(tempfile.mkdtemp(prefix=f"sap_tts_{SHORT_ID}_",dir=str(AUDIO_DIR)))
  voice=os.getenv("SAP_EDGE_TTS_VOICE","pt-BR-FranciscaNeural") if engine=="edge" else MODEL
- print("\\n================================\\nGERANDO VOZ - SHORTAUTOPRO\\nDYNAMIC SPEECH + LOUDNESS\\n================================")
+ print("\n================================\\nGERANDO VOZ - SHORTAUTOPRO\\nDYNAMIC SPEECH + LOUDNESS\\n================================")
  print(f"Motor: {engine}\\nVoz: {voice}\\nChunks dirigidos: {len(chunks) if chunks else 0}\\nMaster de voz: {TARGET_LUFS:.1f} LUFS | TP {TRUE_PEAK_DB:.1f} dB")
  try:
   if engine=="edge":
