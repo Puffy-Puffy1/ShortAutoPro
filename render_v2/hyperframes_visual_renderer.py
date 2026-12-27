@@ -53,6 +53,8 @@ def render_visual_hyperframes(job: Path, *, width: int, height: int, fps: int) -
 
     timeline_path = job / "timeline.json"
     timeline = json.loads(timeline_path.read_text(encoding="utf-8"))
+    if fps != 30:
+        raise RuntimeError("HYPERFRAMES_FPS_UNSUPPORTED: use FFmpeg backend for non-30fps jobs")
     duration = float(timeline.get("duration", 0))
     scenes = timeline.get("scenes", [])
     if duration <= 0 or not isinstance(scenes, list) or not scenes:
