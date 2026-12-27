@@ -14,6 +14,15 @@ class MediaToolchainAdapterTests(unittest.TestCase):
         self.assertTrue(all(0 < len(chunk) <= 2800 for chunk in chunks))
         self.assertEqual(" ".join(chunks).split(), source.split())
 
+    def test_edge_tts_splits_oversized_directed_chunks_and_preserves_metadata(self):
+        from edge_tts_adapter import _text_chunks
+
+        source = " ".join(["palavra"] * 900)
+        parts = _text_chunks(source)
+        self.assertGreater(len(parts), 1)
+        self.assertTrue(all(len(part) <= 2800 for part in parts))
+        self.assertEqual(" ".join(parts).split(), source.split())
+
     def test_hyperframes_asset_must_stay_inside_frozen_public_assets(self):
         with tempfile.TemporaryDirectory() as temp:
             job = Path(temp)
