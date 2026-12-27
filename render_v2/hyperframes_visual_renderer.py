@@ -17,7 +17,7 @@ from typing import Any
 
 from subprocess_guard import run_group
 
-PINNED_CLI = "hyperframes@0.10.10"
+PINNED_CLI = "hyperframes@0.10.59"
 
 
 def _run(command: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedProcess[str]:
@@ -131,7 +131,7 @@ text-shadow:0 2px 5px #000;overflow-wrap:anywhere}}
     output = job / "rendered.visual.mp4"
     output.unlink(missing_ok=True)
     _run(
-        ["npx", "--yes", PINNED_CLI, "render", "--quality", "draft",
+        ["npx", "--yes", PINNED_CLI, "render", "--quality", "delivery",
          "--workers", "1", "-o", str(output)],
         cwd=project, timeout=int(os.getenv("SAP_HYPERFRAMES_TIMEOUT_SECONDS", "3600")),
     )
