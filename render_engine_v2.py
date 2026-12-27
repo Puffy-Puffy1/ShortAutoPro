@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from subprocess_guard import run_group
-from render_v2.ffmpeg_visual_renderer import render_visual_ffmpeg
+from render_v2.ffmpeg_visual_renderer import render_visual_ffmpeg\nfrom render_v2.hyperframes_visual_renderer import render_visual_hyperframes
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", Path.home() / "ShortAutoPro")).resolve()
 RENDER_PROJECT = Path(__file__).resolve().parent / "render_v2"
@@ -592,7 +592,7 @@ def is_termux_android() -> bool:
 
 def render_backend() -> str:
     requested = os.getenv("SAP_RENDER_V2_BACKEND", "auto").strip().lower() or "auto"
-    if requested not in {"auto", "remotion", "ffmpeg"}:
+    if requested not in {"auto", "remotion", "ffmpeg", "hyperframes"}:
         raise RuntimeError(f"RENDER_BACKEND_INVALID:{requested}")
     if requested == "ffmpeg":
         return "ffmpeg"
