@@ -83,7 +83,7 @@ retroativamente: gere uma nova produção para obter esses campos.
 
 O pipeline canônico já utiliza **FFmpeg/FFprobe** para edição, codificação e validação e **Whisper.cpp** para transcrição local. O áudio usa Piper local por padrão e aceita **Edge TTS** opcional para vozes neurais online (`SAP_TTS_ENGINE=edge`, voz padrão `pt-BR-FranciscaNeural`). Edge TTS requer internet; Piper continua disponível para produção offline.
 
-O Render V2 também oferece **HyperFrames 0.10.59** como backend visual opcional em Linux/desktop com Node.js 22.19+, Chrome e FFmpeg. Ative com `SAP_RENDER_V2_BACKEND=hyperframes`. Android/Termux continua usando o backend FFmpeg nativo; HyperFrames não é instalado nem selecionado automaticamente no celular e, nesta integração inicial, aceita somente jobs de 30 fps. Em qualquer backend, o áudio, a validação FFprobe e os gates de release continuam no pipeline canônico.
+O Render V2 mantém Remotion (desktop) e FFmpeg (Android/Termux) como backends suportados. HyperFrames 0.10.59 está isolado como protótipo experimental, sem seleção pelo Render V2, até validar o formato real de projeto/timeline, CLI, sincronização e saída em um runner desktop. Não configure `SAP_RENDER_V2_BACKEND=hyperframes` nesta versão. Em todos os backends suportados, áudio, validação FFprobe e gates de release continuam no pipeline canônico.
 
 ## Long-form CLI e geração local opcional
 
