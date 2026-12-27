@@ -4,7 +4,7 @@ import json,math,os,shutil,subprocess,tempfile,wave
 from datetime import date,datetime
 from pathlib import Path
 from typing import Any
-from subprocess_guard import check_output_group, run_group
+from subprocess_guard import check_output_group, run_group\nimport edge_tts_adapter
 from runtime_config import env_short_id
 BASE=Path(os.getenv("SHORTAUTOPRO_BASE",os.path.expanduser("~/ShortAutoPro"))).resolve();SHORT_ID=env_short_id();R=BASE/"roteiros";ROTEIRO=R/f"short_{SHORT_ID}.txt";SPEECH=R/f"speech_{SHORT_ID}.txt";SPEECH_PLAN=R/f"speech_{SHORT_ID}.json";AUDIO_DIR=BASE/"audios";VOICE_DIR=BASE/"piper"/"voice";AUDIO_DIR.mkdir(parents=True,exist_ok=True);MP3=AUDIO_DIR/f"short_{SHORT_ID}.mp3";MODEL=os.getenv("PIPER_MODEL","pt_BR-faber-medium").strip() or "pt_BR-faber-medium";MODEL_PATH=Path(MODEL).expanduser();MODEL_FILE=MODEL_PATH if MODEL_PATH.is_absolute() and MODEL_PATH.is_file() else VOICE_DIR/f"{MODEL}.onnx";
 
@@ -105,7 +105,7 @@ def main()->int:
   wav=render_segmented(chunks,work,env) if chunks else render_single(text,work,env);tmp=work/"final.mp3";loud=f"loudnorm=I={TARGET_LUFS:.1f}:TP={TRUE_PEAK_DB:.1f}:LRA={LRA:.1f}";run_group(["ffmpeg","-y","-loglevel","error","-i",str(wav),"-af",loud,"-ar","44100","-ac","1","-codec:a","libmp3lame","-b:a","160k",str(tmp)],check=True,timeout=180);dur=audio_duration(tmp);os.replace(tmp,MP3)
  except Exception as exc:print(f"ERRO AUDIO: {exc}");return 1
  finally:shutil.rmtree(work,ignore_errors=True)
- report={"short_id":SHORT_ID,"generated_at":datetime.now().astimezone().isoformat(timespec="seconds"),"model":MODEL,"speech_directed":source==SPEECH,"dynamic_chunks":len(chunks),"duration_seconds":round(dur,3),"mastering":{"filter":"loudnorm","target_lufs":TARGET_LUFS,"true_peak_db":TRUE_PEAK_DB,"lra":LRA,"bitrate":"160k","sample_rate":44100,"channels":1},"status":"PASS"}
+ report={"short_id":SHORT_ID,"generated_at":datetime.now().astimezone().isoformat(timespec="seconds"),"model":MODEL if engine=="piper" else os.getenv("SAP_EDGE_TTS_VOICE","pt-BR-FranciscaNeural"),"engine":engine,"speech_directed":source==SPEECH,"dynamic_chunks":len(chunks),"duration_seconds":round(dur,3),"mastering":{"filter":"loudnorm","target_lufs":TARGET_LUFS,"true_peak_db":TRUE_PEAK_DB,"lra":LRA,"bitrate":"160k","sample_rate":44100,"channels":1},"status":"PASS"}
  try:atomic_json(REPORT,report)
  except Exception as exc:print(f"AVISO relatório: {exc}")
  print(f"\nÁUDIO PIPER GERADO | {dur:.2f}s\n{MP3}\n");return 0
