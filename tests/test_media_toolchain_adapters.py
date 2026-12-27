@@ -14,7 +14,7 @@ class MediaToolchainAdapterTests(unittest.TestCase):
         self.assertTrue(all(0 < len(chunk) <= 2800 for chunk in chunks))
         self.assertEqual(" ".join(chunks).split(), source.split())
 
-    def test_edge_tts_splits_oversized_directed_chunks_and_preserves_metadata(self):
+    def test_edge_tts_splits_oversized_directed_chunks_without_losing_words(self):
         from edge_tts_adapter import _text_chunks
 
         source = " ".join(["palavra"] * 900)
