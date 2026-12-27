@@ -39,7 +39,7 @@ log "Criando config.sh local sem sobrescrever configurações existentes..."
 python "$BASE/tools/ensure_local_config.py" --base "$BASE"
 
 log "Instalando dependência Python usada pela pesquisa pública..."
-python -m pip install --upgrade requests
+python -m pip install --upgrade requests edge-tts
 
 log "Preparando Whisper.cpp (código aberto, processamento local)..."
 if [ ! -d "$WHISPER_DIR/.git" ]; then
