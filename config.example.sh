@@ -24,5 +24,4 @@
 # export SAP_EDGE_TTS_RATE="+0%"
 # export SAP_EDGE_TTS_PITCH="+0Hz"
 
-# Optional desktop/server renderer; not supported on Android/Termux.
-# export SAP_RENDER_V2_BACKEND="hyperframes"
+# HyperFrames is experimental and not wired into Render V2 yet. Do not enable it.
