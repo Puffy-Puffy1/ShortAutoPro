@@ -1,0 +1,47 @@
+name: Media toolchain regression tests
+
+on:
+  pull_request:
+    paths:
+      - "audio.py"
+      - "edge_tts_adapter.py"
+      - "render_engine_v2.py"
+      - "render_v2/**"
+      - "tests/test_media_toolchain_adapters.py"
+      - ".github/workflows/media-toolchain-tests.yml"
+  push:
+    branches:
+      - "feat/media-toolchain-edge-tts-hyperframes"
+    paths:
+      - "audio.py"
+      - "edge_tts_adapter.py"
+      - "render_engine_v2.py"
+      - "render_v2/**"
+      - "tests/test_media_toolchain_adapters.py"
+      - ".github/workflows/media-toolchain-tests.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: media-toolchain-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Compile changed Python modules
+        run: |
+          python -m compileall -q audio.py edge_tts_adapter.py render_engine_v2.py render_v2 tests
+      - name: Run media adapter regression tests
+        run: |
+          python -m unittest discover -s tests -p "test_media_toolchain_adapters.py" -v
