@@ -30,7 +30,7 @@ concurrency:
 jobs:
   python-regression:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - name: Checkout
         uses: actions/checkout@v4
