@@ -17,3 +17,12 @@
 
 # Optional build parallelism for Whisper.cpp (1-4; default is 2).
 # export SAP_BUILD_JOBS="2"
+
+# Optional online neural voice (Piper remains the default/offline engine).
+# export SAP_TTS_ENGINE="piper"  # piper | edge | auto
+# export SAP_EDGE_TTS_VOICE="pt-BR-FranciscaNeural"
+# export SAP_EDGE_TTS_RATE="+0%"
+# export SAP_EDGE_TTS_PITCH="+0Hz"
+
+# Optional desktop/server renderer; not supported on Android/Termux.
+# export SAP_RENDER_V2_BACKEND="hyperframes"
