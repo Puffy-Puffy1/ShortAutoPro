@@ -24,7 +24,7 @@ def _run(command: list[str], *, timeout: int = 180) -> None:
 
 def _text_chunks(text: str, limit: int = 2800) -> list[str]:
     """Split long free-form narration without dropping text."""
-    sentences = re.split(r"(?<=[.!?])\\s+", text.strip())
+    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
     pieces: list[str] = []
     current = ""
     for sentence in sentences:
