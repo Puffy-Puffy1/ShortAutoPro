@@ -30,7 +30,6 @@ from typing import Any
 
 from subprocess_guard import run_group
 from render_v2.ffmpeg_visual_renderer import render_visual_ffmpeg
-from render_v2.hyperframes_visual_renderer import render_visual_hyperframes
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", Path.home() / "ShortAutoPro")).resolve()
 RENDER_PROJECT = Path(__file__).resolve().parent / "render_v2"
