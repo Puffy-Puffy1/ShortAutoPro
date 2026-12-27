@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
-"""Optional Edge TTS adapter for the canonical ShortAutoPro audio stage.
-
-Piper remains the default/offline engine. Edge TTS is explicitly selected and
-requires internet access; this adapter never silently uploads audio or text.
-"""
+"""Optional Edge TTS adapter for the canonical ShortAutoPro audio stage."""
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -17,20 +14,39 @@ from subprocess_guard import run_group
 
 def _run(command: list[str], *, timeout: int = 180) -> None:
     result = run_group(
-        command,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        check=False,
-        timeout=timeout,
+        command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, check=False, timeout=timeout,
     )
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "")[-900:]
         raise RuntimeError(f"EDGE_TTS_FAILED:{result.returncode}:{detail}")
 
 
+def _text_chunks(text: str, limit: int = 2800) -> list[str]:
+    """Split long free-form narration without dropping text."""
+    sentences = re.split(r"(?<=[.!?])\\s+", text.strip())
+    pieces: list[str] = []
+    current = ""
+    for sentence in sentences:
+        sentence = sentence.strip()
+        while len(sentence) > limit:
+            cut = sentence.rfind(" ", 0, limit)
+            cut = cut if cut > 0 else limit
+            pieces.append(sentence[:cut].strip())
+            sentence = sentence[cut:].strip()
+        candidate = (current + " " + sentence).strip()
+        if current and len(candidate) > limit:
+            pieces.append(current)
+            current = sentence
+        else:
+            current = candidate
+    if current:
+        pieces.append(current)
+    return [piece for piece in pieces if piece]
+
+
 def render(text: str, chunks: list[dict[str, Any]], work: Path, env: dict[str, str]) -> Path:
-    """Synthesize speech chunks to WAV and join them with the directed pauses."""
+    """Synthesize directed speech chunks, preserve pauses, and return PCM WAV."""
     binary = shutil.which("edge-tts")
     ffmpeg = shutil.which("ffmpeg")
     if not binary or not ffmpeg:
@@ -39,12 +55,19 @@ def render(text: str, chunks: list[dict[str, Any]], work: Path, env: dict[str, s
     rate = (env.get("SAP_EDGE_TTS_RATE") or "+0%").strip()
     volume = (env.get("SAP_EDGE_TTS_VOLUME") or "+0%").strip()
     pitch = (env.get("SAP_EDGE_TTS_PITCH") or "+0Hz").strip()
-    if len(voice) > 100 or any(c.isspace() for c in voice):
+    if len(voice) > 100 or any(char.isspace() for char in voice):
         raise RuntimeError("EDGE_TTS_INVALID_VOICE")
-    if len(rate) > 16 or len(volume) > 16 or len(pitch) > 16:
+    if any(len(value) > 16 for value in (rate, volume, pitch)):
         raise RuntimeError("EDGE_TTS_INVALID_VOICE_SETTINGS")
 
-    if chunks:\n        items = chunks\n    else:\n        # Edge TTS has per-request text limits; split long narration at sentence\n        # boundaries and then at whitespace without dropping any characters.\n        sentences = re.split(r"(?<=[.!?])\\s+", text.strip())\n        pieces: list[str] = []\n        current = ""\n        for sentence in sentences:\n            while len(sentence) > 2800:\n                cut = sentence.rfind(" ", 0, 2800)\n                cut = cut if cut > 0 else 2800\n                pieces.append(sentence[:cut].strip())\n                sentence = sentence[cut:].strip()\n            candidate = (current + " " + sentence).strip()\n            if current and len(candidate) > 2800:\n                pieces.append(current)\n                current = sentence\n            else:\n                current = candidate\n        if current:\n            pieces.append(current)\n        items = [{"text": part, "tts_text": part, "tempo": 1.0, "pause_ms": 120}\n                 for part in pieces if part]
+    if chunks:
+        items = chunks
+    else:
+        items = [
+            {"text": part, "tts_text": part, "tempo": 1.0, "pause_ms": 120}
+            for part in _text_chunks(text)
+        ]
+
     wavs: list[Path] = []
     for index, item in enumerate(items, 1):
         phrase = str(item.get("tts_text") or item.get("text") or "").strip()
@@ -80,7 +103,7 @@ def render(text: str, chunks: list[dict[str, Any]], work: Path, env: dict[str, s
         raise RuntimeError("EDGE_TTS_NO_SPEECH_CHUNKS")
     concat = work / "edge_chunks.txt"
     concat.write_text(
-        "".join("file '" + str(path).replace("'", "'\\''") + "'\n" for path in wavs),
+        "".join("file '" + str(path).replace("'", "'\\''") + "'\\n" for path in wavs),
         encoding="utf-8",
     )
     output = work / "speech.wav"
