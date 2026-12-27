@@ -123,10 +123,6 @@ text-shadow:0 2px 5px #000;overflow-wrap:anywhere}}
 </html>
 """
     (project / "index.html").write_text(document, encoding="utf-8")
-    (project / "hyperframes.json").write_text(
-        json.dumps({"version": 1, "fps": fps, "width": width, "height": height}, indent=2) + "\n",
-        encoding="utf-8",
-    )
     _run(["npx", "--yes", PINNED_CLI, "lint"], cwd=project, timeout=300)
     output = job / "rendered.visual.mp4"
     output.unlink(missing_ok=True)
