@@ -60,13 +60,24 @@ def render(text: str, chunks: list[dict[str, Any]], work: Path, env: dict[str, s
     if any(len(value) > 16 for value in (rate, volume, pitch)):
         raise RuntimeError("EDGE_TTS_INVALID_VOICE_SETTINGS")
 
-    if chunks:
-        items = chunks
-    else:
-        items = [
-            {"text": part, "tts_text": part, "tempo": 1.0, "pause_ms": 120}
-            for part in _text_chunks(text)
-        ]
+    items: list[dict[str, Any]] = []
+    source_items = chunks if chunks else [
+        {"text": part, "tts_text": part, "tempo": 1.0, "pause_ms": 120}
+        for part in _text_chunks(text)
+    ]
+    for item in source_items:
+        if not isinstance(item, dict):
+            continue
+        phrase = str(item.get("tts_text") or item.get("text") or "").strip()
+        if not phrase:
+            continue
+        # Speech plans can contain long directed chunks too. Apply the same
+        # per-request limit without losing the voice direction or pacing.
+        for part in _text_chunks(phrase):
+            normalized = dict(item)
+            normalized["text"] = part
+            normalized["tts_text"] = part
+            items.append(normalized)
 
     wavs: list[Path] = []
     for index, item in enumerate(items, 1):
