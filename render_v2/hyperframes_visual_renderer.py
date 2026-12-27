@@ -33,15 +33,17 @@ def _run(command: list[str], *, cwd: Path, timeout: int) -> subprocess.Completed
 
 def _safe_asset(job: Path, rel: str) -> Path:
     root = (job / "public").resolve()
-    candidate = (root / rel).resolve()
+    original = root / rel
+    if original.is_symlink():
+        raise RuntimeError("HYPERFRAMES_ASSET_SYMLINK")
+    candidate = original.resolve()
     try:
         candidate.relative_to(root)
     except ValueError as exc:
         raise RuntimeError("HYPERFRAMES_ASSET_SCOPE_INVALID") from exc
-    if not candidate.is_file() or candidate.is_symlink():
+    if not candidate.is_file():
         raise RuntimeError(f"HYPERFRAMES_ASSET_MISSING:{Path(rel).name}")
     return candidate
-
 
 def render_visual_hyperframes(job: Path, *, width: int, height: int, fps: int) -> Path:
     if os.getenv("TERMUX_VERSION") or Path("/data/data/com.termux/files/usr").is_dir():
