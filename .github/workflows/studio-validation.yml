@@ -38,7 +38,7 @@ jobs:
       - name: Validate Python and shell syntax
         run: |
           python -m py_compile \
-            main.py studio_config.py profile_runtime.py runtime_config.py \
+            main.py studio_config.py creative_style_profiles.py profile_runtime.py runtime_config.py \
             topic_engine.py topic_engine_runtime.py roteiro.py script_fallback.py \
             audio.py documentary_director.py visual_director.py professional_edit_director.py motion_director.py rhythm_director.py \
             scene_truth_refiner_6_7.py visual_shot_bridge.py editorial_continuity.py \
