@@ -99,6 +99,8 @@ python main.py studio --format short --duration 45 --theme "apresentação de pr
 
 Paper usa a mesma faixa do Studio: 30, 45 ou 60 segundos. Os três estilos são apenas para Shorts; vídeos longos continuam usando os estilos tradicionais. One Take é uma implementação original do ShortAutoPro com movimento progressivo e dissolvências; ela não incorpora o código do projeto onetake, cuja licença PolyForm Noncommercial 1.0.0 não permite uso comercial. O perfil Paper também é uma implementação própria, sem reutilizar personagens, imagens ou arquivos de skills de terceiros.
 
+Detalhes da implementação, compatibilidade e limites: [Perfis criativos do Studio](docs/CREATIVE_STYLES.md).
+
 ## Long-form CLI e geração local opcional
 
 O comando `python main.py longform` é um runtime separado do Studio. A versão atual exige `GEMINI_API_KEY`, Piper, FFmpeg e FFprobe, além de acesso à internet para verificação de assunto e fontes. Portanto, **não é um fluxo totalmente offline nem o mesmo modo gratuito padrão do Studio**.
