@@ -655,6 +655,43 @@ def validate_input(job: Path) -> dict[str, Any]:
         expected_sha=str(item.get("checksum_sha256") or "")
         if not expected_sha or sha256(path)!=expected_sha:
             errors.append(f"RENDER_ASSET_CHECKSUM:{item.get('scene_id')}")
+
+        public_root = (job / "public").resolve()
+        for field, checksum_field, error_name in (
+            ("asset", "render_asset_sha256", "RENDER_DERIVED_ASSET"),
+            ("map_asset", "map_asset_sha256", "RENDER_MAP_ASSET"),
+        ):
+            rel = str(item.get(field) or "").strip()
+            if not rel:
+                continue
+            candidate = (public_root / rel).resolve()
+            try:
+                candidate.relative_to(public_root)
+            except ValueError:
+                errors.append(f"{error_name}_SCOPE:{item.get('scene_id')}")
+                continue
+            if not candidate.is_file() or candidate.stat().st_size <= 80:
+                errors.append(f"{error_name}_MISSING:{item.get('scene_id')}")
+                continue
+            expected_derived = str(item.get(checksum_field) or "")
+            if expected_derived and sha256(candidate) != expected_derived:
+                errors.append(f"{error_name}_CHECKSUM:{item.get('scene_id')}")
+
+        overlay = item.get("overlay") if isinstance(item.get("overlay"), dict) else {}
+        emoji_rel = str(overlay.get("emoji_asset") or "").strip()
+        if emoji_rel:
+            emoji_path = (public_root / emoji_rel).resolve()
+            try:
+                emoji_path.relative_to(public_root)
+            except ValueError:
+                errors.append(f"RENDER_EMOJI_ASSET_SCOPE:{item.get('scene_id')}")
+            else:
+                if not emoji_path.is_file() or emoji_path.stat().st_size <= 80:
+                    errors.append(f"RENDER_EMOJI_ASSET_MISSING:{item.get('scene_id')}")
+                else:
+                    expected_emoji = str(item.get("emoji_asset_sha256") or "")
+                    if expected_emoji and sha256(emoji_path) != expected_emoji:
+                        errors.append(f"RENDER_EMOJI_ASSET_CHECKSUM:{item.get('scene_id')}")
     audio=Path(str(manifest.get("audio",{}).get("path","")))
     if not audio.is_file(): errors.append("AUDIO_STREAM_MISSING")
     else:
