@@ -29,8 +29,12 @@ def main() -> int:
         return 2
     try:
         if args.kokoro:
+            if shutil.which("pkg"):
+                subprocess.run(["pkg", "install", "-y", "espeak-ng"], check=True)
+            elif shutil.which("apt-get") and os.getenv("SAP_INSTALL_ESPEAK_NG", "0") == "1":
+                subprocess.run(["sudo", "apt-get", "install", "-y", "espeak-ng"], check=True)
             _pip("kokoro>=0.9.2", "soundfile")
-            print("KOKORO_INSTALL: Python package instalado; o modelo pt-BR será descarregado na primeira execução.")
+            print("KOKORO_INSTALL: pacote instalado; confira PyTorch/espeak-ng compatíveis. O modelo pt-BR será carregado na primeira execução.")
         if args.rembg:
             _pip("rembg[cpu]")
             print("REMBG_INSTALL: CPU backend instalado; o modelo é descarregado no primeiro recorte.")
