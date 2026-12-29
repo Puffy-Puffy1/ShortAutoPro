@@ -59,11 +59,15 @@ NON_PRODUCTION_SEEDS = {
 SUPPORT_SEEDS = {
     "automation/install_termux_bridge.sh",
     "config.example.sh",
+    "tools/install_visual_assets.py",
+    "tools/install_optional_processors.py",
+    "tools/import_cc0_sfx.py",
+    "tools/render_lucide_icons.py",
 }
 
 PRODUCTION_SEEDS = DEFAULT_SEEDS - NON_PRODUCTION_SEEDS - SUPPORT_SEEDS
 
-FILE_REF_RE = re.compile(r"(?<![A-Za-z0-9_./-])([A-Za-z0-9_.-]+\.(?:py|sh))(?![A-Za-z0-9_.-])")
+FILE_REF_RE = re.compile(r"(?<![A-Za-z0-9_.-])((?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.(?:py|sh))(?![A-Za-z0-9_.-])")
 MODULE_LITERAL_RE = re.compile(r"[\"']([A-Za-z_][A-Za-z0-9_.]*)[\"']")
 
 
@@ -115,12 +119,16 @@ def refs_from_text(text: str, files, modules):
     for rel in files:
         by_base.setdefault(Path(rel).name, []).append(rel)
     for match in FILE_REF_RE.finditer(text):
-        base = match.group(1)
+        candidate = match.group(1).replace("\\", "/")
+        if candidate in files:
+            refs.add(candidate)
+            continue
+        # Shell commands often prefix repo-relative paths with $BASE/ or ./.
+        # Resolve those through the unique basename only when unambiguous.
+        base = Path(candidate).name
         options = by_base.get(base, [])
         if len(options) == 1:
             refs.add(options[0])
-        elif base in files:
-            refs.add(base)
     for match in MODULE_LITERAL_RE.finditer(text):
         module = match.group(1)
         if module in modules:
