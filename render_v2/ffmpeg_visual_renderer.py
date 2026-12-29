@@ -315,8 +315,8 @@ def _render_scene(
             y_expr = "H-h-360"
         elif kind == "icon":
             scale_filter = f"scale={max(34, int(width * 0.052))}:{max(34, int(width * 0.052))}:force_original_aspect_ratio=decrease,format=rgba"
-            x_expr = "W-w-104"
-            y_expr = f"{max(170, int(height * 0.205))}"
+            x_expr = "W-w-104+2*sin(t*6)"
+            y_expr = f"{max(170, int(height * 0.205))}+1.5*sin(t*6)"
         else:
             scale_filter = f"scale={max(52, int(width * 0.075))}:{max(52, int(width * 0.075))}:force_original_aspect_ratio=decrease,format=rgba"
             x_expr = "W-w-38"
@@ -426,8 +426,14 @@ def _overlay_filters(scene: dict[str, Any], creative_style: str, width: int, hei
         callout_file.write_text(callout_label[:24], encoding="utf-8")
         callout_path = _escape_filter_path(str(callout_file.resolve()))
         callout_y = top + panel_h + 16
+        callout_width = max(210, int(width * 0.25))
         filters.append(
-            f"drawbox=x={margin}:y={callout_y}:w={max(210, int(width * 0.25))}:h=46:color=0x071B33@0.88:t=fill"
+            f"drawbox=x={margin}:y={callout_y}:w={callout_width}:h=46:color=0x071B33@0.88:t=fill"
+        )
+        # A short gold outline pulse keeps the callout noticeable without flashing
+        # continuously or introducing a heavy animation dependency on Termux.
+        filters.append(
+            f"drawbox=x={margin}:y={callout_y}:w={callout_width}:h=46:color=0xF5C542@0.92:t=2:enable='lt(mod(t,2.2),0.20)'"
         )
         filters.append(
             f"drawtext={fontfile}textfile='{callout_path}':expansion=none:fontcolor=0xF5C542:fontsize={max(16, int(width * 0.019))}:x={margin + 18}:y={callout_y + 12}"
