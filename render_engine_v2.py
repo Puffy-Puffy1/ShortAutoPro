@@ -30,6 +30,7 @@ from typing import Any
 
 from subprocess_guard import run_group
 from render_v2.ffmpeg_visual_renderer import render_visual_ffmpeg
+from creative_style_profiles import build_scene_overlay, continuous_camera_effect, normalize_creative_style, style_settings
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", Path.home() / "ShortAutoPro")).resolve()
 RENDER_PROJECT = Path(__file__).resolve().parent / "render_v2"
@@ -241,6 +242,9 @@ def choose_render_id(job_root: Path) -> str:
 
 def build_job(short_id: str) -> Path:
     short_id = validate_short_id(short_id)
+    requested_style = str(os.getenv("SAP_STUDIO_STYLE", "documentary") or "documentary").strip().lower()
+    creative_style = normalize_creative_style(requested_style) or requested_style
+    creative_settings = style_settings(creative_style)
     root = BASE / "render_jobs" / short_id
     render_id = choose_render_id(root)
     existing_job = root / render_id
@@ -253,6 +257,8 @@ def build_job(short_id: str) -> Path:
         and read_json(existing_state).get("status") == "PASSED"
     ):
         meta = read_json(existing_job / "job.json")
+        if str(meta.get("creative_style", "documentary")) != creative_style:
+            raise RuntimeError("RENDER_RESUME_STYLE_MISMATCH: use um novo SHORT_ID para trocar o estilo")
         if meta.get("short_id") != short_id or meta.get("render_id") != render_id:
             raise RuntimeError("RENDER_RESUME_INVALID:passed_identity")
         return existing_job
@@ -340,6 +346,8 @@ def build_job(short_id: str) -> Path:
             raise RuntimeError("RENDER_RESUME_INVALID:timeline_short_id")
         if job_meta.get("render_id") != render_id:
             raise RuntimeError("RENDER_RESUME_INVALID:render_id")
+        if str(job_meta.get("creative_style", "documentary")) != creative_style:
+            raise RuntimeError("RENDER_RESUME_STYLE_MISMATCH: use um novo SHORT_ID para trocar o estilo")
         validate_ass_contract(ass)
         frozen_existing = job / "subtitles" / f"{short_id}.ass"
         if not frozen_existing.is_file():
@@ -375,6 +383,14 @@ def build_job(short_id: str) -> Path:
         rel = f"assets/scene_{idx:02d}{src.suffix.lower()}"
         dst = public_assets / f"scene_{idx:02d}{src.suffix.lower()}"
         shutil.copy2(src, dst)
+        effect = {
+            "zoom_start": edit.get("zoom_start", 1.0),
+            "zoom_end": edit.get("zoom_end", edit.get("zoom_start", 1.0)),
+            "pan": edit.get("pan", "center"),
+        }
+        if creative_style == "one_take":
+            effect.update(continuous_camera_effect(t / duration, (t + logical) / duration))
+        overlay = build_scene_overlay(creative_style, scene.get("segment", ""), idx)
         frozen_scenes.append({
             "scene_id": str(scene.get("scene_id", scene.get("scene", idx))),
             "asset_path": str(src),
@@ -387,14 +403,11 @@ def build_job(short_id: str) -> Path:
             "provenance": scene.get("provenance", {}),
             "validation_status": "FROZEN_LOCAL",
             "checksum_sha256": sha256(src),
-            "effect": {
-                "zoom_start": edit.get("zoom_start", 1.0),
-                "zoom_end": edit.get("zoom_end", edit.get("zoom_start", 1.0)),
-                "pan": edit.get("pan", "center"),
-            },
+            "effect": effect,
+            "overlay": overlay,
             "transition": {
-                "type": edit.get("cut_style", "editorial_cut") if idx > 1 else "none",
-                "duration": float(edit.get("transition_duration", 0.0) or 0.0),
+                "type": creative_settings["transition"] if creative_settings["transition_duration"] else (edit.get("cut_style", "editorial_cut") if idx > 1 else "none"),
+                "duration": creative_settings["transition_duration"] if creative_settings["transition_duration"] else float(edit.get("transition_duration", 0.0) or 0.0),
             },
         })
         t += logical
@@ -413,6 +426,7 @@ def build_job(short_id: str) -> Path:
         "short_id": short_id,
         "render_id": render_id,
         "engine_version": ENGINE_VERSION,
+        "creative_style": creative_style,
         "frozen_at": now(),
         "assets": frozen_scenes,
         "audio": {"path": str(frozen_audio), "required": True, "checksum_sha256": sha256(frozen_audio)},
@@ -426,6 +440,9 @@ def build_job(short_id: str) -> Path:
         "width": WIDTH,
         "height": HEIGHT,
         "duration": round(duration, 6),
+        "creative_style": creative_style,
+        "transition": creative_settings["transition"],
+        "transition_duration": float(creative_settings["transition_duration"]),
         "scenes": frozen_scenes,
         "subtitles": cues,
     }
@@ -444,6 +461,7 @@ def build_job(short_id: str) -> Path:
         "subtitles_required": True,
         "created_at": now(),
         "engine_version": ENGINE_VERSION,
+        "creative_style": creative_style,
     }
     atomic_json(job/"job.json", job_json)
     atomic_json(job/"manifest.json", manifest)
@@ -592,7 +610,9 @@ def is_termux_android() -> bool:
 
 def render_backend() -> str:
     requested = os.getenv("SAP_RENDER_V2_BACKEND", "auto").strip().lower() or "auto"
-    if requested not in {"auto", "remotion", "ffmpeg", "hyperframes"}:
+    if requested == "hyperframes":
+        raise RuntimeError("RENDER_BACKEND_EXPERIMENTAL_DISABLED: HyperFrames ainda não passou pela validação de projeto e sincronização")
+    if requested not in {"auto", "remotion", "ffmpeg"}:
         raise RuntimeError(f"RENDER_BACKEND_INVALID:{requested}")
     if requested == "ffmpeg":
         return "ffmpeg"
