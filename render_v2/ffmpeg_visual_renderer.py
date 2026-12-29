@@ -13,6 +13,7 @@ from __future__ import annotations
 import math
 import os
 import shutil
+import functools
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -193,6 +194,28 @@ def _color_lut_filter() -> str:
     if candidate.stat().st_size > 2 * 1024 * 1024:
         raise RuntimeError("COLOR_LUT_TOO_LARGE")
     return f"lut3d=file='{_escape_filter_path(str(candidate))}':interp=tetrahedral"
+
+
+@functools.lru_cache(maxsize=1)
+def _ffmpeg_has_drawtext() -> bool:
+    """Detect optional libfreetype support before adding drawtext filters."""
+    executable = shutil.which("ffmpeg") or "ffmpeg"
+    try:
+        result = subprocess.run(
+            [executable, "-hide_banner", "-filters"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if result.returncode != 0:
+        return False
+    return any(
+        len(parts) >= 2 and parts[1] == "drawtext"
+        for parts in (line.split() for line in result.stdout.splitlines())
+    )
 
 
 def _fontfile_filter() -> str:
@@ -379,7 +402,8 @@ def _overlay_filters(scene: dict[str, Any], creative_style: str, width: int, hei
     style = str(creative_style or "documentary").strip().lower()
     output_dir.mkdir(parents=True, exist_ok=True)
     filters: list[str] = []
-    fontfile = _fontfile_filter()
+    supports_drawtext = _ffmpeg_has_drawtext()
+    fontfile = _fontfile_filter() if supports_drawtext else ""
     margin = max(32, int(width * 0.055))
     top = max(48, int(height * 0.06))
     panel_h = max(126, int(height * 0.115))
@@ -412,13 +436,14 @@ def _overlay_filters(scene: dict[str, Any], creative_style: str, width: int, hei
         filters.append(panel)
         if accent:
             filters.append(accent)
-        if eyebrow:
+        if supports_drawtext:
+            if eyebrow:
+                filters.append(
+                    f"drawtext={fontfile}textfile='{eyebrow_path}':expansion=none:fontcolor={eyebrow_color}:fontsize={eyebrow_size}:x={margin + 28}:y={text_y}"
+                )
             filters.append(
-                f"drawtext={fontfile}textfile='{eyebrow_path}':expansion=none:fontcolor={eyebrow_color}:fontsize={eyebrow_size}:x={margin + 28}:y={text_y}"
+                f"drawtext={fontfile}textfile='{headline_path}':expansion=none:fontcolor={title_color}:fontsize={title_size}:x={margin + 28}:y={title_y}:shadowcolor=black@0.18:shadowx=1:shadowy=2"
             )
-        filters.append(
-            f"drawtext={fontfile}textfile='{headline_path}':expansion=none:fontcolor={title_color}:fontsize={title_size}:x={margin + 28}:y={title_y}:shadowcolor=black@0.18:shadowx=1:shadowy=2"
-        )
 
     callout = overlay.get("callout") if isinstance(overlay.get("callout"), dict) else {}
     callout_label = str(callout.get("label") or "").strip()
@@ -436,12 +461,13 @@ def _overlay_filters(scene: dict[str, Any], creative_style: str, width: int, hei
         filters.append(
             f"drawbox=x={margin}:y={callout_y}:w={callout_width}:h=46:color=0xF5C542@0.92:t=2:enable='lt(mod(t,2.2),0.20)'"
         )
-        filters.append(
-            f"drawtext={fontfile}textfile='{callout_path}':expansion=none:fontcolor=0xF5C542:fontsize={max(16, int(width * 0.019))}:x={margin + 18}:y={callout_y + 12}"
-        )
+        if supports_drawtext:
+            filters.append(
+                f"drawtext={fontfile}textfile='{callout_path}':expansion=none:fontcolor=0xF5C542:fontsize={max(16, int(width * 0.019))}:x={margin + 18}:y={callout_y + 12}"
+            )
 
     map_label = str(scene.get("map_label") or "").strip()
-    if map_label:
+    if map_label and supports_drawtext:
         map_label_file = output_dir / f"map_label_{index:03d}.txt"
         map_label_file.write_text(map_label[:36], encoding="utf-8")
         map_label_path = _escape_filter_path(str(map_label_file.resolve()))
