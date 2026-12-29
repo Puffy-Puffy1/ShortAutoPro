@@ -350,60 +350,57 @@ def _escape_filter_path(value: str) -> str:
 
 
 def _overlay_filters(scene: dict[str, Any], creative_style: str, width: int, height: int, output_dir: Path, index: int) -> str:
-    """Build restrained titles from the frozen script segment; never invent facts."""
-    overlay = scene.get("overlay") or {}
-    if not isinstance(overlay, dict) or not overlay.get("headline"):
-        return ""
-    eyebrow = str(overlay.get("eyebrow") or "").strip()
+    """Build headings, Vox callouts and map labels from frozen scene metadata."""
+    overlay = scene.get("overlay") if isinstance(scene.get("overlay"), dict) else {}
     headline = str(overlay.get("headline") or "").strip()
-    if not headline:
-        return ""
+    eyebrow = str(overlay.get("eyebrow") or "").strip()
+    style = str(creative_style or "documentary").strip().lower()
     output_dir.mkdir(parents=True, exist_ok=True)
-    eyebrow_file = output_dir / f"overlay_{index:03d}_eyebrow.txt"
-    headline_file = output_dir / f"overlay_{index:03d}_headline.txt"
-    eyebrow_file.write_text(eyebrow[:70], encoding="utf-8")
-    headline_file.write_text(headline[:90], encoding="utf-8")
-    eyebrow_path = _escape_filter_path(str(eyebrow_file.resolve()))
-    headline_path = _escape_filter_path(str(headline_file.resolve()))
+    filters: list[str] = []
+    fontfile = _fontfile_filter()
     margin = max(32, int(width * 0.055))
     top = max(48, int(height * 0.06))
     panel_h = max(126, int(height * 0.115))
     title_size = max(28, int(width * 0.037))
     eyebrow_size = max(17, int(width * 0.018))
-    style = str(creative_style or "documentary").strip().lower()
 
-    if style == "vox_explainer":
-        panel = f"drawbox=x={margin}:y={top}:w={width - margin * 2}:h={panel_h}:color=0x071B33@0.93:t=fill"
-        accent = f"drawbox=x={margin}:y={top}:w={max(8, int(width * 0.012))}:h={panel_h}:color=0xF5C542@1:t=fill"
-        title_color, eyebrow_color = "white", "0xF5C542"
-    elif style == "paper":
-        panel = f"drawbox=x={margin}:y={top}:w={width - margin * 2}:h={panel_h}:color=0xE9D8BC@0.97:t=fill"
-        accent = f"drawbox=x={margin + 12}:y={top + 12}:w={max(6, int(width * 0.008))}:h={panel_h - 24}:color=0xD96A3B@1:t=fill"
-        title_color, eyebrow_color = "0x3B2B1D", "0xA74D2E"
-    elif style == "one_take":
-        panel = f"drawbox=x={margin}:y={top}:w={width - margin * 2}:h={int(panel_h * 0.76)}:color=0x07111E@0.56:t=fill"
-        accent = ""
-        title_color, eyebrow_color = "white", "0xB9D9EA"
-    else:
-        return ""
+    if headline and style in {"vox_explainer", "paper", "one_take"}:
+        eyebrow_file = output_dir / f"overlay_{index:03d}_eyebrow.txt"
+        headline_file = output_dir / f"overlay_{index:03d}_headline.txt"
+        eyebrow_file.write_text(eyebrow[:70], encoding="utf-8")
+        headline_file.write_text(headline[:90], encoding="utf-8")
+        eyebrow_path = _escape_filter_path(str(eyebrow_file.resolve()))
+        headline_path = _escape_filter_path(str(headline_file.resolve()))
 
-    text_y = top + int(panel_h * 0.22)
-    title_y = top + int(panel_h * 0.51)
-    filters = [panel]
-    if accent:
-        filters.append(accent)
-    fontfile = _fontfile_filter()
-    if eyebrow:
+        if style == "vox_explainer":
+            panel = f"drawbox=x={margin}:y={top}:w={width - margin * 2}:h={panel_h}:color=0x071B33@0.93:t=fill"
+            accent = f"drawbox=x={margin}:y={top}:w={max(8, int(width * 0.012))}:h={panel_h}:color=0xF5C542@1:t=fill"
+            title_color, eyebrow_color = "white", "0xF5C542"
+        elif style == "paper":
+            panel = f"drawbox=x={margin}:y={top}:w={width - margin * 2}:h={panel_h}:color=0xE9D8BC@0.97:t=fill"
+            accent = f"drawbox=x={margin + 12}:y={top + 12}:w={max(6, int(width * 0.008))}:h={panel_h - 24}:color=0xD96A3B@1:t=fill"
+            title_color, eyebrow_color = "0x3B2B1D", "0xA74D2E"
+        else:
+            panel = f"drawbox=x={margin}:y={top}:w={width - margin * 2}:h={int(panel_h * 0.76)}:color=0x07111E@0.56:t=fill"
+            accent = ""
+            title_color, eyebrow_color = "white", "0xB9D9EA"
+
+        text_y = top + int(panel_h * 0.22)
+        title_y = top + int(panel_h * 0.51)
+        filters.append(panel)
+        if accent:
+            filters.append(accent)
+        if eyebrow:
+            filters.append(
+                f"drawtext={fontfile}textfile='{eyebrow_path}':expansion=none:fontcolor={eyebrow_color}:fontsize={eyebrow_size}:x={margin + 28}:y={text_y}"
+            )
         filters.append(
-            f"drawtext={fontfile}textfile='{eyebrow_path}':expansion=none:fontcolor={eyebrow_color}:fontsize={eyebrow_size}:x={margin + 28}:y={text_y}"
+            f"drawtext={fontfile}textfile='{headline_path}':expansion=none:fontcolor={title_color}:fontsize={title_size}:x={margin + 28}:y={title_y}:shadowcolor=black@0.18:shadowx=1:shadowy=2"
         )
-    filters.append(
-        f"drawtext={fontfile}textfile='{headline_path}':expansion=none:fontcolor={title_color}:fontsize={title_size}:x={margin + 28}:y={title_y}:shadowcolor=black@0.18:shadowx=1:shadowy=2"
-    )
 
     callout = overlay.get("callout") if isinstance(overlay.get("callout"), dict) else {}
     callout_label = str(callout.get("label") or "").strip()
-    if callout_label:
+    if callout_label and style == "vox_explainer":
         callout_file = output_dir / f"overlay_{index:03d}_callout.txt"
         callout_file.write_text(callout_label[:24], encoding="utf-8")
         callout_path = _escape_filter_path(str(callout_file.resolve()))
