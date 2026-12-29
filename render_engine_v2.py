@@ -413,6 +413,8 @@ def build_job(short_id: str) -> Path:
         dst = public_assets / f"scene_{idx:02d}{render_src.suffix.lower()}"
         shutil.copy2(render_src, dst)
 
+        emoji_rel = None
+        emoji_sha = ""
         overlay = build_scene_overlay(
             creative_style,
             scene.get("segment", ""),
@@ -426,7 +428,9 @@ def build_job(short_id: str) -> Path:
                 twemoji_source = BASE / "assets" / "twemoji" / f"{twemoji_code}.png"
                 if twemoji_source.is_file() and twemoji_source.stat().st_size > 80:
                     emoji_rel = f"assets/twemoji_{twemoji_code}.png"
-                    shutil.copy2(twemoji_source, public_assets / f"twemoji_{twemoji_code}.png")
+                    emoji_target = public_assets / f"twemoji_{twemoji_code}.png"
+                    shutil.copy2(twemoji_source, emoji_target)
+                    emoji_sha = sha256(emoji_target)
                     overlay["emoji_asset"] = emoji_rel
 
         map_info = None
@@ -437,11 +441,14 @@ def build_job(short_id: str) -> Path:
                 base_dir=BASE,
             )
         map_rel = None
+        map_sha = ""
         if isinstance(map_info, dict):
             map_source = Path(str(map_info.get("path") or ""))
             if map_source.is_file() and map_source.stat().st_size > 1000:
                 map_rel = f"assets/map_scene_{idx:02d}.png"
-                shutil.copy2(map_source, public_assets / f"map_scene_{idx:02d}.png")
+                map_target = public_assets / f"map_scene_{idx:02d}.png"
+                shutil.copy2(map_source, map_target)
+                map_sha = sha256(map_target)
 
         effect = {
             "zoom_start": edit.get("zoom_start", 1.0),
@@ -454,12 +461,17 @@ def build_job(short_id: str) -> Path:
             "scene_id": str(scene.get("scene_id", scene.get("scene", idx))),
             "asset_path": str(src),
             "asset": rel,
+            "render_asset_sha256": sha256(dst),
+            "derived_asset": bool(processor_info.get("derived", False)),
+            "derived_asset_sha256": sha256(dst) if processor_info.get("derived") else "",
             "asset_type": "video" if source_is_video else "image",
             "cutout": bool(processor_info.get("cutout", False)),
             "derived_asset": bool(processor_info.get("derived", False)),
             "image_processors": processor_info.get("processors", []),
             "image_processor_warning": processor_info.get("warning"),
             "map_asset": map_rel,
+            "map_asset_sha256": map_sha,
+            "emoji_asset_sha256": emoji_sha,
             "map_label": str(map_info.get("country", "")) if isinstance(map_info, dict) else "",
             "map_source": str(map_info.get("source", "")) if isinstance(map_info, dict) else "",
             "map_attribution": str(map_info.get("attribution", "")) if isinstance(map_info, dict) else "",
