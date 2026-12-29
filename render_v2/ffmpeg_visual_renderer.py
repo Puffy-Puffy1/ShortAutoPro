@@ -198,7 +198,7 @@ def _color_lut_filter() -> str:
 def _fontfile_filter() -> str:
     requested = os.getenv("SAP_FONT_FILE", "").strip()
     family = os.getenv("SAP_STUDIO_FONT", "Montserrat").strip().lower()
-    root = Path.home() / ".local" / "share" / "fonts" / "ShortAutoPro"
+    root = Path(os.getenv("SAP_FONT_INSTALL_DIR", Path.home() / ".local" / "share" / "fonts" / "ShortAutoPro")).expanduser()
     preferred = "Poppins-Bold.ttf" if family.startswith("poppins") else "Montserrat[wght].ttf"
     alternate = "Montserrat[wght].ttf" if preferred.startswith("Poppins") else "Poppins-Bold.ttf"
     candidates = [Path(requested).expanduser()] if requested else []
