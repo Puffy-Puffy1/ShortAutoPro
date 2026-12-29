@@ -31,6 +31,8 @@ from typing import Any
 from subprocess_guard import run_group
 from render_v2.ffmpeg_visual_renderer import render_visual_ffmpeg
 from creative_style_profiles import build_scene_overlay, continuous_camera_effect, normalize_creative_style, style_settings
+from map_scene_overlay import render_country_map
+from optional_visual_processors import process_image_for_render
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", Path.home() / "ShortAutoPro")).resolve()
 RENDER_PROJECT = Path(__file__).resolve().parent / "render_v2"
@@ -362,6 +364,8 @@ def build_job(short_id: str) -> Path:
         return job
     public_assets = job / "public" / "assets"
     public_assets.mkdir(parents=True, exist_ok=True)
+    derived_assets = job / "derived_assets"
+    derived_assets.mkdir(parents=True, exist_ok=True)
     (job / "audio").mkdir(parents=True, exist_ok=True)
     frozen_scenes = []
     t = 0.0
@@ -380,9 +384,65 @@ def build_job(short_id: str) -> Path:
         name = src.name.lower()
         if any(token in name for token in ("slate","placeholder","neutral_editorial","editorial_reuse")):
             raise RuntimeError(f"REAL_MEDIA_MISSING:scene_{idx:02d}")
-        rel = f"assets/scene_{idx:02d}{src.suffix.lower()}"
-        dst = public_assets / f"scene_{idx:02d}{src.suffix.lower()}"
-        shutil.copy2(src, dst)
+        source_is_video = src.suffix.lower() in {".mp4", ".mov", ".webm", ".mkv"}
+        render_src = src
+        processor_info: dict[str, Any] = {"derived": False, "processors": []}
+        if not source_is_video:
+            try:
+                processor_info = process_image_for_render(
+                    src,
+                    derived_assets / "processed",
+                    creative_style=creative_style,
+                    scene=scene,
+                )
+                candidate = Path(str(processor_info.get("path") or src)).expanduser().resolve()
+                if candidate.is_file() and candidate.stat().st_size > 1000:
+                    render_src = candidate
+            except Exception as exc:
+                print(
+                    "OPTIONAL_IMAGE_PROCESSOR_SKIPPED "
+                    f"scene={idx} error={type(exc).__name__}:{str(exc)[:160]}"
+                )
+                processor_info = {
+                    "derived": False,
+                    "processors": [],
+                    "warning": f"{type(exc).__name__}:{str(exc)[:180]}",
+                }
+
+        rel = f"assets/scene_{idx:02d}{render_src.suffix.lower()}"
+        dst = public_assets / f"scene_{idx:02d}{render_src.suffix.lower()}"
+        shutil.copy2(render_src, dst)
+
+        overlay = build_scene_overlay(
+            creative_style,
+            scene.get("segment", ""),
+            idx,
+            narrative_role=str(scene.get("narrative_role", "")),
+            visual_mode=str(scene.get("visual_mode", "")),
+        )
+        if isinstance(overlay.get("callout"), dict):
+            twemoji_code = str(overlay["callout"].get("twemoji_code") or "")
+            if twemoji_code:
+                twemoji_source = BASE / "assets" / "twemoji" / f"{twemoji_code}.png"
+                if twemoji_source.is_file() and twemoji_source.stat().st_size > 80:
+                    emoji_rel = f"assets/twemoji_{twemoji_code}.png"
+                    shutil.copy2(twemoji_source, public_assets / f"twemoji_{twemoji_code}.png")
+                    overlay["emoji_asset"] = emoji_rel
+
+        map_info = None
+        if os.getenv("SAP_MAP_OVERLAYS", "auto").strip().lower() not in {"0", "false", "off", "none"}:
+            map_info = render_country_map(
+                scene,
+                derived_assets / "maps" / f"map_scene_{idx:02d}.png",
+                base_dir=BASE,
+            )
+        map_rel = None
+        if isinstance(map_info, dict):
+            map_source = Path(str(map_info.get("path") or ""))
+            if map_source.is_file() and map_source.stat().st_size > 1000:
+                map_rel = f"assets/map_scene_{idx:02d}.png"
+                shutil.copy2(map_source, public_assets / f"map_scene_{idx:02d}.png")
+
         effect = {
             "zoom_start": edit.get("zoom_start", 1.0),
             "zoom_end": edit.get("zoom_end", edit.get("zoom_start", 1.0)),
@@ -390,12 +450,19 @@ def build_job(short_id: str) -> Path:
         }
         if creative_style == "one_take":
             effect.update(continuous_camera_effect(t / duration, (t + logical) / duration))
-        overlay = build_scene_overlay(creative_style, scene.get("segment", ""), idx)
         frozen_scenes.append({
             "scene_id": str(scene.get("scene_id", scene.get("scene", idx))),
             "asset_path": str(src),
             "asset": rel,
-            "asset_type": "video" if src.suffix.lower() in {".mp4",".mov",".webm",".mkv"} else "image",
+            "asset_type": "video" if source_is_video else "image",
+            "cutout": bool(processor_info.get("cutout", False)),
+            "derived_asset": bool(processor_info.get("derived", False)),
+            "image_processors": processor_info.get("processors", []),
+            "image_processor_warning": processor_info.get("warning"),
+            "map_asset": map_rel,
+            "map_label": str(map_info.get("country", "")) if isinstance(map_info, dict) else "",
+            "map_source": str(map_info.get("source", "")) if isinstance(map_info, dict) else "",
+            "map_attribution": str(map_info.get("attribution", "")) if isinstance(map_info, dict) else "",
             "duration": round(logical, 6),
             "start_time": round(t, 6),
             "end_time": round(t + logical, 6),
