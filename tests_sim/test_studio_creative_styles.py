@@ -110,7 +110,7 @@ class CreativeStyleTests(unittest.TestCase):
     def test_caption_headers_are_themed_without_changing_default(self):
         with patch.dict(os.environ, {"SAP_STUDIO_STYLE": "paper", "SAP_STUDIO_WIDTH": "1080", "SAP_STUDIO_HEIGHT": "1920"}):
             paper = style_header()
-        self.assertIn("Style: Dynamic,DejaVu Sans,66", paper)
+        self.assertIn("Style: Dynamic,Montserrat,66", paper)
         self.assertIn("&H003B2B1D", paper)
         with patch.dict(os.environ, {"SAP_STUDIO_STYLE": "vox_explainer", "SAP_STUDIO_WIDTH": "1080", "SAP_STUDIO_HEIGHT": "1920"}):
             vox = style_header()
