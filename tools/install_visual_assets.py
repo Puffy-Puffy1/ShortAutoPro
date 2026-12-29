@@ -19,10 +19,17 @@ FONTS = {
     "Montserrat[wght].ttf": (
         "https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf",
         "https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/OFL.txt",
+        "Montserrat-OFL.txt",
     ),
-    "Poppins[wght].ttf": (
-        "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins%5Bwght%5D.ttf",
+    "Poppins-Regular.ttf": (
+        "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-Regular.ttf",
         "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/OFL.txt",
+        "Poppins-OFL.txt",
+    ),
+    "Poppins-Bold.ttf": (
+        "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-Bold.ttf",
+        "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/OFL.txt",
+        "Poppins-OFL.txt",
     ),
 }
 EMOJI_CODES = ("1f4a1", "1f50d", "1f4cd", "26a1", "2728", "27a1")
@@ -52,7 +59,7 @@ def _download(url: str, destination: Path, *, max_bytes: int = 12 * 1024 * 1024)
 def install_fonts() -> int:
     FONT_DIR.mkdir(parents=True, exist_ok=True)
     installed = 0
-    for filename, (font_url, license_url) in FONTS.items():
+    for filename, (font_url, license_url, license_filename) in FONTS.items():
         target = FONT_DIR / filename
         if not target.is_file() or target.stat().st_size < 30_000:
             _download(font_url, target)
@@ -61,7 +68,7 @@ def install_fonts() -> int:
         if magic not in {b"\x00\x01\x00\x00", b"OTTO", b"true"}:
             target.unlink(missing_ok=True)
             raise RuntimeError(f"arquivo de fonte inválido: {filename}")
-        license_path = FONT_DIR / (filename.split("[", 1)[0] + "-OFL.txt")
+        license_path = FONT_DIR / license_filename
         if not license_path.is_file():
             _download(license_url, license_path, max_bytes=128 * 1024)
         installed += 1
