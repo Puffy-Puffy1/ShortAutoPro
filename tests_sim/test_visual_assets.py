@@ -16,6 +16,7 @@ from cc0_sfx_library import load_library, resolve_events
 from creative_style_profiles import build_scene_overlay
 from kokoro_tts_adapter import PT_BR_VOICES
 from map_scene_overlay import (
+    render_country_map,
     _country_from_scene,
     _write_png,
     _project,
@@ -24,6 +25,7 @@ from map_scene_overlay import (
 )
 from optional_visual_processors import process_image_for_render
 from tools.render_lucide_icons import ICONS, render_all
+from tools.install_visual_assets import FONTS
 from render_v2.ffmpeg_visual_renderer import _color_lut_filter, _fontfile_filter
 
 
@@ -87,6 +89,13 @@ class VisualMediaAssetTests(unittest.TestCase):
                 expression = _fontfile_filter()
             self.assertIn("Poppins", expression)
 
+    def test_google_fonts_install_manifest_uses_existing_distribution_files(self):
+        self.assertIn("Montserrat[wght].ttf", FONTS)
+        self.assertIn("Poppins-Regular.ttf", FONTS)
+        self.assertIn("Poppins-Bold.ttf", FONTS)
+        self.assertNotIn("Poppins[wght].ttf", FONTS)
+        self.assertTrue(all(len(value) == 3 for value in FONTS.values()))
+
     def test_vox_callouts_map_roles_to_lucide_and_twemoji(self):
         cases = [
             ("evidence", "document", "search", "1f50d"),
@@ -114,6 +123,28 @@ class VisualMediaAssetTests(unittest.TestCase):
         }
         self.assertIs(_country_from_scene({"segment": "História em Imperatriz"}, [feature]), feature)
         self.assertIsNone(_country_from_scene({"segment": "A invenção da máquina"}, [feature]))
+
+    def test_natural_earth_map_is_cached_per_country_and_dataset(self):
+        feature = {
+            "type": "Feature",
+            "properties": {"ADMIN": "Brazil", "NAME": "Brazil", "LABEL_X": -52.0, "LABEL_Y": -10.0},
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [[[-74, -34], [-34, -34], [-34, 5], [-74, 5], [-74, -34]]],
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            output_a = base / "renders" / "map_a.png"
+            output_b = base / "renders" / "map_b.png"
+            with patch("map_scene_overlay._fetch_geojson", return_value={"features": [feature]}) as fetch:
+                first = render_country_map({"segment": "História do Brasil"}, output_a, base_dir=base)
+                second = render_country_map({"segment": "História do Brasil"}, output_b, base_dir=base)
+            self.assertEqual(first["country"], "Brazil")
+            self.assertFalse(first["render_cache_hit"])
+            self.assertTrue(second["render_cache_hit"])
+            self.assertEqual(fetch.call_count, 1)
+            self.assertEqual(output_a.read_bytes(), output_b.read_bytes())
 
     def test_map_png_writer_creates_small_valid_rgb_png(self):
         with tempfile.TemporaryDirectory() as tmp:
