@@ -13,7 +13,7 @@ from creative_style_profiles import (
     normalize_creative_style,
     style_settings,
 )
-from render_v2.ffmpeg_visual_renderer import _build_xfade_filter_chain, _overlay_filters
+from render_v2.ffmpeg_visual_renderer import _ffmpeg_has_drawtext, _build_xfade_filter_chain, _overlay_filters
 from studio_config import build_studio_config
 from subtitle_style_policy import style_header
 
@@ -65,6 +65,17 @@ class CreativeStyleTests(unittest.TestCase):
         self.assertIn("offset=3.800000", graph)
         self.assertEqual(graph.count("xfade="), 2)
 
+    def test_overlay_filters_gracefully_fall_back_without_drawtext(self):
+        with tempfile.TemporaryDirectory() as tmp, patch(
+            "render_v2.ffmpeg_visual_renderer._ffmpeg_has_drawtext", return_value=False
+        ):
+            filters = _overlay_filters(
+                {"overlay": {"eyebrow": "VOX", "headline": "Título de teste"}},
+                "vox_explainer", 1080, 1920, Path(tmp), 1,
+            )
+        self.assertIn("drawbox=", filters)
+        self.assertNotIn("drawtext=", filters)
+
     @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is required for native filter smoke tests")
     def test_vox_and_paper_overlay_filters_compile_with_ffmpeg(self):
         for style in ("vox_explainer", "paper", "one_take"):
@@ -73,7 +84,11 @@ class CreativeStyleTests(unittest.TestCase):
                     "overlay": {"eyebrow": "EXPLICAÇÃO · 01", "headline": "Como a energia chega até sua casa."}
                 }
                 filters = _overlay_filters(scene, style, 1080, 1920, Path(tmp), 1)
-                self.assertIn("drawtext=", filters)
+                if _ffmpeg_has_drawtext():
+                    self.assertIn("drawtext=", filters)
+                else:
+                    self.assertNotIn("drawtext=", filters)
+                    self.assertIn("drawbox=", filters)
                 result = subprocess.run(
                     [
                         "ffmpeg", "-hide_banner", "-loglevel", "error",
