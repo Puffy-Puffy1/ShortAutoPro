@@ -415,6 +415,8 @@ def build_job(short_id: str) -> Path:
 
         emoji_rel = None
         emoji_sha = ""
+        lucide_rel = None
+        lucide_sha = ""
         overlay = build_scene_overlay(
             creative_style,
             scene.get("segment", ""),
@@ -432,6 +434,16 @@ def build_job(short_id: str) -> Path:
                     shutil.copy2(twemoji_source, emoji_target)
                     emoji_sha = sha256(emoji_target)
                     overlay["emoji_asset"] = emoji_rel
+
+        if isinstance(overlay.get("callout"), dict):
+            icon_name = str(overlay["callout"].get("icon") or "")
+            icon_source = BASE / "assets" / "lucide" / f"{icon_name}.png"
+            if icon_name and icon_source.is_file() and icon_source.stat().st_size > 80:
+                lucide_rel = f"assets/lucide_{icon_name}.png"
+                lucide_target = public_assets / f"lucide_{icon_name}.png"
+                shutil.copy2(icon_source, lucide_target)
+                lucide_sha = sha256(lucide_target)
+                overlay["lucide_asset"] = lucide_rel
 
         map_info = None
         if os.getenv("SAP_MAP_OVERLAYS", "auto").strip().lower() not in {"0", "false", "off", "none"}:
@@ -471,6 +483,7 @@ def build_job(short_id: str) -> Path:
             "map_asset": map_rel,
             "map_asset_sha256": map_sha,
             "emoji_asset_sha256": emoji_sha,
+            "lucide_asset_sha256": lucide_sha,
             "map_label": str(map_info.get("country", "")) if isinstance(map_info, dict) else "",
             "map_source": str(map_info.get("source", "")) if isinstance(map_info, dict) else "",
             "map_attribution": str(map_info.get("attribution", "")) if isinstance(map_info, dict) else "",
