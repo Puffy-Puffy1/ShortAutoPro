@@ -203,6 +203,14 @@ def render_country_map(scene: dict[str, Any], output: Path, *,
     """Render a 480x250 highlighted-country map only when a country is grounded."""
     if os.getenv("SAP_MAP_OVERLAYS", "auto").strip().lower() in {"0", "false", "off", "none"}:
         return None
+    haystack = _normal(" | ".join(
+        str(scene.get(key) or "") for key in (
+            "location", "country", "region", "query", "main_subject", "segment", "environment"
+        )
+    ))
+    known_place_terms = tuple(ALIASES) + tuple(CITY_COUNTRIES)
+    if not any(term in haystack for term in known_place_terms):
+        return None
     base = (base_dir or Path(os.getenv("SHORTAUTOPRO_BASE", Path.home() / "ShortAutoPro"))).resolve()
     cache = base / "cache" / "natural-earth" / "ne_110m_admin_0_countries.geojson"
     try:
