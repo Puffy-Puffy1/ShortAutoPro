@@ -181,7 +181,12 @@ def _color_lut_filter() -> str:
     if not candidate.is_absolute():
         if candidate.suffix.lower() != ".cube":
             candidate = candidate.with_suffix(".cube")
-        candidate = Path(os.getenv("SHORTAUTOPRO_BASE", Path.home() / "ShortAutoPro")) / "assets" / "luts" / candidate.name
+        configured_base = Path(os.getenv("SHORTAUTOPRO_BASE", Path.home() / "ShortAutoPro"))
+        candidates = [
+            configured_base / "assets" / "luts" / candidate.name,
+            Path(__file__).resolve().parents[1] / "assets" / "luts" / candidate.name,
+        ]
+        candidate = next((item for item in candidates if item.is_file()), candidates[0])
     candidate = candidate.resolve()
     if candidate.suffix.lower() != ".cube" or not candidate.is_file():
         raise RuntimeError(f"COLOR_LUT_MISSING:{candidate}")
