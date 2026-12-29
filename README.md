@@ -79,6 +79,32 @@ Como a coleta é amostral, processos extremamente curtos podem não ser observad
 Os perfis criados antes da inclusão dessa telemetria não recebem CPU/RAM
 retroativamente: gere uma nova produção para obter esses campos.
 
+## Ferramentas de áudio e renderização
+
+O pipeline canônico já utiliza **FFmpeg/FFprobe** para edição, codificação e validação e **Whisper.cpp** para transcrição local. O áudio usa Piper local por padrão e aceita **Edge TTS** opcional para vozes neurais online (`SAP_TTS_ENGINE=edge`, voz padrão `pt-BR-FranciscaNeural`). Edge TTS requer internet; Piper continua disponível para produção offline.
+
+O Render V2 mantém Remotion (desktop) e FFmpeg (Android/Termux) como backends suportados. HyperFrames 0.10.59 está isolado como protótipo experimental, sem seleção pelo Render V2, até validar o formato real de projeto/timeline, CLI, sincronização e saída em um runner desktop. Não configure `SAP_RENDER_V2_BACKEND=hyperframes` nesta versão. Em todos os backends suportados, áudio, validação FFprobe e gates de release continuam no pipeline canônico.
+
+## Visual Media Toolchain
+
+LUTs .cube, Montserrat/Poppins, Lucide/Twemoji, mapas Natural Earth, efeitos CC0 e processadores opcionais de TTS/recorte/upscale/denoise estão documentados em [Visual Media Toolchain](docs/VISUAL_MEDIA_TOOLCHAIN.md). Os processadores pesados ficam desligados até opt-in explícito.
+
+## Novos formatos criativos do Studio
+
+O Studio inclui três perfis curtos nativos: **Vox Explainer** (explicação editorial com títulos e evidências), **Paper** (painéis com aparência de papel recortado e diorama) e **One Take** (movimento de câmera contínuo com transições sobrepostas). Eles usam o mesmo pipeline canônico, assets validados, áudio, legendas, renderizadores Remotion/FFmpeg e gates de QA; não criam um segundo gerador de vídeo.
+
+Exemplos:
+
+```bash
+python main.py studio --format short --duration 45 --theme "como funciona a energia solar" --style vox_explainer
+python main.py studio --format short --duration 30 --theme "como funciona uma usina" --style paper
+python main.py studio --format short --duration 45 --theme "apresentação de produto" --style one_take
+```
+
+Paper usa a mesma faixa do Studio: 30, 45 ou 60 segundos. Os três estilos são apenas para Shorts; vídeos longos continuam usando os estilos tradicionais. One Take é uma implementação original do ShortAutoPro com movimento progressivo e dissolvências; ela não incorpora o código do projeto onetake, cuja licença PolyForm Noncommercial 1.0.0 não permite uso comercial. O perfil Paper também é uma implementação própria, sem reutilizar personagens, imagens ou arquivos de skills de terceiros.
+
+Detalhes da implementação, compatibilidade e limites: [Perfis criativos do Studio](docs/CREATIVE_STYLES.md).
+
 ## Long-form CLI e geração local opcional
 
 O comando `python main.py longform` é um runtime separado do Studio. A versão atual exige `GEMINI_API_KEY`, Piper, FFmpeg e FFprobe, além de acesso à internet para verificação de assunto e fontes. Portanto, **não é um fluxo totalmente offline nem o mesmo modo gratuito padrão do Studio**.

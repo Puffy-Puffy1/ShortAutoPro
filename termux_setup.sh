@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 
 BASE="${SHORTAUTOPRO_BASE:-$HOME/ShortAutoPro}"
+export SHORTAUTOPRO_BASE="$BASE"
 WHISPER_DIR="${WHISPER_DIR:-$HOME/whisper.cpp}"
 VOICE_DIR="$BASE/piper/voice"
 WHISPER_CLI="$WHISPER_DIR/build/bin/whisper-cli"
@@ -33,13 +34,16 @@ esac
 
 log "Instalando ferramentas gratuitas do repositório Termux..."
 pkg update -y
-pkg install -y python ffmpeg git cmake clang make pkg-config curl wget coreutils
+pkg install -y python ffmpeg git cmake clang make pkg-config curl wget coreutils fontconfig
+
+log "Instalando fontes e ícones leves (Montserrat/Poppins + Twemoji)..."
+python "$BASE/tools/install_visual_assets.py" --all || log "AVISO: fontes ou ícones opcionais não foram instalados; o projeto seguirá com fontes e gráficos do sistema."
 
 log "Criando config.sh local sem sobrescrever configurações existentes..."
 python "$BASE/tools/ensure_local_config.py" --base "$BASE"
 
 log "Instalando dependência Python usada pela pesquisa pública..."
-python -m pip install --upgrade requests
+python -m pip install --upgrade requests edge-tts
 
 log "Preparando Whisper.cpp (código aberto, processamento local)..."
 if [ ! -d "$WHISPER_DIR/.git" ]; then

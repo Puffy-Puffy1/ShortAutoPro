@@ -184,6 +184,7 @@ def choose_profile(number, visual_mode, shot_type, kind):
 
 def build_plan(scenes, media_dir):
     plan = []
+    studio_style = os.getenv("SAP_STUDIO_STYLE", "documentary").strip().lower()
     for scene in scenes:
         number = int(scene["scene"])
         visual_mode = str(scene.get("visual_mode", "environment")).strip().lower()
@@ -191,6 +192,27 @@ def build_plan(scenes, media_dir):
         media = locate_media(media_dir, number)
         kind = media_type(media)
         profile_name, profile = choose_profile(number, visual_mode, shot_type, kind)
+        profile = dict(profile)
+        if studio_style == "vox_explainer":
+            if visual_mode in {"document", "evidence", "map_context", "archive"} or shot_type in {"detail", "overhead"}:
+                profile_name = "vox_evidence_push"
+                profile.update({"zoom_start": 1.0, "zoom_end": 1.055, "pan": "center", "intensity": 2})
+            else:
+                profile_name = "vox_editorial_drift"
+                profile.update({"zoom_start": 1.01, "zoom_end": 1.045, "pan": "right" if number % 2 else "left", "intensity": 2})
+        elif studio_style == "paper":
+            profile_name = "paper_diorama_hold"
+            profile.update({"zoom_start": 1.0, "zoom_end": 1.018, "pan": "center", "intensity": 1})
+        elif studio_style == "one_take":
+            progress_start = (number - 1) / max(1, EXPECTED_SCENES)
+            progress_end = number / max(1, EXPECTED_SCENES)
+            profile_name = "continuous_camera_path"
+            profile.update({
+                "zoom_start": 1.015 + 0.045 * progress_start,
+                "zoom_end": 1.015 + 0.045 * progress_end,
+                "pan": "continuous",
+                "intensity": 2,
+            })
         plan.append({
             "scene": number,
             "visual_mode": visual_mode,
@@ -203,10 +225,11 @@ def build_plan(scenes, media_dir):
             "zoom_end": profile["zoom_end"],
             "pan": profile["pan"],
             "intensity": profile["intensity"],
+            "creative_style": studio_style,
         })
     for index in range(2, len(plan)):
         current = plan[index]["motion_profile"]
-        if current == plan[index-1]["motion_profile"] == plan[index-2]["motion_profile"] and current not in {"native_video", "static_hold", "document_push", "detail_hold", "portrait_push"}:
+        if current == plan[index-1]["motion_profile"] == plan[index-2]["motion_profile"] and current not in {"native_video", "static_hold", "document_push", "detail_hold", "portrait_push", "paper_diorama_hold", "continuous_camera_path", "vox_evidence_push", "vox_editorial_drift"}:
             if current in {"slow_pan_left", "wide_drift_left"}:
                 replacement = "slow_pan_right" if current == "slow_pan_left" else "wide_drift_right"
                 plan[index]["motion_profile"] = replacement

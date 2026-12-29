@@ -130,6 +130,9 @@ def fallback_local_scenes(texto, quantidade):
         "nature": "nature visual scene",
         "technology": "technology visual scene",
         "minimal": "minimal editorial illustration",
+        "vox_explainer": "editorial explainer documentary visual with clear evidence framing",
+        "paper": "layered paper-cut diorama illustration with tactile paper texture",
+        "one_take": "cinematic continuous-movement composition with consistent camera direction",
     }
     suffix = style_terms.get(style, "documentary photography")
     cenas = []

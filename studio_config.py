@@ -12,6 +12,8 @@ import re
 import unicodedata
 from typing import Any
 
+from creative_style_profiles import CREATIVE_STYLES, normalize_creative_style
+
 SHORT_DURATIONS = (30, 45, 60)
 LONG_DURATIONS_MINUTES = (10, 15, 20)
 VIDEO_STYLES = {
@@ -29,6 +31,7 @@ VIDEO_STYLES = {
     "nature",
     "technology",
 }
+VIDEO_STYLES.update(CREATIVE_STYLES)
 STYLES = VIDEO_STYLES | {"auto"}
 
 
@@ -104,6 +107,7 @@ def build_studio_config(
         raise ValueError("formato deve ser 'short' ou 'long'")
 
     requested_style = str(style or "auto").strip().lower()
+    requested_style = normalize_creative_style(requested_style) or requested_style
     if requested_style not in STYLES:
         raise ValueError("estilo não suportado")
 
@@ -116,6 +120,8 @@ def build_studio_config(
         theme=clean_theme,
         exact_topic=clean_exact_topic,
     )
+    if kind == "long" and selected_style in CREATIVE_STYLES:
+        raise ValueError("Vox Explainer, Paper e One Take são perfis curtos; vídeos longos usam os estilos tradicionais.")
 
     if kind == "short":
         seconds = 45 if duration is None else int(duration)
@@ -202,6 +208,9 @@ def apply_studio_config(config: dict[str, Any]) -> None:
         "SAP_STUDIO_STYLE": str(config["style"]),
         "SAP_RENDER_V2_PRESET": str(config["render_preset"]),
         "SAP_RENDER_V2_CRF": str(int(config["render_crf"])),
+        "SAP_STUDIO_FONT": os.getenv("SAP_STUDIO_FONT", "Montserrat").strip() or "Montserrat",
+        "SAP_COLOR_LUT": os.getenv("SAP_COLOR_LUT", "cinematic_soft").strip() or "cinematic_soft",
+        "SAP_MAP_OVERLAYS": os.getenv("SAP_MAP_OVERLAYS", "auto").strip() or "auto",
         "SHORT_TARGET_DURATION_SECONDS": str(int(config["duration_seconds"])),
         "SHORT_QTD_CENAS": str(int(config["scene_count"])),
         "SAP_MIN_FREE_GB": "2.5" if config["format"] == "long" else "1.2",

@@ -12,7 +12,7 @@ import os
 import re
 
 
-DEFAULT_FONT = "DejaVu Sans"
+DEFAULT_FONT = os.getenv("SAP_STUDIO_FONT", "Montserrat").strip() or "Montserrat"
 
 
 def _clean_word(value):
@@ -96,8 +96,19 @@ def style_header(font_name=DEFAULT_FONT):
     font = str(font_name or DEFAULT_FONT).replace(",", " ").strip() or DEFAULT_FONT
     width, height = _studio_resolution()
     landscape = width >= height
+    studio_style = os.getenv("SAP_STUDIO_STYLE", "documentary").strip().lower()
     font_size = 42 if landscape else 66
     outline = 3 if landscape else 4
+    border_style = 1
+    primary = "&H00FFFFFF"
+    outline_colour = "&H00000000"
+    back_colour = "&H90000000"
+    if studio_style == "vox_explainer":
+        border_style, outline = 3, 9
+        primary, outline_colour, back_colour = "&H00FFFFFF", "&H00071B33", "&H00071B33"
+    elif studio_style == "paper":
+        border_style, outline = 3, 11
+        primary, outline_colour, back_colour = "&H003B2B1D", "&H00E9D8BC", "&H00E9D8BC"
     margin_lr = max(35, round(width * (0.047 if landscape else 0.102)))
     margin_v = max(55, round(height * 0.148))
     return f"""[Script Info]
@@ -109,7 +120,7 @@ WrapStyle: 2
 
 [V4+ Styles]
 Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding
-Style: Dynamic,{font},{font_size},&H00FFFFFF,&H00D9E7FF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,{outline},0,2,{margin_lr},{margin_lr},{margin_v},1
+Style: Dynamic,{font},{font_size},{primary},&H00D9E7FF,{outline_colour},{back_colour},-1,0,0,0,100,100,0,0,{border_style},{outline},0,2,{margin_lr},{margin_lr},{margin_v},1
 
 [Events]
 Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text

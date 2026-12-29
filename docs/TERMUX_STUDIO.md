@@ -68,6 +68,41 @@ Assunto exato (não use junto com `--theme`):
 python main.py studio --format long --duration 10 --topic "Apollo 11" --style historical
 ```
 
+## Voz neural e ferramentas de mídia
+
+O pipeline já usa **FFmpeg/FFprobe** para montagem, codificação e validação e **Whisper.cpp** para transcrição local. O instalador prepara o Whisper.cpp e o modelo base; não é necessário instalar outro Whisper por cima.
+
+O motor de voz padrão continua sendo **Piper**, que funciona localmente. Também há suporte opcional ao **Edge TTS**, que gera vozes neurais online e exige conexão com a internet. Para ativá-lo, edite o `config.sh` local:
+
+```bash
+export SAP_TTS_ENGINE="edge"
+export SAP_EDGE_TTS_VOICE="pt-BR-FranciscaNeural"
+export SAP_EDGE_TTS_RATE="+0%"
+export SAP_EDGE_TTS_PITCH="+0Hz"
+```
+
+Para voltar ao Piper local, use `SAP_TTS_ENGINE="piper"`. O modo `auto` prefere Piper e só seleciona Edge TTS quando Piper não está disponível. O texto de narração é enviado ao serviço online quando Edge TTS é escolhido; não use essa opção para conteúdo que precise permanecer offline. A escolha do motor e da voz fica registrada no relatório de áudio.
+
+**HyperFrames 0.10.59** permanece isolado como protótipo experimental. O Render V2 não o seleciona nem o importa no caminho de execução. Ainda falta validar o formato real do projeto/timeline, comandos CLI, sincronização de cenas, legendas, frame rate e saída em runner desktop. Não defina `SAP_RENDER_V2_BACKEND="hyperframes"` nesta versão. Os backends suportados continuam sendo Remotion no desktop e FFmpeg no Android/Termux.
+
+## Perfis criativos do Studio
+
+Os novos perfis usam o pipeline canônico e são selecionados com --style:
+
+- vox_explainer: explicação factual em ritmo editorial, com títulos derivados do próprio roteiro, painel escuro e destaque amarelo.
+- paper: painel com aparência de papel, borda de recorte, legenda em cartão e transição wipe. O perfil aceita os três tempos de Short do Studio: 30, 45 ou 60 segundos.
+- one_take: movimento de câmera com progressão entre cenas e dissolvências para reduzir a sensação de slideshow. É uma implementação própria; não é uma única tomada filmada de verdade.
+
+Exemplos:
+
+```bash
+python main.py studio --format short --duration 45 --theme "como funciona a energia solar" --style vox_explainer
+python main.py studio --format short --duration 30 --theme "como funciona uma usina" --style paper
+python main.py studio --format short --duration 45 --theme "apresentação de produto" --style one_take
+```
+
+Os três perfis só aceitam Shorts. Os títulos de cena são extraídos do segmento do roteiro já aprovado e não criam dados, fontes ou afirmações novas. No Termux, o estilo é aplicado pelo renderizador nativo FFmpeg; no desktop, pelo Remotion.
+
 ## O que significa “gratuito”
 
 O modo gratuito é o padrão e desativa a chave Gemini. Voz, transcrição e montagem são executadas localmente com Piper, Whisper.cpp e FFmpeg. Pesquisa e obtenção de mídia ainda precisam de internet e dependem de serviços/fontes gratuitos disponíveis. Algumas fontes opcionais podem exigir chave; nenhuma chave paga é obrigatória para o modo gratuito. Dados móveis e armazenamento do aparelho continuam sendo custos do usuário.

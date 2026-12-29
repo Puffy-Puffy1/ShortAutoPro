@@ -30,6 +30,9 @@ from typing import Any
 
 from subprocess_guard import run_group
 from render_v2.ffmpeg_visual_renderer import render_visual_ffmpeg
+from creative_style_profiles import build_scene_overlay, continuous_camera_effect, normalize_creative_style, style_settings
+from map_scene_overlay import render_country_map
+from optional_visual_processors import process_image_for_render
 
 BASE = Path(os.getenv("SHORTAUTOPRO_BASE", Path.home() / "ShortAutoPro")).resolve()
 RENDER_PROJECT = Path(__file__).resolve().parent / "render_v2"
@@ -241,6 +244,9 @@ def choose_render_id(job_root: Path) -> str:
 
 def build_job(short_id: str) -> Path:
     short_id = validate_short_id(short_id)
+    requested_style = str(os.getenv("SAP_STUDIO_STYLE", "documentary") or "documentary").strip().lower()
+    creative_style = normalize_creative_style(requested_style) or requested_style
+    creative_settings = style_settings(creative_style)
     root = BASE / "render_jobs" / short_id
     render_id = choose_render_id(root)
     existing_job = root / render_id
@@ -253,6 +259,8 @@ def build_job(short_id: str) -> Path:
         and read_json(existing_state).get("status") == "PASSED"
     ):
         meta = read_json(existing_job / "job.json")
+        if str(meta.get("creative_style", "documentary")) != creative_style:
+            raise RuntimeError("RENDER_RESUME_STYLE_MISMATCH: use um novo SHORT_ID para trocar o estilo")
         if meta.get("short_id") != short_id or meta.get("render_id") != render_id:
             raise RuntimeError("RENDER_RESUME_INVALID:passed_identity")
         return existing_job
@@ -340,6 +348,8 @@ def build_job(short_id: str) -> Path:
             raise RuntimeError("RENDER_RESUME_INVALID:timeline_short_id")
         if job_meta.get("render_id") != render_id:
             raise RuntimeError("RENDER_RESUME_INVALID:render_id")
+        if str(job_meta.get("creative_style", "documentary")) != creative_style:
+            raise RuntimeError("RENDER_RESUME_STYLE_MISMATCH: use um novo SHORT_ID para trocar o estilo")
         validate_ass_contract(ass)
         frozen_existing = job / "subtitles" / f"{short_id}.ass"
         if not frozen_existing.is_file():
@@ -354,6 +364,8 @@ def build_job(short_id: str) -> Path:
         return job
     public_assets = job / "public" / "assets"
     public_assets.mkdir(parents=True, exist_ok=True)
+    derived_assets = job / "derived_assets"
+    derived_assets.mkdir(parents=True, exist_ok=True)
     (job / "audio").mkdir(parents=True, exist_ok=True)
     frozen_scenes = []
     t = 0.0
@@ -372,14 +384,113 @@ def build_job(short_id: str) -> Path:
         name = src.name.lower()
         if any(token in name for token in ("slate","placeholder","neutral_editorial","editorial_reuse")):
             raise RuntimeError(f"REAL_MEDIA_MISSING:scene_{idx:02d}")
-        rel = f"assets/scene_{idx:02d}{src.suffix.lower()}"
-        dst = public_assets / f"scene_{idx:02d}{src.suffix.lower()}"
-        shutil.copy2(src, dst)
+        source_is_video = src.suffix.lower() in {".mp4", ".mov", ".webm", ".mkv"}
+        render_src = src
+        processor_info: dict[str, Any] = {"derived": False, "processors": []}
+        if not source_is_video:
+            try:
+                processor_info = process_image_for_render(
+                    src,
+                    derived_assets / "processed",
+                    creative_style=creative_style,
+                    scene=scene,
+                )
+                candidate = Path(str(processor_info.get("path") or src)).expanduser().resolve()
+                if candidate.is_file() and candidate.stat().st_size > 1000:
+                    render_src = candidate
+            except Exception as exc:
+                print(
+                    "OPTIONAL_IMAGE_PROCESSOR_SKIPPED "
+                    f"scene={idx} error={type(exc).__name__}:{str(exc)[:160]}"
+                )
+                processor_info = {
+                    "derived": False,
+                    "processors": [],
+                    "warning": f"{type(exc).__name__}:{str(exc)[:180]}",
+                }
+
+        rel = f"assets/scene_{idx:02d}{render_src.suffix.lower()}"
+        dst = public_assets / f"scene_{idx:02d}{render_src.suffix.lower()}"
+        shutil.copy2(render_src, dst)
+
+        emoji_rel = None
+        emoji_sha = ""
+        lucide_rel = None
+        lucide_sha = ""
+        overlay = build_scene_overlay(
+            creative_style,
+            scene.get("segment", ""),
+            idx,
+            narrative_role=str(scene.get("narrative_role", "")),
+            visual_mode=str(scene.get("visual_mode", "")),
+        )
+        if isinstance(overlay.get("callout"), dict):
+            twemoji_code = str(overlay["callout"].get("twemoji_code") or "")
+            if twemoji_code:
+                twemoji_source = BASE / "assets" / "twemoji" / f"{twemoji_code}.png"
+                if twemoji_source.is_file() and twemoji_source.stat().st_size > 80:
+                    emoji_rel = f"assets/twemoji_{twemoji_code}.png"
+                    emoji_target = public_assets / f"twemoji_{twemoji_code}.png"
+                    shutil.copy2(twemoji_source, emoji_target)
+                    emoji_sha = sha256(emoji_target)
+                    overlay["emoji_asset"] = emoji_rel
+                    overlay["emoji_attribution"] = (
+                        "Twemoji graphics by Twitter, Inc. and contributors; CC BY 4.0; "
+                        "https://creativecommons.org/licenses/by/4.0/"
+                    )
+
+        if isinstance(overlay.get("callout"), dict):
+            icon_name = str(overlay["callout"].get("icon") or "")
+            icon_source = BASE / "assets" / "lucide" / f"{icon_name}.png"
+            if icon_name and icon_source.is_file() and icon_source.stat().st_size > 80:
+                lucide_rel = f"assets/lucide_{icon_name}.png"
+                lucide_target = public_assets / f"lucide_{icon_name}.png"
+                shutil.copy2(icon_source, lucide_target)
+                lucide_sha = sha256(lucide_target)
+                overlay["lucide_asset"] = lucide_rel
+
+        map_info = None
+        if os.getenv("SAP_MAP_OVERLAYS", "auto").strip().lower() not in {"0", "false", "off", "none"}:
+            map_info = render_country_map(
+                scene,
+                derived_assets / "maps" / f"map_scene_{idx:02d}.png",
+                base_dir=BASE,
+            )
+        map_rel = None
+        map_sha = ""
+        if isinstance(map_info, dict):
+            map_source = Path(str(map_info.get("path") or ""))
+            if map_source.is_file() and map_source.stat().st_size > 1000:
+                map_rel = f"assets/map_scene_{idx:02d}.png"
+                map_target = public_assets / f"map_scene_{idx:02d}.png"
+                shutil.copy2(map_source, map_target)
+                map_sha = sha256(map_target)
+
+        effect = {
+            "zoom_start": edit.get("zoom_start", 1.0),
+            "zoom_end": edit.get("zoom_end", edit.get("zoom_start", 1.0)),
+            "pan": edit.get("pan", "center"),
+        }
+        if creative_style == "one_take":
+            effect.update(continuous_camera_effect(t / duration, (t + logical) / duration))
         frozen_scenes.append({
             "scene_id": str(scene.get("scene_id", scene.get("scene", idx))),
             "asset_path": str(src),
             "asset": rel,
-            "asset_type": "video" if src.suffix.lower() in {".mp4",".mov",".webm",".mkv"} else "image",
+            "render_asset_sha256": sha256(dst),
+            "derived_asset_sha256": sha256(dst) if processor_info.get("derived") else "",
+            "asset_type": "video" if source_is_video else "image",
+            "cutout": bool(processor_info.get("cutout", False)),
+            "derived_asset": bool(processor_info.get("derived", False)),
+            "image_processors": processor_info.get("processors", []),
+            "image_processor_warning": processor_info.get("warning"),
+            "map_asset": map_rel,
+            "map_asset_sha256": map_sha,
+            "emoji_asset_sha256": emoji_sha,
+            "lucide_asset_sha256": lucide_sha,
+            "map_label": str(map_info.get("country", "")) if isinstance(map_info, dict) else "",
+            "map_source": str(map_info.get("source", "")) if isinstance(map_info, dict) else "",
+            "map_attribution": str(map_info.get("attribution", "")) if isinstance(map_info, dict) else "",
             "duration": round(logical, 6),
             "start_time": round(t, 6),
             "end_time": round(t + logical, 6),
@@ -387,17 +498,36 @@ def build_job(short_id: str) -> Path:
             "provenance": scene.get("provenance", {}),
             "validation_status": "FROZEN_LOCAL",
             "checksum_sha256": sha256(src),
-            "effect": {
-                "zoom_start": edit.get("zoom_start", 1.0),
-                "zoom_end": edit.get("zoom_end", edit.get("zoom_start", 1.0)),
-                "pan": edit.get("pan", "center"),
-            },
+            "effect": effect,
+            "overlay": overlay,
             "transition": {
-                "type": edit.get("cut_style", "editorial_cut") if idx > 1 else "none",
-                "duration": float(edit.get("transition_duration", 0.0) or 0.0),
+                "type": creative_settings["transition"] if creative_settings["transition_duration"] else (edit.get("cut_style", "editorial_cut") if idx > 1 else "none"),
+                "duration": creative_settings["transition_duration"] if creative_settings["transition_duration"] else float(edit.get("transition_duration", 0.0) or 0.0),
             },
         })
         t += logical
+    asset_credits = []
+    for item in frozen_scenes:
+        overlay_info = item.get("overlay") if isinstance(item.get("overlay"), dict) else {}
+        if overlay_info.get("emoji_asset") and overlay_info.get("emoji_attribution"):
+            asset_credits.append(str(overlay_info["emoji_attribution"]))
+        if overlay_info.get("lucide_asset"):
+            asset_credits.append("Lucide icons by Lucide contributors; ISC license; https://lucide.dev/")
+        if item.get("map_asset") and item.get("map_attribution"):
+            asset_credits.append(str(item["map_attribution"]) + " https://www.naturalearthdata.com/")
+
+    asset_credits = list(dict.fromkeys(asset_credits))
+    credits_text = "\n".join(asset_credits) + ("\n" if asset_credits else "")
+    credits_file = job / "asset_credits.txt"
+    credits_tmp = credits_file.with_suffix(".txt.tmp")
+    credits_tmp.write_text(credits_text, encoding="utf-8")
+    os.replace(credits_tmp, credits_file)
+    exported_credits = BASE / "manifests" / f"{short_id}_asset_credits.txt"
+    exported_credits.parent.mkdir(parents=True, exist_ok=True)
+    exported_tmp = exported_credits.with_suffix(".txt.tmp")
+    exported_tmp.write_text(credits_text, encoding="utf-8")
+    os.replace(exported_tmp, exported_credits)
+
     frozen_audio = job / "audio" / audio.name
     shutil.copy2(audio, frozen_audio)
     if not ass.is_file():
@@ -413,8 +543,13 @@ def build_job(short_id: str) -> Path:
         "short_id": short_id,
         "render_id": render_id,
         "engine_version": ENGINE_VERSION,
+        "creative_style": creative_style,
         "frozen_at": now(),
         "assets": frozen_scenes,
+        "asset_credits": asset_credits,
+        "asset_credits_path": str(credits_file),
+        "asset_credits_checksum_sha256": sha256(credits_file),
+        "exported_asset_credits_path": str(exported_credits),
         "audio": {"path": str(frozen_audio), "required": True, "checksum_sha256": sha256(frozen_audio)},
         "subtitles": {"path": str(frozen_ass), "required": True, "checksum_sha256": sha256(frozen_ass)},
     }
@@ -426,6 +561,9 @@ def build_job(short_id: str) -> Path:
         "width": WIDTH,
         "height": HEIGHT,
         "duration": round(duration, 6),
+        "creative_style": creative_style,
+        "transition": creative_settings["transition"],
+        "transition_duration": float(creative_settings["transition_duration"]),
         "scenes": frozen_scenes,
         "subtitles": cues,
     }
@@ -444,6 +582,8 @@ def build_job(short_id: str) -> Path:
         "subtitles_required": True,
         "created_at": now(),
         "engine_version": ENGINE_VERSION,
+        "creative_style": creative_style,
+        "asset_credits_path": str(credits_file),
     }
     atomic_json(job/"job.json", job_json)
     atomic_json(job/"manifest.json", manifest)
@@ -558,6 +698,58 @@ def validate_input(job: Path) -> dict[str, Any]:
         expected_sha=str(item.get("checksum_sha256") or "")
         if not expected_sha or sha256(path)!=expected_sha:
             errors.append(f"RENDER_ASSET_CHECKSUM:{item.get('scene_id')}")
+
+        public_root = (job / "public").resolve()
+        for field, checksum_field, error_name in (
+            ("asset", "render_asset_sha256", "RENDER_DERIVED_ASSET"),
+            ("map_asset", "map_asset_sha256", "RENDER_MAP_ASSET"),
+        ):
+            rel = str(item.get(field) or "").strip()
+            if not rel:
+                continue
+            candidate = (public_root / rel).resolve()
+            try:
+                candidate.relative_to(public_root)
+            except ValueError:
+                errors.append(f"{error_name}_SCOPE:{item.get('scene_id')}")
+                continue
+            if not candidate.is_file() or candidate.stat().st_size <= 80:
+                errors.append(f"{error_name}_MISSING:{item.get('scene_id')}")
+                continue
+            expected_derived = str(item.get(checksum_field) or "")
+            if expected_derived and sha256(candidate) != expected_derived:
+                errors.append(f"{error_name}_CHECKSUM:{item.get('scene_id')}")
+
+        overlay = item.get("overlay") if isinstance(item.get("overlay"), dict) else {}
+        emoji_rel = str(overlay.get("emoji_asset") or "").strip()
+        if emoji_rel:
+            emoji_path = (public_root / emoji_rel).resolve()
+            try:
+                emoji_path.relative_to(public_root)
+            except ValueError:
+                errors.append(f"RENDER_EMOJI_ASSET_SCOPE:{item.get('scene_id')}")
+            else:
+                if not emoji_path.is_file() or emoji_path.stat().st_size <= 80:
+                    errors.append(f"RENDER_EMOJI_ASSET_MISSING:{item.get('scene_id')}")
+                else:
+                    expected_emoji = str(item.get("emoji_asset_sha256") or "")
+                    if expected_emoji and sha256(emoji_path) != expected_emoji:
+                        errors.append(f"RENDER_EMOJI_ASSET_CHECKSUM:{item.get('scene_id')}")
+
+        lucide_rel = str(overlay.get("lucide_asset") or "").strip()
+        if lucide_rel:
+            lucide_path = (public_root / lucide_rel).resolve()
+            try:
+                lucide_path.relative_to(public_root)
+            except ValueError:
+                errors.append(f"RENDER_LUCIDE_ASSET_SCOPE:{item.get('scene_id')}")
+            else:
+                if not lucide_path.is_file() or lucide_path.stat().st_size <= 80:
+                    errors.append(f"RENDER_LUCIDE_ASSET_MISSING:{item.get('scene_id')}")
+                else:
+                    expected_lucide = str(item.get("lucide_asset_sha256") or "")
+                    if expected_lucide and sha256(lucide_path) != expected_lucide:
+                        errors.append(f"RENDER_LUCIDE_ASSET_CHECKSUM:{item.get('scene_id')}")
     audio=Path(str(manifest.get("audio",{}).get("path","")))
     if not audio.is_file(): errors.append("AUDIO_STREAM_MISSING")
     else:
@@ -592,6 +784,8 @@ def is_termux_android() -> bool:
 
 def render_backend() -> str:
     requested = os.getenv("SAP_RENDER_V2_BACKEND", "auto").strip().lower() or "auto"
+    if requested == "hyperframes":
+        raise RuntimeError("RENDER_BACKEND_EXPERIMENTAL_DISABLED: HyperFrames ainda não passou pela validação de projeto e sincronização")
     if requested not in {"auto", "remotion", "ffmpeg"}:
         raise RuntimeError(f"RENDER_BACKEND_INVALID:{requested}")
     if requested == "ffmpeg":
@@ -623,21 +817,141 @@ def render_visual_remotion(job: Path) -> Path:
     return output
 
 
+def _resolve_color_lut() -> Path | None:
+    requested = os.getenv("SAP_COLOR_LUT", "cinematic_soft").strip()
+    if not requested or requested.lower() in {"none", "off", "0", "false"}:
+        return None
+    path = Path(requested).expanduser()
+    if not path.is_absolute():
+        if path.suffix.lower() != ".cube":
+            path = path.with_suffix(".cube")
+        candidates = [
+            BASE / "assets" / "luts" / path.name,
+            Path(__file__).resolve().parent / "assets" / "luts" / path.name,
+        ]
+        path = next((candidate for candidate in candidates if candidate.is_file()), candidates[0])
+    path = path.resolve()
+    if path.suffix.lower() != ".cube" or not path.is_file():
+        raise RuntimeError(f"COLOR_LUT_MISSING:{path}")
+    if path.stat().st_size > 2 * 1024 * 1024:
+        raise RuntimeError("COLOR_LUT_TOO_LARGE")
+    return path
+
+
+def _apply_lut_to_remotion_visual(path: Path) -> Path:
+    """Apply the same small 3D LUT to desktop Remotion output."""
+    lut = _resolve_color_lut()
+    if lut is None:
+        return path
+    temp = path.with_name("rendered.visual.lut.mp4")
+    temp.unlink(missing_ok=True)
+    escaped = str(lut).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
+    command = [
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-i", str(path), "-vf", f"lut3d=file='{escaped}':interp=tetrahedral",
+        "-an", "-c:v", "libx264",
+        "-preset", os.getenv("SAP_RENDER_V2_PRESET", "veryfast"),
+        "-crf", os.getenv("SAP_RENDER_V2_CRF", "20"),
+        "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(temp),
+    ]
+    proc = run_cmd(command, BASE, int(os.getenv("SAP_RENDER_V2_FFMPEG_TIMEOUT_SECONDS", "1200")))
+    if proc.returncode != 0 or not temp.is_file() or temp.stat().st_size <= 1000:
+        raise RuntimeError(f"COLOR_LUT_APPLY_FAILED:{(proc.stderr or '')[-1000:]}")
+    os.replace(temp, path)
+    return path
+
+
 def render_visual(job: Path) -> tuple[Path, str]:
     backend = render_backend()
     if backend == "ffmpeg":
         return render_visual_ffmpeg(job, cwd=BASE), backend
-    return render_visual_remotion(job), backend
+    visual = render_visual_remotion(job)
+    return _apply_lut_to_remotion_visual(visual), backend
+
 
 def ffmpeg_finalize(job: Path) -> Path:
-    visual=job/"rendered.visual.mp4"; audio=Path(str(read_json(job/"manifest.json")["audio"]["path"]))
-    temp=job/"final.rendering.mp4"; temp.unlink(missing_ok=True)
-    cmd=["ffmpeg","-y","-hide_banner","-loglevel","error","-i",str(visual),"-i",str(audio),
-         "-map","0:v:0","-map","1:a:0","-c:v","copy","-c:a","aac","-b:a","192k","-ar","48000",
-         "-shortest","-movflags","+faststart",str(temp)]
-    p=run_cmd(cmd,BASE,int(os.getenv("SAP_RENDER_V2_FFMPEG_TIMEOUT_SECONDS","1200")))
-    if p.returncode!=0: raise RuntimeError(f"FFMPEG_FAILED:{p.returncode}:{(p.stderr or '')[-1600:]}")
-    if not temp.is_file() or temp.stat().st_size<=1000: raise RuntimeError("FFMPEG_FAILED:empty_output")
+    visual = job / "rendered.visual.mp4"
+    audio = Path(str(read_json(job / "manifest.json")["audio"]["path"]))
+    temp = job / "final.rendering.mp4"
+    temp.unlink(missing_ok=True)
+    timeline = read_json(job / "timeline.json")
+    from cc0_sfx_library import resolve_events
+
+    sfx_events, sfx_issues = resolve_events(BASE, job.parent.name, timeline)
+    valid_events = [
+        event for event in sfx_events
+        if isinstance(event.get("path"), Path) and event["path"].is_file()
+    ]
+    command = [
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-i", str(visual), "-i", str(audio),
+    ]
+    for event in valid_events:
+        command.extend(["-i", str(event["path"])])
+
+    if valid_events:
+        graph = [
+            "[1:a]aresample=48000,asetpts=PTS-STARTPTS[sap_voice]"
+        ]
+        mix_labels = ["[sap_voice]"]
+        for index, event in enumerate(valid_events):
+            input_index = index + 2
+            duration = max(0.15, min(1.2, float(event["duration_seconds"])))
+            offset = max(0.0, float(event["offset_seconds"]))
+            gain = max(-30.0, min(-10.0, float(event["gain_db"])))
+            delay_ms = max(0, round(offset * 1000))
+            fade_duration = min(0.14, duration)
+            fade_start = max(0.0, duration - fade_duration)
+            label = f"sap_sfx_{index}"
+            graph.append(
+                f"[{input_index}:a]aresample=48000,asetpts=PTS-STARTPTS,"
+                f"atrim=duration={duration:.3f},volume={gain:.1f}dB,"
+                f"afade=t=out:st={fade_start:.3f}:d={fade_duration:.3f},"
+                f"adelay={delay_ms}|{delay_ms}[{label}]"
+            )
+            mix_labels.append(f"[{label}]")
+        graph.append(
+            "".join(mix_labels)
+            + f"amix=inputs={len(mix_labels)}:duration=first:dropout_transition=0:normalize=0[sap_audio_mix]"
+        )
+        command.extend([
+            "-filter_complex", ";".join(graph),
+            "-map", "0:v:0", "-map", "[sap_audio_mix]", "-ac", "2",
+        ])
+    else:
+        command.extend(["-map", "0:v:0", "-map", "1:a:0"])
+
+    command.extend([
+        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+        "-shortest", "-movflags", "+faststart", str(temp),
+    ])
+    proc = run_cmd(command, BASE, int(os.getenv("SAP_RENDER_V2_FFMPEG_TIMEOUT_SECONDS", "1200")))
+    if proc.returncode != 0:
+        raise RuntimeError(f"FFMPEG_FAILED:{proc.returncode}:{(proc.stderr or '')[-1600:]}")
+    if not temp.is_file() or temp.stat().st_size <= 1000:
+        raise RuntimeError("FFMPEG_FAILED:empty_output")
+
+    sfx_report = {
+        "short_id": job.parent.name,
+        "status": "APPLIED" if valid_events else "NO_CC0_ASSETS",
+        "count": len(valid_events),
+        "events": [
+            {
+                "type": event.get("type"),
+                "scene": event.get("scene_number"),
+                "license": event.get("license"),
+                "creator": event.get("creator"),
+                "source_url": event.get("source_url"),
+                "sha256": event.get("sha256"),
+            }
+            for event in valid_events
+        ],
+        "issues": sfx_issues,
+    }
+    try:
+        atomic_json(BASE / "reports" / "evolution" / f"sfx_mix_{job.parent.name}.json", sfx_report)
+    except Exception:
+        pass
     return temp
 
 def validate_output(path: Path, job: Path) -> dict[str, Any]:
