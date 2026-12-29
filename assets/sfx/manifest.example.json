@@ -1,0 +1,38 @@
+{
+  "schema": "shortautopro-sfx-library-v1",
+  "licence_policy": "CC0-1.0 only",
+  "sounds": [
+    {
+      "type": "hit_soft",
+      "file": "hit_soft.wav",
+      "license": "CC0-1.0",
+      "source_url": "https://freesound.org/",
+      "creator": "[sound creator]",
+      "sha256": "[SHA-256 of imported local file]"
+    },
+    {
+      "type": "riser_hit",
+      "file": "riser_hit.wav",
+      "license": "CC0-1.0",
+      "source_url": "https://freesound.org/",
+      "creator": "[sound creator]",
+      "sha256": "[SHA-256 of imported local file]"
+    },
+    {
+      "type": "subtle_tick",
+      "file": "subtle_tick.wav",
+      "license": "CC0-1.0",
+      "source_url": "https://freesound.org/",
+      "creator": "[sound creator]",
+      "sha256": "[SHA-256 of imported local file]"
+    },
+    {
+      "type": "resolve_soft",
+      "file": "resolve_soft.wav",
+      "license": "CC0-1.0",
+      "source_url": "https://freesound.org/",
+      "creator": "[sound creator]",
+      "sha256": "[SHA-256 of imported local file]"
+    }
+  ]
+}
