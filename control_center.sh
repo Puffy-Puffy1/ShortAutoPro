@@ -33,20 +33,31 @@ done; }
 storage_guard(){ echo "Simulação/status:";rodar_main storage status||return 1;echo;local r;read -r -p "Executar limpeza segura? [s/N]: " r||return 0;case "$r" in s|S|sim|SIM|Sim) rodar_main storage cleanup --execute;;*)echo "Cancelado.";;esac; }
 visual_assets_menu(){
  echo "Recursos visuais leves:"
- echo "1) Instalar Montserrat, Poppins e Twemoji"
+ echo "1) Instalar Montserrat, Poppins, Lucide e Twemoji"
  echo "2) Instalar Kokoro TTS (modelo de voz opcional)"
  echo "3) Instalar rembg CPU"
  echo "4) Instalar DeepFilterNet (requer PyTorch)"
  echo "5) Mostrar configuração Real-ESRGAN"
- echo "6) Importar efeito CC0 do Freesound (instruções)"
+ echo "6) Importar efeito CC0 do Freesound"
  read -r -p "Escolha [1-6]: " visual_choice || return 1
  case "$visual_choice" in
   1) SHORTAUTOPRO_BASE="$BASE" python "$BASE/tools/install_visual_assets.py" --all;;
   2) SHORTAUTOPRO_BASE="$BASE" python "$BASE/tools/install_optional_processors.py" --kokoro;;
   3) SHORTAUTOPRO_BASE="$BASE" python "$BASE/tools/install_optional_processors.py" --rembg;;
   4) SHORTAUTOPRO_BASE="$BASE" python "$BASE/tools/install_optional_processors.py" --deepfilternet;;
-  5) echo "Instale uma build compatibles realesrgan-ncnn-vulkan e configure SAP_REALESRGAN_BIN no config.sh.";;
-  6) echo "Consulte docs/VISUAL_MEDIA_TOOLCHAIN.md e importe um arquivo CC0 com tools/import_cc0_sfx.py.";;
+  5) echo "Instale uma build compatível realesrgan-ncnn-vulkan e configure SAP_REALESRGAN_BIN no config.sh.";;
+  6)
+   local sfx_file sfx_type sfx_url sfx_creator sfx_license
+   read -r -p "Caminho do áudio baixado: " sfx_file || return 1
+   read -r -p "Tipo [hit_soft/riser_hit/subtle_tick/resolve_soft]: " sfx_type || return 1
+   read -r -p "URL HTTPS da página Freesound: " sfx_url || return 1
+   read -r -p "Nome do criador: " sfx_creator || return 1
+   read -r -p "Licença [CC0-1.0]: " sfx_license || return 1
+   sfx_license="${sfx_license:-CC0-1.0}"
+   SHORTAUTOPRO_BASE="$BASE" python "$BASE/tools/import_cc0_sfx.py" \
+    --file "$sfx_file" --type "$sfx_type" --source-url "$sfx_url" \
+    --creator "$sfx_creator" --license "$sfx_license"
+   ;;
   *) echo "Escolha inválida."; return 1;;
  esac
 }
