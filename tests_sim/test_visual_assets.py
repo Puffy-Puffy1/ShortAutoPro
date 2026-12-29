@@ -28,7 +28,7 @@ from map_scene_overlay import (
 import optional_visual_processors
 from optional_visual_processors import process_image_for_render
 import recorded_voice_adapter
-from tools import import_cc0_sfx, install_optional_processors
+from tools import import_cc0_sfx, install_optional_processors, install_visual_assets
 from tools.render_lucide_icons import ICONS, render_all
 from tools.install_visual_assets import FONTS
 from render_v2.ffmpeg_visual_renderer import _color_lut_filter, _fontfile_filter
@@ -416,6 +416,66 @@ class VisualMediaAssetTests(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in root.glob("hit_soft_*.wav")), [old_sound.name])
             manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest["sounds"][0]["file"], old_sound.name)
+
+    def test_cc0_reimport_manifest_failure_preserves_same_existing_asset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assets" / "sfx"
+            root.mkdir(parents=True)
+            source = Path(tmp) / "same.wav"
+            payload = b"same-audio" * 250
+            source.write_bytes(payload)
+            source_sha = hashlib.sha256(payload).hexdigest()
+            existing = root / f"hit_soft_{source_sha[:12]}.wav"
+            existing.write_bytes(payload)
+            manifest_before = {
+                "schema": "shortautopro-sfx-library-v1",
+                "sounds": [{
+                    "type": "hit_soft", "file": existing.name,
+                    "license": "CC0-1.0", "sha256": source_sha,
+                    "creator": "Previous creator",
+                    "source_url": "https://freesound.org/people/previous/sounds/3/",
+                }],
+            }
+            (root / "manifest.json").write_text(json.dumps(manifest_before), encoding="utf-8")
+            argv = [
+                "import_cc0_sfx.py", "--file", str(source), "--type", "hit_soft",
+                "--source-url", "https://freesound.org/people/current/sounds/4/",
+                "--creator", "Current creator", "--license", "CC0-1.0",
+            ]
+            with (
+                patch.object(import_cc0_sfx, "ROOT", root),
+                patch("sys.argv", argv),
+                patch.object(import_cc0_sfx, "_atomic_json", side_effect=OSError("disk full")),
+            ):
+                with self.assertRaises(OSError):
+                    import_cc0_sfx.main()
+            self.assertTrue(existing.is_file())
+            self.assertEqual(existing.read_bytes(), payload)
+            self.assertEqual(json.loads((root / "manifest.json").read_text(encoding="utf-8")), manifest_before)
+
+    def test_visual_asset_font_cache_uses_argument_list_not_shell(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            font = root / "TestFont.ttf"
+            font.write_bytes(b"\\x00\\x01\\x00\\x00" + b"x" * 30000)
+            (root / "TestFont-OFL.txt").write_text("SIL OFL", encoding="utf-8")
+            with (
+                patch.object(install_visual_assets, "FONT_DIR", root),
+                patch.object(install_visual_assets, "FONTS", {
+                    "TestFont.ttf": ("https://example.invalid/font.ttf",
+                                     "https://example.invalid/OFL.txt",
+                                     "TestFont-OFL.txt"),
+                }),
+                patch.object(install_visual_assets.shutil, "which", return_value="/usr/bin/fc-cache"),
+                patch.object(install_visual_assets.subprocess, "run",
+                             return_value=SimpleNamespace(returncode=0)) as run,
+            ):
+                self.assertEqual(install_visual_assets.install_fonts(), 1)
+            run.assert_called_once_with(
+                ["/usr/bin/fc-cache", "-f", str(root)],
+                check=False,
+                timeout=30,
+            )
 
     def test_kokoro_exposes_the_supported_pt_br_voices(self):
         self.assertEqual(PT_BR_VOICES, {"pf_dora", "pm_alex", "pm_santa"})
