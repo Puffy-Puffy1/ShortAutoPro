@@ -311,16 +311,21 @@ def _build_xfade_filter_chain(durations: list[float], transition: str, transitio
         filters.append(
             f"[{index}:v]settb=AVTB,setpts=PTS-STARTPTS,fps={fps},setsar=1,format=yuv420p[v{index}]"
         )
+    frame_durations = [max(1, round(value * fps)) / fps for value in durations]
+    transition_frames = max(1, round(transition_duration * fps))
+    transition_duration = transition_frames / fps
+    if any(value <= transition_duration for value in frame_durations):
+        raise ValueError("xfade transition is longer than a scene")
     current = "v0"
-    elapsed = 0.0
-    for index in range(1, len(durations)):
+    elapsed = frame_durations[0]
+    for index in range(1, len(frame_durations)):
         offset = elapsed if index == 1 else elapsed - transition_duration
         next_label = f"mix{index}"
         filters.append(
-            f"[{current}][v{index}]xfade=transition={transition}:duration={transition_duration:.3f}:offset={offset:.6f}[{next_label}]"
+            f"[{current}][v{index}]xfade=transition={transition}:duration={transition_duration:.6f}:offset={offset:.6f}[{next_label}]"
         )
         current = next_label
-        elapsed += durations[index - 1]
+        elapsed += frame_durations[index]
     return ";".join(filters), f"[{current}]"
 
 
@@ -344,6 +349,8 @@ def render_visual_ffmpeg(job: Path, *, cwd: Path) -> Path:
     creative_style = str(timeline.get("creative_style", "documentary") or "documentary").strip().lower()
     transition_name = str(timeline.get("transition", "cut") or "cut").strip().lower()
     transition_duration = max(0.0, min(0.6, float(timeline.get("transition_duration", 0.0) or 0.0)))
+    if transition_duration > 0:
+        transition_duration = max(1, round(transition_duration * fps)) / fps
     transition_enabled = transition_name != "cut" and transition_duration > 0 and len(scenes) > 1
     public_dir = job / "public"
     work = job / "ffmpeg_visual"
@@ -359,7 +366,7 @@ def render_visual_ffmpeg(job: Path, *, cwd: Path) -> Path:
         clip = work / f"scene_{index:03d}.mp4"
         render_scene = dict(scene)
         if transition_enabled and (index == 1 or index >= 3):
-            render_scene["duration"] = original_durations[index - 1] + transition_duration
+            render_scene["duration"] = max(1, round(original_durations[index - 1] * fps)) / fps + transition_duration
         render_scene["creative_style"] = creative_style
         render_scene["overlay"] = scene.get("overlay", {})
         render_scene["overlay_dir"] = str(work)
