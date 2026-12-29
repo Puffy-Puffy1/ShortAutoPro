@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 from subprocess_guard import check_output_group, run_group
 import edge_tts_adapter
+from tts_engine_policy import select_tts_engine
 from runtime_config import env_short_id
 BASE=Path(os.getenv("SHORTAUTOPRO_BASE",os.path.expanduser("~/ShortAutoPro"))).resolve();SHORT_ID=env_short_id();R=BASE/"roteiros";ROTEIRO=R/f"short_{SHORT_ID}.txt";SPEECH=R/f"speech_{SHORT_ID}.txt";SPEECH_PLAN=R/f"speech_{SHORT_ID}.json";AUDIO_DIR=BASE/"audios";VOICE_DIR=BASE/"piper"/"voice";AUDIO_DIR.mkdir(parents=True,exist_ok=True);MP3=AUDIO_DIR/f"short_{SHORT_ID}.mp3";MODEL=os.getenv("PIPER_MODEL","pt_BR-faber-medium").strip() or "pt_BR-faber-medium";MODEL_PATH=Path(MODEL).expanduser();MODEL_FILE=MODEL_PATH if MODEL_PATH.is_absolute() and MODEL_PATH.is_file() else VOICE_DIR/f"{MODEL}.onnx";
 
@@ -94,9 +95,12 @@ def bounded_value(value,default,low,high):
 def render_single(text:str,work:Path,env:dict[str,str])->Path:
  source_wav=work/"speech_piper.wav";wav=work/"speech.wav";piper_wav(text,source_wav,env);run_group(["ffmpeg","-y","-loglevel","error","-i",str(source_wav),"-ar","44100","-ac","1","-c:a","pcm_s16le",str(wav)],check=True,timeout=120);return wav
 def main()->int:
- engine=(os.getenv("SAP_TTS_ENGINE","piper").strip().lower() or "piper")
- if engine=="auto":
-  engine="piper" if shutil.which("piper") else ("edge" if shutil.which("edge-tts") else "piper")
+ engine=select_tts_engine(
+  os.getenv("SAP_TTS_ENGINE","piper"),
+  piper_executable_available=shutil.which("piper") is not None,
+  piper_model_available=MODEL_FILE.is_file(),
+  edge_executable_available=shutil.which("edge-tts") is not None,
+ )
  if engine not in {"piper","edge","kokoro","recorded"}:
   print(f"ERRO: SAP_TTS_ENGINE inválido: {engine}");return 2
  source=SPEECH if SPEECH.is_file() else ROTEIRO
@@ -105,8 +109,8 @@ def main()->int:
  if not text or len(text)>20000:print("ERRO: texto TTS vazio ou excessivo");return 1
  if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
   print("ERRO: FFmpeg/ffprobe ausente");return 1
- if engine=="piper" and (shutil.which("piper") is None or not VOICE_DIR.is_dir()):
-  print(f"ERRO: Piper ou pasta de voz ausente: {VOICE_DIR}");return 1
+ if engine=="piper" and (shutil.which("piper") is None or not MODEL_FILE.is_file()):
+  print(f"ERRO: Piper ou modelo de voz ausente: {MODEL_FILE}");return 1
  if engine=="edge" and shutil.which("edge-tts") is None:
   print("ERRO: edge-tts ausente; execute novamente termux_setup.sh");return 1
  recorded_path=Path(os.getenv("SAP_RECORDED_VOICE_PATH","")).expanduser() if engine=="recorded" else None
