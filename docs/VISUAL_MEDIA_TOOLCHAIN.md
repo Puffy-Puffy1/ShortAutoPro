@@ -17,7 +17,7 @@ Outros LUTs .cube podem ficar em assets/luts/. O caminho aceita arquivos locais 
     python tools/install_visual_assets.py --fonts
     export SAP_STUDIO_FONT="Montserrat"  # ou Poppins
 
-O instalador guarda fontes variáveis e os arquivos SIL Open Font License. FFmpeg usa a família escolhida, tenta a alternativa e depois usa a fonte do sistema. O Remotion usa Montserrat, Poppins e Arial como fallback.
+O instalador guarda Montserrat variável, Poppins Regular/Bold e os arquivos SIL Open Font License. FFmpeg usa a família escolhida, tenta a alternativa e depois usa a fonte do sistema. O Remotion usa Montserrat, Poppins e Arial como fallback.
 
 ## 3. Lucide e Twemoji
 
