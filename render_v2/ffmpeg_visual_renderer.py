@@ -264,6 +264,16 @@ def _render_scene(
         if emoji_path.is_file() and emoji_path.stat().st_size > 80:
             extra_assets.append(("emoji", emoji_path))
 
+    lucide_rel = str(overlay.get("lucide_asset") or "").strip() if isinstance(overlay, dict) else ""
+    if lucide_rel:
+        lucide_path = (public_dir / lucide_rel).resolve()
+        try:
+            lucide_path.relative_to(public_dir.resolve())
+        except ValueError:
+            raise RuntimeError(f"RENDER_ASSET_SCOPE_INVALID:lucide_scene_{index:02d}")
+        if lucide_path.is_file() and lucide_path.stat().st_size > 80:
+            extra_assets.append(("icon", lucide_path))
+
     preset = os.getenv("SAP_RENDER_V2_PRESET", "veryfast")
     crf = os.getenv("SAP_RENDER_V2_CRF", "20")
     command = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
@@ -298,6 +308,10 @@ def _render_scene(
             scale_filter = f"scale={max(180, int(width * 0.30))}:{max(94, int(height * 0.145))}:force_original_aspect_ratio=decrease,format=rgba"
             x_expr = "W-w-34"
             y_expr = "H-h-360"
+        elif kind == "icon":
+            scale_filter = f"scale={max(34, int(width * 0.052))}:{max(34, int(width * 0.052))}:force_original_aspect_ratio=decrease,format=rgba"
+            x_expr = "W-w-104"
+            y_expr = f"{max(170, int(height * 0.205))}"
         else:
             scale_filter = f"scale={max(52, int(width * 0.075))}:{max(52, int(width * 0.075))}:force_original_aspect_ratio=decrease,format=rgba"
             x_expr = "W-w-38"
