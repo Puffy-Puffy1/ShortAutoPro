@@ -825,7 +825,11 @@ def _resolve_color_lut() -> Path | None:
     if not path.is_absolute():
         if path.suffix.lower() != ".cube":
             path = path.with_suffix(".cube")
-        path = BASE / "assets" / "luts" / path.name
+        candidates = [
+            BASE / "assets" / "luts" / path.name,
+            Path(__file__).resolve().parent / "assets" / "luts" / path.name,
+        ]
+        path = next((candidate for candidate in candidates if candidate.is_file()), candidates[0])
     path = path.resolve()
     if path.suffix.lower() != ".cube" or not path.is_file():
         raise RuntimeError(f"COLOR_LUT_MISSING:{path}")
