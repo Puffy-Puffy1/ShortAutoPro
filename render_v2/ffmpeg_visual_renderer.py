@@ -227,7 +227,7 @@ def _render_scene(
     cutout = bool(scene.get("cutout", False)) and asset_type == "image"
     filt = _scene_filter(
         scene, width=width, height=height, fps=fps,
-        duration=duration, preserve_alpha=cutout,
+        duration=duration, preserve_alpha=False,
     )
     lut = _color_lut_filter()
     if lut:
@@ -280,8 +280,9 @@ def _render_scene(
     if cutout:
         filter_parts.extend([
             f"color=c=0xE9D8BC:s={width}x{height}:r={fps}:d={duration:.6f}[sap_paper_bg]",
-            f"[0:v]{filt}[sap_cutout_fg]",
-            "[sap_paper_bg][sap_cutout_fg]overlay=0:0:format=auto[sap_base_0]",
+            f"[0:v]scale={max(220, int(width * 0.72))}:{max(280, int(height * 0.70))}:force_original_aspect_ratio=decrease,format=rgba[sap_cutout_fg]",
+            "[sap_paper_bg][sap_cutout_fg]overlay=(W-w)/2:(H-h)/2:eof_action=repeat:format=auto[sap_paper_composite]",
+            f"[sap_paper_composite]{filt}[sap_base_0]",
         ])
         current_label = "sap_base_0"
     else:
