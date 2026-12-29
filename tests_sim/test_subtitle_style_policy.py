@@ -1,6 +1,7 @@
 import unittest
 
 from subtitle_style_policy import (
+    DEFAULT_FONT,
     choose_group_size,
     group_timed_words,
     highlight_text,
@@ -42,7 +43,7 @@ class SubtitleStylePolicyTests(unittest.TestCase):
         margin_v = max(55, round(height * 0.148))
         style = next(line for line in header.splitlines() if line.startswith("Style: Dynamic,"))
         fields = style.split(",")
-        self.assertEqual(fields[1], "DejaVu Sans")
+        self.assertEqual(fields[1], DEFAULT_FONT)
         self.assertEqual(int(fields[2]), font_size)
         self.assertEqual([int(fields[19]), int(fields[20]), int(fields[21])], [margin_lr, margin_lr, margin_v])
         self.assertIn("Outline,Shadow", header)
