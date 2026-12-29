@@ -38,7 +38,13 @@ def _load_manifest(path: Path) -> dict:
     return data
 
 
-def _atomic_copy(source: Path, destination: Path) -> None:
+def _atomic_copy(source: Path, destination: Path) -> bool:
+    """Publish a new immutable asset without replacing an existing destination.
+
+    Returns True when this call created the destination and False when another
+    import had already published it. The temporary file is in the same directory
+    so the hard-link operation is atomic on the target filesystem.
+    """
     fd, temp_name = tempfile.mkstemp(
         prefix=f".{destination.stem}.", suffix=destination.suffix + ".tmp",
         dir=str(destination.parent),
@@ -46,7 +52,11 @@ def _atomic_copy(source: Path, destination: Path) -> None:
     os.close(fd)
     try:
         shutil.copy2(source, temp_name)
-        os.replace(temp_name, destination)
+        try:
+            os.link(temp_name, destination)
+            return True
+        except FileExistsError:
+            return False
     finally:
         try:
             Path(temp_name).unlink(missing_ok=True)
@@ -102,7 +112,11 @@ def main() -> int:
     ROOT.mkdir(parents=True, exist_ok=True)
     source_sha = digest(source)
     destination = ROOT / f"{args.type}_{source_sha[:12]}{source.suffix.lower()}"
-    _atomic_copy(source, destination)
+    created_destination = _atomic_copy(source, destination)
+    if not created_destination and digest(destination) != source_sha:
+        raise SystemExit(
+            "Conflito de hash no nome do arquivo SFX; nenhum arquivo existente foi alterado."
+        )
     entry = {
         "type": args.type,
         "file": destination.name,
@@ -115,9 +129,10 @@ def main() -> int:
     try:
         _atomic_json(manifest_path, data)
     except Exception:
-        # The previous manifest still points to its previous immutable file.
-        # Remove only this new unreferenced copy if the manifest commit fails.
-        destination.unlink(missing_ok=True)
+        # Never remove an asset that predated this import: the previous manifest
+        # may still reference it (including when the exact same sound is reimported).
+        if created_destination:
+            destination.unlink(missing_ok=True)
         raise
     print(f"SFX_CC0_IMPORTED: {args.type} | {destination} | sha256={entry['sha256']}")
     return 0
