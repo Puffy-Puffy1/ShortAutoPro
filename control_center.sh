@@ -43,8 +43,8 @@ studio_generate(){
   *) echo "Formato inválido."; return 1;;
  esac
  read -r -p "Tema (ex.: história, ciência, natureza, tecnologia, games): " tema || return 1
- read -r -p "Estilo [documentary/cinematic/storytelling/animation/anime/cartoon/educational/horror/mystery/historical/nature/technology] (documentary): " style || return 1
- style="${style:-documentary}"
+ read -r -p "Estilo [auto/documentary/cinematic/storytelling/animation/anime/cartoon/educational/horror/mystery/historical/nature/technology/vox_explainer/paper/one_take] (auto): " style || return 1
+ style="${style:-auto}"
  local args=(studio --format "$format" --duration "$duration_choice" --style "$style")
  if [ -n "$tema" ]; then args+=(--theme "$tema"); fi
  echo
