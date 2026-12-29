@@ -25,10 +25,10 @@ class CreativeStyleTests(unittest.TestCase):
         self.assertEqual(config["style"], "vox_explainer")
         self.assertEqual((config["width"], config["height"], config["fps"]), (1080, 1920, 30))
 
-    def test_paper_is_bounded_to_thirty_seconds(self):
-        self.assertEqual(build_studio_config("short", 30, style="paper")["style"], "paper")
-        with self.assertRaisesRegex(ValueError, "30 segundos"):
-            build_studio_config("short", 45, style="paper")
+    def test_paper_supports_all_existing_short_durations(self):
+        for duration in (30, 45, 60):
+            with self.subTest(duration=duration):
+                self.assertEqual(build_studio_config("short", duration, style="paper")["style"], "paper")
 
     def test_creative_styles_are_rejected_for_long_form(self):
         for style in ("vox_explainer", "paper", "one_take"):
