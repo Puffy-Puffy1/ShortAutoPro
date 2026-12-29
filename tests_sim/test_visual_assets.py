@@ -4,6 +4,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sys
+from types import SimpleNamespace
+from unittest.mock import Mock
 import shutil
 import struct
 import subprocess
@@ -23,7 +26,10 @@ from map_scene_overlay import (
     HEIGHT,
     WIDTH,
 )
+import optional_visual_processors
 from optional_visual_processors import process_image_for_render
+import recorded_voice_adapter
+from tools import import_cc0_sfx, install_optional_processors
 from tools.render_lucide_icons import ICONS, render_all
 from tools.install_visual_assets import FONTS
 from render_v2.ffmpeg_visual_renderer import _color_lut_filter, _fontfile_filter
@@ -270,6 +276,110 @@ class VisualMediaAssetTests(unittest.TestCase):
                 self.assertEqual((width, height), (64, 64))
                 self.assertLess(path.stat().st_size, 8_000)
             self.assertTrue((root / "ATTRIBUTION.txt").is_file())
+
+    def test_rembg_reuses_the_model_session_across_scene_assets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source_a = root / "portrait_a.jpg"
+            source_b = root / "portrait_b.jpg"
+            source_a.write_bytes(b"image-a")
+            source_b.write_bytes(b"image-b")
+            fake_session = object()
+            fake_rembg = SimpleNamespace(
+                new_session=Mock(return_value=fake_session),
+                remove=Mock(return_value=b"rgba-output" * 40),
+            )
+            optional_visual_processors._REMBG_SESSIONS.clear()
+            try:
+                with patch.dict(sys.modules, {"rembg": fake_rembg}), \
+                     patch.object(optional_visual_processors, "available_ram_mb", return_value=4096), \
+                     patch.dict(os.environ, {"SAP_REMBG": "1", "SAP_REALESRGAN": "0", "SAP_REMBG_MODEL": "u2netp"}):
+                    result_a = process_image_for_render(
+                        source_a, root / "derived", creative_style="vox_explainer",
+                        scene={"visual_mode": "human_context"},
+                    )
+                    result_b = process_image_for_render(
+                        source_b, root / "derived", creative_style="paper",
+                        scene={"visual_mode": "object"},
+                    )
+                self.assertTrue(result_a["cutout"])
+                self.assertTrue(result_b["cutout"])
+                self.assertEqual(fake_rembg.new_session.call_count, 1)
+                self.assertEqual(fake_rembg.remove.call_count, 2)
+            finally:
+                optional_visual_processors._REMBG_SESSIONS.clear()
+
+    def test_deepfilter_preprocesses_recorded_voice_as_48khz_mono_wav(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "narration.mp3"
+            source.write_bytes(b"recorded-audio" * 200)
+            calls = []
+
+            def fake_run_group(command, **kwargs):
+                calls.append(command)
+                if command[0] == "ffmpeg":
+                    Path(command[-1]).write_bytes(b"wav-data" * 100)
+                elif command[0] == "/usr/bin/deepFilter":
+                    out_dir = Path(command[command.index("--output-dir") + 1])
+                    (out_dir / "deepfilter_input_48k.wav").write_bytes(b"clean-wav" * 100)
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+            with patch.object(recorded_voice_adapter.shutil, "which", return_value="/usr/bin/deepFilter"), \
+                 patch.object(recorded_voice_adapter, "run_group", side_effect=fake_run_group), \
+                 patch.dict(os.environ, {"SAP_AUDIO_DENOISE": "deepfilternet"}):
+                result = recorded_voice_adapter.render(source, root / "work")
+
+            self.assertTrue(result.is_file())
+            self.assertEqual(calls[0][0], "ffmpeg")
+            self.assertIn("48000", calls[0])
+            self.assertIn("1", calls[0][calls[0].index("-ac") + 1])
+            self.assertEqual(calls[1][0], "/usr/bin/deepFilter")
+
+    def test_optional_installer_kokoro_path_does_not_fail_on_missing_shutil_import(self):
+        with patch.object(install_optional_processors.shutil, "which", return_value=None), \
+             patch.object(install_optional_processors, "_pip") as pip_install, \
+             patch.object(install_optional_processors.sys, "argv", ["install_optional_processors.py", "--kokoro"]):
+            result = install_optional_processors.main()
+        self.assertEqual(result, 0)
+        pip_install.assert_called_once_with("kokoro>=0.9.2", "soundfile")
+
+    def test_cc0_import_rejects_invalid_manifest_before_copying_audio(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assets" / "sfx"
+            root.mkdir(parents=True)
+            source = Path(tmp) / "effect.wav"
+            source.write_bytes(b"audio-sample" * 250)
+            (root / "manifest.json").write_text('{"sounds":"not-a-list"}', encoding="utf-8")
+            argv = [
+                "import_cc0_sfx.py", "--file", str(source), "--type", "hit_soft",
+                "--source-url", "https://freesound.org/people/test/sounds/1/",
+                "--creator", "Test Creator", "--license", "CC0-1.0",
+            ]
+            with patch.object(import_cc0_sfx, "ROOT", root), \
+                 patch.object(import_cc0_sfx.sys, "argv", argv):
+                with self.assertRaises(SystemExit):
+                    import_cc0_sfx.main()
+            self.assertFalse((root / "hit_soft.wav").exists())
+
+    def test_cc0_import_writes_atomic_manifest_with_creator_and_hash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assets" / "sfx"
+            root.mkdir(parents=True)
+            source = Path(tmp) / "effect.wav"
+            source.write_bytes(b"audio-sample" * 250)
+            argv = [
+                "import_cc0_sfx.py", "--file", str(source), "--type", "hit_soft",
+                "--source-url", "https://freesound.org/people/test/sounds/1/",
+                "--creator", "Test Creator", "--license", "CC0-1.0",
+            ]
+            with patch.object(import_cc0_sfx, "ROOT", root), \
+                 patch.object(import_cc0_sfx.sys, "argv", argv):
+                self.assertEqual(import_cc0_sfx.main(), 0)
+            data = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(data["sounds"]), 1)
+            self.assertEqual(data["sounds"][0]["creator"], "Test Creator")
+            self.assertEqual(data["sounds"][0]["sha256"], hashlib.sha256((root / "hit_soft.wav").read_bytes()).hexdigest())
 
     def test_kokoro_exposes_the_supported_pt_br_voices(self):
         self.assertEqual(PT_BR_VOICES, {"pf_dora", "pm_alex", "pm_santa"})
