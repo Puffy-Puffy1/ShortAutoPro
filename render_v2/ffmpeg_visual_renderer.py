@@ -297,7 +297,7 @@ def _render_scene(
         if kind == "map":
             scale_filter = f"scale={max(180, int(width * 0.30))}:{max(94, int(height * 0.145))}:force_original_aspect_ratio=decrease,format=rgba"
             x_expr = "W-w-34"
-            y_expr = "H-h-260"
+            y_expr = "H-h-360"
         else:
             scale_filter = f"scale={max(52, int(width * 0.075))}:{max(52, int(width * 0.075))}:force_original_aspect_ratio=decrease,format=rgba"
             x_expr = "W-w-38"
