@@ -140,13 +140,16 @@ class VisualMediaAssetTests(unittest.TestCase):
             geo_cache = base / "cache" / "natural-earth" / "ne_110m_admin_0_countries.geojson"
             geo_cache.parent.mkdir(parents=True)
             geo_cache.write_text('{"features":[]}', encoding="utf-8")
-            with patch("map_scene_overlay._fetch_geojson", return_value={"features": [feature]}) as fetch:
+            with patch("map_scene_overlay._fetch_geojson", return_value={"features": [feature]}), \
+                 patch("map_scene_overlay._fill_ring", wraps=__import__("map_scene_overlay")._fill_ring) as fill:
                 first = render_country_map({"segment": "História do Brasil"}, output_a, base_dir=base)
+                fill_count_after_first = fill.call_count
                 second = render_country_map({"segment": "História do Brasil"}, output_b, base_dir=base)
             self.assertEqual(first["country"], "Brazil")
             self.assertFalse(first["render_cache_hit"])
             self.assertTrue(second["render_cache_hit"])
-            self.assertEqual(fetch.call_count, 1)
+            self.assertGreater(fill_count_after_first, 0)
+            self.assertEqual(fill.call_count, fill_count_after_first)
             self.assertEqual(output_a.read_bytes(), output_b.read_bytes())
 
     def test_map_png_writer_creates_small_valid_rgb_png(self):
