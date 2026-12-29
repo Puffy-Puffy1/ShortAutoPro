@@ -137,6 +137,9 @@ class VisualMediaAssetTests(unittest.TestCase):
             base = Path(tmp)
             output_a = base / "renders" / "map_a.png"
             output_b = base / "renders" / "map_b.png"
+            geo_cache = base / "cache" / "natural-earth" / "ne_110m_admin_0_countries.geojson"
+            geo_cache.parent.mkdir(parents=True)
+            geo_cache.write_text('{"features":[]}', encoding="utf-8")
             with patch("map_scene_overlay._fetch_geojson", return_value={"features": [feature]}) as fetch:
                 first = render_country_map({"segment": "História do Brasil"}, output_a, base_dir=base)
                 second = render_country_map({"segment": "História do Brasil"}, output_b, base_dir=base)
