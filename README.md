@@ -85,6 +85,10 @@ O pipeline canônico já utiliza **FFmpeg/FFprobe** para edição, codificação
 
 O Render V2 mantém Remotion (desktop) e FFmpeg (Android/Termux) como backends suportados. HyperFrames 0.10.59 está isolado como protótipo experimental, sem seleção pelo Render V2, até validar o formato real de projeto/timeline, CLI, sincronização e saída em um runner desktop. Não configure `SAP_RENDER_V2_BACKEND=hyperframes` nesta versão. Em todos os backends suportados, áudio, validação FFprobe e gates de release continuam no pipeline canônico.
 
+## Visual Media Toolchain
+
+LUTs .cube, Montserrat/Poppins, Lucide/Twemoji, mapas Natural Earth, efeitos CC0 e processadores opcionais de TTS/recorte/upscale/denoise estão documentados em [Visual Media Toolchain](docs/VISUAL_MEDIA_TOOLCHAIN.md). Os processadores pesados ficam desligados até opt-in explícito.
+
 ## Novos formatos criativos do Studio
 
 O Studio inclui três perfis curtos nativos: **Vox Explainer** (explicação editorial com títulos e evidências), **Paper** (painéis com aparência de papel recortado e diorama) e **One Take** (movimento de câmera contínuo com transições sobrepostas). Eles usam o mesmo pipeline canônico, assets validados, áudio, legendas, renderizadores Remotion/FFmpeg e gates de QA; não criam um segundo gerador de vídeo.
