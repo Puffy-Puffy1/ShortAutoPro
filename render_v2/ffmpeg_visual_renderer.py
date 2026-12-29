@@ -135,7 +135,14 @@ def _scene_filter(
 
     pan = str(effect.get("pan", "center") or "center").strip().lower()
     progress = f"min(max(on/{frame_span},0),1)"
-    if pan == "right":
+    if pan == "continuous":
+        try:
+            pan_start = max(0.0, min(1.0, float(effect.get("pan_start", 0.12))))
+            pan_end = max(pan_start, min(1.0, float(effect.get("pan_end", 0.74))))
+        except (TypeError, ValueError):
+            pan_start, pan_end = 0.12, 0.74
+        x_expr = f"(iw-iw/zoom)*({pan_start:.5f}+({pan_end:.5f}-{pan_start:.5f})*{progress})"
+    elif pan == "right":
         # Move the crop window from the left side to the right side.
         x_expr = f"(iw-iw/zoom)*{progress}"
     elif pan == "left":
@@ -186,6 +193,10 @@ def _render_scene(
 
     asset_type = str(scene.get("asset_type", "image")).lower()
     filt = _scene_filter(scene, width=width, height=height, fps=fps, duration=duration)
+    creative_style = str(scene.get("creative_style", "documentary"))
+    overlay_filters = _overlay_filters(scene, creative_style, width, height, Path(str(scene.get("overlay_dir") or output.parent)), index)
+    if overlay_filters:
+        filt = filt + "," + overlay_filters
 
     preset = os.getenv("SAP_RENDER_V2_PRESET", "veryfast")
     crf = os.getenv("SAP_RENDER_V2_CRF", "20")
@@ -225,6 +236,95 @@ def _render_scene(
         raise RuntimeError(f"FFMPEG_SCENE_FAILED:scene_{index:02d}:empty_output")
 
 
+
+def _escape_filter_path(value: str) -> str:
+    """Escape a local path for FFmpeg's filter option parser."""
+    return (
+        str(value).replace("\\", "\\\\").replace(":", "\\:")
+        .replace("'", "\\'").replace(",", "\\,").replace("[", "\\[").replace("]", "\\]")
+    )
+
+
+def _overlay_filters(scene: dict[str, Any], creative_style: str, width: int, height: int, output_dir: Path, index: int) -> str:
+    """Build restrained titles from the frozen script segment; never invent facts."""
+    overlay = scene.get("overlay") or {}
+    if not isinstance(overlay, dict) or not overlay.get("headline"):
+        return ""
+    eyebrow = str(overlay.get("eyebrow") or "").strip()
+    headline = str(overlay.get("headline") or "").strip()
+    if not headline:
+        return ""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    eyebrow_file = output_dir / f"overlay_{index:03d}_eyebrow.txt"
+    headline_file = output_dir / f"overlay_{index:03d}_headline.txt"
+    eyebrow_file.write_text(eyebrow[:70], encoding="utf-8")
+    headline_file.write_text(headline[:90], encoding="utf-8")
+    eyebrow_path = _escape_filter_path(str(eyebrow_file.resolve()))
+    headline_path = _escape_filter_path(str(headline_file.resolve()))
+    margin = max(32, int(width * 0.055))
+    top = max(48, int(height * 0.06))
+    panel_h = max(126, int(height * 0.115))
+    title_size = max(28, int(width * 0.037))
+    eyebrow_size = max(17, int(width * 0.018))
+    style = str(creative_style or "documentary").strip().lower()
+
+    if style == "vox_explainer":
+        panel = f"drawbox=x={margin}:y={top}:w={width - margin * 2}:h={panel_h}:color=0x071B33@0.93:t=fill"
+        accent = f"drawbox=x={margin}:y={top}:w={max(8, int(width * 0.012))}:h={panel_h}:color=0xF5C542@1:t=fill"
+        title_color, eyebrow_color = "white", "0xF5C542"
+    elif style == "paper":
+        panel = f"drawbox=x={margin}:y={top}:w={width - margin * 2}:h={panel_h}:color=0xE9D8BC@0.97:t=fill"
+        accent = f"drawbox=x={margin + 12}:y={top + 12}:w={max(6, int(width * 0.008))}:h={panel_h - 24}:color=0xD96A3B@1:t=fill"
+        title_color, eyebrow_color = "0x3B2B1D", "0xA74D2E"
+    elif style == "one_take":
+        panel = f"drawbox=x={margin}:y={top}:w={width - margin * 2}:h={int(panel_h * 0.76)}:color=0x07111E@0.56:t=fill"
+        accent = ""
+        title_color, eyebrow_color = "white", "0xB9D9EA"
+    else:
+        return ""
+
+    text_y = top + int(panel_h * 0.22)
+    title_y = top + int(panel_h * 0.51)
+    filters = [panel]
+    if accent:
+        filters.append(accent)
+    if eyebrow:
+        filters.append(
+            f"drawtext=textfile='{eyebrow_path}':expansion=none:fontcolor={eyebrow_color}:fontsize={eyebrow_size}:x={margin + 28}:y={text_y}"
+        )
+    filters.append(
+        f"drawtext=textfile='{headline_path}':expansion=none:fontcolor={title_color}:fontsize={title_size}:x={margin + 28}:y={title_y}:shadowcolor=black@0.18:shadowx=1:shadowy=2"
+    )
+    return ",".join(filters)
+
+
+def _build_xfade_filter_chain(durations: list[float], transition: str, transition_duration: float, fps: int = 30) -> tuple[str, str]:
+    """Build a sequential xfade graph while preserving the sum of scene durations."""
+    if len(durations) < 2 or transition_duration <= 0:
+        raise ValueError("xfade requires at least two clips and a positive duration")
+    if transition not in {"fade", "wipeleft", "wiperight", "smoothleft", "smoothright"}:
+        raise ValueError("unsupported xfade transition")
+    if any(value <= transition_duration for value in durations):
+        raise ValueError("xfade transition is longer than a scene")
+    filters = []
+    for index in range(len(durations)):
+        filters.append(
+            f"[{index}:v]settb=AVTB,setpts=PTS-STARTPTS,fps={fps},setsar=1,format=yuv420p[v{index}]"
+        )
+    current = "v0"
+    elapsed = 0.0
+    for index in range(1, len(durations)):
+        offset = elapsed if index == 1 else elapsed - transition_duration
+        next_label = f"mix{index}"
+        filters.append(
+            f"[{current}][v{index}]xfade=transition={transition}:duration={transition_duration:.3f}:offset={offset:.6f}[{next_label}]"
+        )
+        current = next_label
+        elapsed += durations[index - 1]
+    return ";".join(filters), f"[{current}]"
+
+
+
 def render_visual_ffmpeg(job: Path, *, cwd: Path) -> Path:
     """Render the frozen V2 timeline using FFmpeg only."""
     timeline = _read_json(job / "timeline.json")
@@ -241,6 +341,10 @@ def render_visual_ffmpeg(job: Path, *, cwd: Path) -> Path:
         raise RuntimeError("RENDER_INPUT_INVALID:timeline_fps")
 
     short_id = job.parent.name
+    creative_style = str(timeline.get("creative_style", "documentary") or "documentary").strip().lower()
+    transition_name = str(timeline.get("transition", "cut") or "cut").strip().lower()
+    transition_duration = max(0.0, min(0.6, float(timeline.get("transition_duration", 0.0) or 0.0)))
+    transition_enabled = transition_name != "cut" and transition_duration > 0 and len(scenes) > 1
     public_dir = job / "public"
     work = job / "ffmpeg_visual"
     if work.exists():
@@ -250,10 +354,17 @@ def render_visual_ffmpeg(job: Path, *, cwd: Path) -> Path:
     timeout = int(os.getenv("SAP_RENDER_V2_FFMPEG_SCENE_TIMEOUT_SECONDS", "600"))
     clips: list[Path] = []
 
+    original_durations = [float(scene.get("duration", 0.0) or 0.0) for scene in scenes]
     for index, scene in enumerate(scenes, 1):
         clip = work / f"scene_{index:03d}.mp4"
+        render_scene = dict(scene)
+        if transition_enabled and (index == 1 or index >= 3):
+            render_scene["duration"] = original_durations[index - 1] + transition_duration
+        render_scene["creative_style"] = creative_style
+        render_scene["overlay"] = scene.get("overlay", {})
+        render_scene["overlay_dir"] = str(work)
         _render_scene(
-            scene=scene,
+            scene=render_scene,
             index=index,
             public_dir=public_dir,
             output=clip,
@@ -266,27 +377,46 @@ def render_visual_ffmpeg(job: Path, *, cwd: Path) -> Path:
         )
         clips.append(clip)
 
-    concat_file = work / "concat.txt"
-    _write_concat_file(concat_file, clips)
-
     visual = job / "rendered.visual.mp4"
     visual.unlink(missing_ok=True)
 
-    concat_proc = _run(
-        [
-            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-            "-f", "concat", "-safe", "0", "-i", str(concat_file),
-            "-c", "copy", "-movflags", "+faststart", str(visual),
-        ],
-        cwd,
-        int(os.getenv("SAP_RENDER_V2_FFMPEG_CONCAT_TIMEOUT_SECONDS", "900")),
-        short_id=short_id,
-        stage="concat",
-    )
-    if concat_proc.returncode != 0:
-        raise RuntimeError(
-            f"FFMPEG_CONCAT_FAILED:{(concat_proc.stderr or '')[-1600:]}"
+    if transition_enabled:
+        graph, output_label = _build_xfade_filter_chain(
+            original_durations, transition_name, transition_duration, fps=fps
         )
+        command = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
+        for clip in clips:
+            command.extend(["-i", str(clip)])
+        command.extend([
+            "-filter_complex", graph, "-map", output_label,
+            "-r", str(fps), "-an", "-c:v", "libx264",
+            "-preset", os.getenv("SAP_RENDER_V2_PRESET", "veryfast"),
+            "-crf", os.getenv("SAP_RENDER_V2_CRF", "20"),
+            "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(visual),
+        ])
+        concat_proc = _run(
+            command, cwd,
+            int(os.getenv("SAP_RENDER_V2_FFMPEG_CONCAT_TIMEOUT_SECONDS", "900")),
+            short_id=short_id, stage="style_xfade",
+        )
+        failure_prefix = "FFMPEG_XFADE_FAILED"
+    else:
+        concat_file = work / "concat.txt"
+        _write_concat_file(concat_file, clips)
+        concat_proc = _run(
+            [
+                "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                "-f", "concat", "-safe", "0", "-i", str(concat_file),
+                "-c", "copy", "-movflags", "+faststart", str(visual),
+            ],
+            cwd,
+            int(os.getenv("SAP_RENDER_V2_FFMPEG_CONCAT_TIMEOUT_SECONDS", "900")),
+            short_id=short_id, stage="concat",
+        )
+        failure_prefix = "FFMPEG_CONCAT_FAILED"
+
+    if concat_proc.returncode != 0:
+        raise RuntimeError(f"{failure_prefix}:{(concat_proc.stderr or '')[-1600:]}")
     if not visual.is_file() or visual.stat().st_size <= 1000:
         raise RuntimeError("FFMPEG_CONCAT_FAILED:empty_output")
 
