@@ -35,6 +35,7 @@
 # Optional Kokoro pt-BR (large first install/model load):
 # export SAP_KOKORO_VOICE="pf_dora"  # pf_dora | pm_alex | pm_santa
 # export SAP_KOKORO_DEVICE="cpu"
+# export SAP_KOKORO_MIN_FREE_MB="1800"
 # Optional user-recorded narration (only then use DeepFilterNet):
 # export SAP_RECORDED_VOICE_PATH="$HOME/storage/shared/Music/narration.wav"
 # export SAP_AUDIO_DENOISE="off"      # off | deepfilternet
