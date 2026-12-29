@@ -85,6 +85,20 @@ O pipeline canônico já utiliza **FFmpeg/FFprobe** para edição, codificação
 
 O Render V2 mantém Remotion (desktop) e FFmpeg (Android/Termux) como backends suportados. HyperFrames 0.10.59 está isolado como protótipo experimental, sem seleção pelo Render V2, até validar o formato real de projeto/timeline, CLI, sincronização e saída em um runner desktop. Não configure `SAP_RENDER_V2_BACKEND=hyperframes` nesta versão. Em todos os backends suportados, áudio, validação FFprobe e gates de release continuam no pipeline canônico.
 
+## Novos formatos criativos do Studio
+
+O Studio inclui três perfis curtos nativos: **Vox Explainer** (explicação editorial com títulos e evidências), **Paper** (painéis com aparência de papel recortado e diorama) e **One Take** (movimento de câmera contínuo com transições sobrepostas). Eles usam o mesmo pipeline canônico, assets validados, áudio, legendas, renderizadores Remotion/FFmpeg e gates de QA; não criam um segundo gerador de vídeo.
+
+Exemplos:
+
+```bash
+python main.py studio --format short --duration 45 --theme "como funciona a energia solar" --style vox_explainer
+python main.py studio --format short --duration 30 --theme "como funciona uma usina" --style paper
+python main.py studio --format short --duration 45 --theme "apresentação de produto" --style one_take
+```
+
+Paper está limitado a 30 segundos nesta primeira versão. Os três estilos são apenas para Shorts; vídeos longos continuam usando os estilos tradicionais. One Take é uma implementação original do ShortAutoPro com movimento progressivo e dissolvências; ela não incorpora o código do projeto onetake, cuja licença PolyForm Noncommercial 1.0.0 não permite uso comercial. O perfil Paper também é uma implementação própria, sem reutilizar personagens, imagens ou arquivos de skills de terceiros.
+
 ## Long-form CLI e geração local opcional
 
 O comando `python main.py longform` é um runtime separado do Studio. A versão atual exige `GEMINI_API_KEY`, Piper, FFmpeg e FFprobe, além de acesso à internet para verificação de assunto e fontes. Portanto, **não é um fluxo totalmente offline nem o mesmo modo gratuito padrão do Studio**.
