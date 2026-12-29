@@ -73,10 +73,19 @@ def install_fonts() -> int:
             _download(license_url, license_path, max_bytes=128 * 1024)
         installed += 1
         print(f"FONT_OK: {filename}")
-    if shutil.which("fc-cache"):
-        result = os.system(f'fc-cache -f "{FONT_DIR}"')
-        if result != 0:
+    fc_cache = shutil.which("fc-cache")
+    if fc_cache:
+        try:
+            result = subprocess.run(
+                [fc_cache, "-f", str(FONT_DIR)],
+                check=False,
+                timeout=30,
+            )
+        except (OSError, subprocess.TimeoutExpired):
             print("AVISO: fc-cache falhou; o fallback do sistema continuará disponível.")
+        else:
+            if result.returncode != 0:
+                print("AVISO: fc-cache falhou; o fallback do sistema continuará disponível.")
     else:
         print("AVISO: fontconfig/fc-cache não instalado; FFmpeg poderá usar fonte fallback.")
     return installed
