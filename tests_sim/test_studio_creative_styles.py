@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+import os
+import unittest
+from unittest.mock import patch
+
+from creative_style_profiles import (
+    build_scene_overlay,
+    continuous_camera_effect,
+    normalize_creative_style,
+    style_settings,
+)
+from render_v2.ffmpeg_visual_renderer import _build_xfade_filter_chain
+from studio_config import build_studio_config
+from subtitle_style_policy import style_header
+
+
+class CreativeStyleTests(unittest.TestCase):
+    def test_style_aliases_are_normalized(self):
+        self.assertEqual(normalize_creative_style("Vox Explainer"), "vox_explainer")
+        self.assertEqual(normalize_creative_style("one-take"), "one_take")
+        self.assertIsNone(normalize_creative_style("cinematic"))
+
+    def test_vox_explainer_is_a_supported_short_profile(self):
+        config = build_studio_config("short", 45, theme="energia solar", style="vox_explainer")
+        self.assertEqual(config["style"], "vox_explainer")
+        self.assertEqual((config["width"], config["height"], config["fps"]), (1080, 1920, 30))
+
+    def test_paper_is_bounded_to_thirty_seconds(self):
+        self.assertEqual(build_studio_config("short", 30, style="paper")["style"], "paper")
+        with self.assertRaisesRegex(ValueError, "30 segundos"):
+            build_studio_config("short", 45, style="paper")
+
+    def test_creative_styles_are_rejected_for_long_form(self):
+        for style in ("vox_explainer", "paper", "one_take"):
+            with self.subTest(style=style):
+                with self.assertRaisesRegex(ValueError, "perfis curtos"):
+                    build_studio_config("long", 10, style=style)
+
+    def test_overlay_is_derived_from_script_segment(self):
+        source = "A energia solar converte luz em eletricidade por meio de células fotovoltaicas."
+        overlay = build_scene_overlay("vox_explainer", source, 3)
+        self.assertEqual(overlay["eyebrow"], "EXPLICAÇÃO · 03")
+        self.assertLessEqual(len(overlay["headline"]), 58)
+        self.assertIn(overlay["headline"].rstrip("…"), source)
+
+    def test_one_take_camera_path_meets_at_scene_boundary(self):
+        first = continuous_camera_effect(0.0, 0.5)
+        second = continuous_camera_effect(0.5, 1.0)
+        self.assertAlmostEqual(first["zoom_end"], second["zoom_start"])
+        self.assertAlmostEqual(first["pan_end"], second["pan_start"])
+        self.assertEqual(first["pan"], "continuous")
+
+    def test_paper_and_one_take_use_supported_transitions(self):
+        self.assertEqual(style_settings("paper")["transition"], "wipeleft")
+        self.assertEqual(style_settings("one_take")["transition"], "fade")
+
+    def test_xfade_graph_uses_cumulative_offsets(self):
+        graph, output = _build_xfade_filter_chain([2.0, 2.0, 2.0], "fade", 0.2, fps=30)
+        self.assertEqual(output, "[mix2]")
+        self.assertIn("offset=2.000000", graph)
+        self.assertIn("offset=3.800000", graph)
+        self.assertEqual(graph.count("xfade="), 2)
+
+    def test_xfade_rejects_invalid_or_overlong_transitions(self):
+        with self.assertRaises(ValueError):
+            _build_xfade_filter_chain([1.0], "fade", 0.2)
+        with self.assertRaises(ValueError):
+            _build_xfade_filter_chain([1.0, 1.0], "unknown", 0.2)
+        with self.assertRaises(ValueError):
+            _build_xfade_filter_chain([0.1, 1.0], "fade", 0.2)
+
+    def test_caption_headers_are_themed_without_changing_default(self):
+        with patch.dict(os.environ, {"SAP_STUDIO_STYLE": "paper", "SAP_STUDIO_WIDTH": "1080", "SAP_STUDIO_HEIGHT": "1920"}):
+            paper = style_header()
+        self.assertIn("Style: Dynamic,DejaVu Sans,66", paper)
+        self.assertIn("&H003B2B1D", paper)
+        with patch.dict(os.environ, {"SAP_STUDIO_STYLE": "vox_explainer", "SAP_STUDIO_WIDTH": "1080", "SAP_STUDIO_HEIGHT": "1920"}):
+            vox = style_header()
+        self.assertIn("&H00071B33", vox)
+
+
+if __name__ == "__main__":
+    unittest.main()
