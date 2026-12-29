@@ -704,6 +704,21 @@ def validate_input(job: Path) -> dict[str, Any]:
                     expected_emoji = str(item.get("emoji_asset_sha256") or "")
                     if expected_emoji and sha256(emoji_path) != expected_emoji:
                         errors.append(f"RENDER_EMOJI_ASSET_CHECKSUM:{item.get('scene_id')}")
+
+        lucide_rel = str(overlay.get("lucide_asset") or "").strip()
+        if lucide_rel:
+            lucide_path = (public_root / lucide_rel).resolve()
+            try:
+                lucide_path.relative_to(public_root)
+            except ValueError:
+                errors.append(f"RENDER_LUCIDE_ASSET_SCOPE:{item.get('scene_id')}")
+            else:
+                if not lucide_path.is_file() or lucide_path.stat().st_size <= 80:
+                    errors.append(f"RENDER_LUCIDE_ASSET_MISSING:{item.get('scene_id')}")
+                else:
+                    expected_lucide = str(item.get("lucide_asset_sha256") or "")
+                    if expected_lucide and sha256(lucide_path) != expected_lucide:
+                        errors.append(f"RENDER_LUCIDE_ASSET_CHECKSUM:{item.get('scene_id')}")
     audio=Path(str(manifest.get("audio",{}).get("path","")))
     if not audio.is_file(): errors.append("AUDIO_STREAM_MISSING")
     else:
