@@ -96,6 +96,19 @@ class VisualMediaAssetTests(unittest.TestCase):
         self.assertNotIn("Poppins[wght].ttf", FONTS)
         self.assertTrue(all(len(value) == 3 for value in FONTS.values()))
 
+    def test_ffmpeg_font_resolver_honors_custom_install_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            font = root / "Montserrat[wght].ttf"
+            font.write_bytes(b"test-font-placeholder")
+            with patch.dict(os.environ, {
+                "SAP_STUDIO_FONT": "Montserrat",
+                "SAP_FONT_INSTALL_DIR": str(root),
+                "SAP_FONT_FILE": "",
+            }):
+                expression = _fontfile_filter()
+            self.assertIn(str(font), expression)
+
     def test_vox_callouts_map_roles_to_lucide_and_twemoji(self):
         cases = [
             ("evidence", "document", "search", "1f50d"),
