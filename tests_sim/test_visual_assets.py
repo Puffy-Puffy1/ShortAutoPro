@@ -457,7 +457,7 @@ class VisualMediaAssetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             font = root / "TestFont.ttf"
-            font.write_bytes(b"\\x00\\x01\\x00\\x00" + b"x" * 30000)
+            font.write_bytes(bytes.fromhex("00010000") + b"x" * 30000)
             (root / "TestFont-OFL.txt").write_text("SIL OFL", encoding="utf-8")
             with (
                 patch.object(install_visual_assets, "FONT_DIR", root),
