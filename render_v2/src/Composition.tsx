@@ -88,7 +88,7 @@ const Scene: React.FC<{scene: TimelineScene; creativeStyle: string; sceneIndex: 
   const calloutPulse = 1 + Math.sin((frame / Math.max(1, fps)) * Math.PI * 2.4) * 0.055;
   return (
     <AbsoluteFill style={{opacity, clipPath: paperWipe, transform: `scale(${zoom}) translate(${x}%, ${y}%)`}}>
-      {scene.cutout && <AbsoluteFill style={{backgroundColor: "#E9D8BC"}} />}
+      {scene.cutout && <AbsoluteFill style={{backgroundColor: creativeStyle === "paper" ? "#E9D8BC" : "#071B33"}} />}
       {scene.asset_type === "video" ? (
         <OffthreadVideo src={src} muted style={fit} />
       ) : (
