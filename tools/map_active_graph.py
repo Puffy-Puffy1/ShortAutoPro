@@ -290,12 +290,16 @@ def classify_reachability(
     """
     production = reachable_from(graph, production_seeds)
     tests = reachable_from(graph, test_seeds)
-    support = reachable_from(graph, support_seeds or set())
+    support_roots = support_seeds or set()
+    support = reachable_from(graph, support_roots)
     code = set(code_paths)
-    production_code = sorted(code & production)
-    support_code = sorted((code & support) - production)
-    test_only_code = sorted((code & tests) - production - support)
-    inactive_code = sorted(code - production - tests - support)
+    explicit_support = code & support_roots
+    # Explicitly designated manual tools remain support utilities even when
+    # an interactive control panel references them from a production entrypoint.
+    production_code = sorted((code & production) - explicit_support)
+    support_code = sorted(((code & support) - production) | explicit_support)
+    test_only_code = sorted((code & tests) - production - support - explicit_support)
+    inactive_code = sorted(code - production - tests - support - explicit_support)
     return {
         "production_code": production_code,
         "test_only_code": test_only_code,
