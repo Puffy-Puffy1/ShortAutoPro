@@ -25,7 +25,7 @@ O Remotion usa ícones Lucide importados individualmente para chamadas Vox. No T
 
     python tools/install_visual_assets.py --twemoji --icons
 
-O instalador guarda assets/twemoji/ATTRIBUTION.txt. Twemoji exige atribuição CC BY 4.0; Lucide usa licença ISC. Os ícones são chamadas gráficas leves, não um sistema completo de animação vetorial.
+O instalador guarda assets/twemoji/ATTRIBUTION.txt. Twemoji exige atribuição CC BY 4.0; Lucide usa licença ISC. Os ícones são chamadas gráficas leves, não um sistema completo de animação vetorial. O Render V2 também escreve manifests/SHORT_ID_asset_credits.txt com os créditos dos PNGs usados, para incluir na descrição ou nos créditos do vídeo.
 
 ## 4. Natural Earth
 
@@ -49,7 +49,7 @@ Baixe manualmente um efeito pela página individual do Freesound e confira se a 
       --creator "Nome do criador" \
       --license CC0-1.0
 
-O importador calcula SHA-256 e grava assets/sfx/manifest.json. Outros tipos de licença são rejeitados pelo mixer CC0-only. A API gratuita do Freesound tem restrições de uso comercial; por isso, o projeto não automatiza chamadas à API. Para um produto comercial, use apenas downloads cuja página individual confirme CC0 e conserve URL, autor e hash.
+O importador calcula SHA-256 e grava assets/sfx/manifest.json. O relatório de mixagem também registra autor, URL, licença e hash de cada efeito usado. Outros tipos de licença são rejeitados pelo mixer CC0-only. A API gratuita do Freesound tem restrições de uso comercial; por isso, o projeto não automatiza chamadas à API. Para um produto comercial, use apenas downloads cuja página individual confirme CC0 e conserve URL, autor e hash.
 
 ## 6. Kokoro TTS 82M (opcional)
 
