@@ -12,7 +12,7 @@ import os
 import re
 
 
-DEFAULT_FONT = "DejaVu Sans"
+DEFAULT_FONT = os.getenv("SAP_STUDIO_FONT", "Montserrat").strip() or "Montserrat"
 
 
 def _clean_word(value):
