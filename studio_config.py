@@ -127,8 +127,6 @@ def build_studio_config(
         seconds = 45 if duration is None else int(duration)
         if seconds not in SHORT_DURATIONS:
             raise ValueError("Shorts aceitam 30, 45 ou 60 segundos")
-        if selected_style == "paper" and seconds != 30:
-            raise ValueError("Paper foi calibrado para Shorts de 30 segundos.")
         scenes = {30: 16, 45: 24, 60: 32}[seconds]
         width, height, fps = 1080, 1920, 30
         min_words, max_words = 105, 125
