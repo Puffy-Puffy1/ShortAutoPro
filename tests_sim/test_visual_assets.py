@@ -158,7 +158,7 @@ class VisualMediaAssetTests(unittest.TestCase):
             pixels = bytearray([12, 24, 36] * (WIDTH * HEIGHT))
             _write_png(path, pixels)
             data = path.read_bytes()
-            self.assertEqual(data[:8], bytes((137, 80, 78, 71, 13, 10, 26, 10)))
+            self.assertTrue(data.startswith(bytes((137, 80, 78, 71, 13, 10, 26, 10))), msg=f"Invalid PNG header: {path.name}")
             width, height = struct.unpack(">II", data[16:24])
             self.assertEqual((width, height), (WIDTH, HEIGHT))
             self.assertLess(path.stat().st_size, 100_000)
