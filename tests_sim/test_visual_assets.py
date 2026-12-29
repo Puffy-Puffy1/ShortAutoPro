@@ -378,7 +378,41 @@ class VisualMediaAssetTests(unittest.TestCase):
             data = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(len(data["sounds"]), 1)
             self.assertEqual(data["sounds"][0]["creator"], "Test Creator")
-            self.assertEqual(data["sounds"][0]["sha256"], hashlib.sha256((root / "hit_soft.wav").read_bytes()).hexdigest())
+            imported = root / data["sounds"][0]["file"]
+            self.assertTrue(imported.is_file())
+            self.assertEqual(data["sounds"][0]["sha256"], hashlib.sha256(imported.read_bytes()).hexdigest())
+
+    def test_cc0_import_manifest_failure_does_not_replace_existing_sound(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assets" / "sfx"
+            root.mkdir(parents=True)
+            old_sound = root / "hit_soft_old.wav"
+            old_sound.write_bytes(b"old-audio" * 200)
+            old_hash = hashlib.sha256(old_sound.read_bytes()).hexdigest()
+            (root / "manifest.json").write_text(json.dumps({
+                "sounds": [{
+                    "type": "hit_soft", "file": old_sound.name,
+                    "license": "CC0-1.0", "sha256": old_hash,
+                    "creator": "Old creator",
+                    "source_url": "https://freesound.org/people/old/sounds/1/",
+                }]
+            }), encoding="utf-8")
+            source = Path(tmp) / "new.wav"
+            source.write_bytes(b"new-audio" * 250)
+            argv = [
+                "import_cc0_sfx.py", "--file", str(source), "--type", "hit_soft",
+                "--source-url", "https://freesound.org/people/new/sounds/2/",
+                "--creator", "New creator", "--license", "CC0-1.0",
+            ]
+            with patch.object(import_cc0_sfx, "ROOT", root), \\
+                 patch("sys.argv", argv), \\
+                 patch.object(import_cc0_sfx, "_atomic_json", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    import_cc0_sfx.main()
+            self.assertEqual(old_sound.read_bytes(), b"old-audio" * 200)
+            self.assertEqual([p.name for p in root.glob("hit_soft_*.wav")], [])
+            manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["sounds"][0]["file"], old_sound.name)
 
     def test_kokoro_exposes_the_supported_pt_br_voices(self):
         self.assertEqual(PT_BR_VOICES, {"pf_dora", "pm_alex", "pm_santa"})
