@@ -434,6 +434,10 @@ def build_job(short_id: str) -> Path:
                     shutil.copy2(twemoji_source, emoji_target)
                     emoji_sha = sha256(emoji_target)
                     overlay["emoji_asset"] = emoji_rel
+                    overlay["emoji_attribution"] = (
+                        "Twemoji graphics by Twitter, Inc. and contributors; CC BY 4.0; "
+                        "https://creativecommons.org/licenses/by/4.0/"
+                    )
 
         if isinstance(overlay.get("callout"), dict):
             icon_name = str(overlay["callout"].get("icon") or "")
@@ -502,6 +506,28 @@ def build_job(short_id: str) -> Path:
             },
         })
         t += logical
+    asset_credits = []
+    for item in frozen_scenes:
+        overlay_info = item.get("overlay") if isinstance(item.get("overlay"), dict) else {}
+        if overlay_info.get("emoji_asset") and overlay_info.get("emoji_attribution"):
+            asset_credits.append(str(overlay_info["emoji_attribution"]))
+        if overlay_info.get("lucide_asset"):
+            asset_credits.append("Lucide icons by Lucide contributors; ISC license; https://lucide.dev/")
+        if item.get("map_asset") and item.get("map_attribution"):
+            asset_credits.append(str(item["map_attribution"]) + " https://www.naturalearthdata.com/")
+
+    asset_credits = list(dict.fromkeys(asset_credits))
+    credits_text = "\n".join(asset_credits) + ("\n" if asset_credits else "")
+    credits_file = job / "asset_credits.txt"
+    credits_tmp = credits_file.with_suffix(".txt.tmp")
+    credits_tmp.write_text(credits_text, encoding="utf-8")
+    os.replace(credits_tmp, credits_file)
+    exported_credits = BASE / "manifests" / f"{short_id}_asset_credits.txt"
+    exported_credits.parent.mkdir(parents=True, exist_ok=True)
+    exported_tmp = exported_credits.with_suffix(".txt.tmp")
+    exported_tmp.write_text(credits_text, encoding="utf-8")
+    os.replace(exported_tmp, exported_credits)
+
     frozen_audio = job / "audio" / audio.name
     shutil.copy2(audio, frozen_audio)
     if not ass.is_file():
@@ -520,6 +546,10 @@ def build_job(short_id: str) -> Path:
         "creative_style": creative_style,
         "frozen_at": now(),
         "assets": frozen_scenes,
+        "asset_credits": asset_credits,
+        "asset_credits_path": str(credits_file),
+        "asset_credits_checksum_sha256": sha256(credits_file),
+        "exported_asset_credits_path": str(exported_credits),
         "audio": {"path": str(frozen_audio), "required": True, "checksum_sha256": sha256(frozen_audio)},
         "subtitles": {"path": str(frozen_ass), "required": True, "checksum_sha256": sha256(frozen_ass)},
     }
@@ -553,6 +583,7 @@ def build_job(short_id: str) -> Path:
         "created_at": now(),
         "engine_version": ENGINE_VERSION,
         "creative_style": creative_style,
+        "asset_credits_path": str(credits_file),
     }
     atomic_json(job/"job.json", job_json)
     atomic_json(job/"manifest.json", manifest)
