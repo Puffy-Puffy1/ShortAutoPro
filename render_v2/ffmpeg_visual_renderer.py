@@ -392,13 +392,37 @@ def _overlay_filters(scene: dict[str, Any], creative_style: str, width: int, hei
     filters = [panel]
     if accent:
         filters.append(accent)
+    fontfile = _fontfile_filter()
     if eyebrow:
         filters.append(
-            f"drawtext=textfile='{eyebrow_path}':expansion=none:fontcolor={eyebrow_color}:fontsize={eyebrow_size}:x={margin + 28}:y={text_y}"
+            f"drawtext={fontfile}textfile='{eyebrow_path}':expansion=none:fontcolor={eyebrow_color}:fontsize={eyebrow_size}:x={margin + 28}:y={text_y}"
         )
     filters.append(
-        f"drawtext=textfile='{headline_path}':expansion=none:fontcolor={title_color}:fontsize={title_size}:x={margin + 28}:y={title_y}:shadowcolor=black@0.18:shadowx=1:shadowy=2"
+        f"drawtext={fontfile}textfile='{headline_path}':expansion=none:fontcolor={title_color}:fontsize={title_size}:x={margin + 28}:y={title_y}:shadowcolor=black@0.18:shadowx=1:shadowy=2"
     )
+
+    callout = overlay.get("callout") if isinstance(overlay.get("callout"), dict) else {}
+    callout_label = str(callout.get("label") or "").strip()
+    if callout_label:
+        callout_file = output_dir / f"overlay_{index:03d}_callout.txt"
+        callout_file.write_text(callout_label[:24], encoding="utf-8")
+        callout_path = _escape_filter_path(str(callout_file.resolve()))
+        callout_y = top + panel_h + 16
+        filters.append(
+            f"drawbox=x={margin}:y={callout_y}:w={max(210, int(width * 0.25))}:h=46:color=0x071B33@0.88:t=fill"
+        )
+        filters.append(
+            f"drawtext={fontfile}textfile='{callout_path}':expansion=none:fontcolor=0xF5C542:fontsize={max(16, int(width * 0.019))}:x={margin + 18}:y={callout_y + 12}"
+        )
+
+    map_label = str(scene.get("map_label") or "").strip()
+    if map_label:
+        map_label_file = output_dir / f"map_label_{index:03d}.txt"
+        map_label_file.write_text(map_label[:36], encoding="utf-8")
+        map_label_path = _escape_filter_path(str(map_label_file.resolve()))
+        filters.append(
+            f"drawtext={fontfile}textfile='{map_label_path}':expansion=none:fontcolor=white:fontsize={max(18, int(width * 0.022))}:x=w-tw-46:y=h-310:box=1:boxcolor=0x071B33@0.85:boxborderw=8"
+        )
     return ",".join(filters)
 
 
