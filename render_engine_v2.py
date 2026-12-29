@@ -462,7 +462,6 @@ def build_job(short_id: str) -> Path:
             "asset_path": str(src),
             "asset": rel,
             "render_asset_sha256": sha256(dst),
-            "derived_asset": bool(processor_info.get("derived", False)),
             "derived_asset_sha256": sha256(dst) if processor_info.get("derived") else "",
             "asset_type": "video" if source_is_video else "image",
             "cutout": bool(processor_info.get("cutout", False)),
