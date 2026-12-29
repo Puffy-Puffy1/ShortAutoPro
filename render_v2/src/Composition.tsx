@@ -44,7 +44,7 @@ const fit: React.CSSProperties = {
 
 const Scene: React.FC<{scene: TimelineScene; creativeStyle: string; sceneIndex: number; transitionFrames: number}> = ({scene, creativeStyle, sceneIndex, transitionFrames}) => {
   const frame = useCurrentFrame();
-  const {fps} = useVideoConfig();
+  const {fps, width} = useVideoConfig();
   // A component inside Sequence receives a frame relative to that sequence.
   // Sequence.from already applies the scene's global start_time.
   const local = Math.max(0, frame);
