@@ -853,14 +853,14 @@ def ffmpeg_finalize(job: Path) -> Path:
         )
         command.extend([
             "-filter_complex", ";".join(graph),
-            "-map", "0:v:0", "-map", "[sap_audio_mix]",
+            "-map", "0:v:0", "-map", "[sap_audio_mix]", "-ac", "2",
         ])
     else:
         command.extend(["-map", "0:v:0", "-map", "1:a:0"])
 
     command.extend([
         "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
-        "-ac", "2", "-shortest", "-movflags", "+faststart", str(temp),
+        "-shortest", "-movflags", "+faststart", str(temp),
     ])
     proc = run_cmd(command, BASE, int(os.getenv("SAP_RENDER_V2_FFMPEG_TIMEOUT_SECONDS", "1200")))
     if proc.returncode != 0:
