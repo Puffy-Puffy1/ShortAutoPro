@@ -18,7 +18,8 @@ export type TimelineScene = {
   asset: string;
   asset_type: "image" | "video";
   transition?: {type?: string; duration?: number};
-  effect?: {zoom_start?: number; zoom_end?: number; pan?: string};
+  effect?: {zoom_start?: number; zoom_end?: number; pan?: string; pan_start?: number; pan_end?: number};
+  overlay?: {eyebrow?: string; headline?: string};
 };
 
 export type SubtitleCue = {
@@ -32,7 +33,7 @@ export type RenderProps = {
   height?: number;
   fps?: number;
   duration_target?: number;
-  timeline?: {scenes: TimelineScene[]; subtitles?: SubtitleCue[]};
+  timeline?: {scenes: TimelineScene[]; subtitles?: SubtitleCue[]; creative_style?: string; transition?: string; transition_duration?: number; duration?: number};
 };
 
 const fit: React.CSSProperties = {
@@ -41,7 +42,7 @@ const fit: React.CSSProperties = {
   objectFit: "cover",
 };
 
-const Scene: React.FC<{scene: TimelineScene}> = ({scene}) => {
+const Scene: React.FC<{scene: TimelineScene; creativeStyle: string; sceneIndex: number; transitionFrames: number}> = ({scene, creativeStyle, sceneIndex, transitionFrames}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   // A component inside Sequence receives a frame relative to that sequence.
@@ -53,19 +54,50 @@ const Scene: React.FC<{scene: TimelineScene}> = ({scene}) => {
   const z2 = Number(scene.effect?.zoom_end ?? z1);
   const zoom = interpolate(progress, [0, 1], [z1, z2], {extrapolateLeft: "clamp", extrapolateRight: "clamp"});
   const pan = String(scene.effect?.pan || "center").toLowerCase();
-  const x = pan === "left" ? -1.5 : pan === "right" ? 1.5 : 0;
+  const panStart = Number(scene.effect?.pan_start ?? (pan === "left" ? 0.72 : pan === "right" ? 0.12 : 0.42));
+  const panEnd = Number(scene.effect?.pan_end ?? (pan === "left" ? 0.12 : pan === "right" ? 0.72 : panStart));
+  const cameraX = interpolate(progress, [0, 1], [panStart, panEnd], {extrapolateLeft: "clamp", extrapolateRight: "clamp"});
+  const x = (0.5 - cameraX) * 12;
   const y = 0;
-  const opacity = scene.transition?.type === "fade"
-    ? Math.min(1, Math.max(0, progress / 0.18))
+  const transitionProgress = transitionFrames > 0 ? Math.min(1, Math.max(0, local / transitionFrames)) : 1;
+  const opacity = sceneIndex > 0 && (creativeStyle === "one_take" || creativeStyle === "paper")
+    ? transitionProgress
     : 1;
+  const paperWipe = creativeStyle === "paper" && sceneIndex > 0 && transitionFrames > 0
+    ? "inset(0 " + ((1 - transitionProgress) * 100) + "% 0 0)"
+    : "inset(0 0 0 0)";
+  const bannerBackground = creativeStyle === "vox_explainer" ? "rgba(7,27,51,0.93)"
+    : creativeStyle === "paper" ? "rgba(233,216,188,0.97)"
+    : creativeStyle === "one_take" ? "rgba(7,17,30,0.56)" : "transparent";
+  const bannerColor = creativeStyle === "paper" ? "#3B2B1D" : "#FFFFFF";
+  const eyebrowColor = creativeStyle === "vox_explainer" ? "#F5C542"
+    : creativeStyle === "paper" ? "#A74D2E" : "#B9D9EA";
 
   const src = staticFile(scene.asset);
   return (
-    <AbsoluteFill style={{opacity, transform: `scale(${zoom}) translate(${x}%, ${y}%)`}}>
+    <AbsoluteFill style={{opacity, clipPath: paperWipe, transform: `scale(${zoom}) translate(${x}%, ${y}%)`}}>
       {scene.asset_type === "video" ? (
         <OffthreadVideo src={src} muted style={fit} />
       ) : (
         <Img src={src} style={fit} />
+      )}
+      {scene.overlay?.headline && creativeStyle !== "documentary" && (
+        <div style={{
+          position: "absolute", top: "6%", left: "5.5%", right: "5.5%",
+          padding: "2.5% 3.2%", background: bannerBackground,
+          borderLeft: creativeStyle === "vox_explainer" ? "10px solid #F5C542"
+            : creativeStyle === "paper" ? "8px solid #D96A3B" : "0",
+          boxShadow: creativeStyle === "paper" ? "5px 7px 0 rgba(44,30,18,0.18)" : "0 4px 18px rgba(0,0,0,0.18)",
+          transform: creativeStyle === "paper" ? "rotate(-0.7deg)" : "none",
+          color: bannerColor, textAlign: "left", pointerEvents: "none",
+        }}>
+          <div style={{fontSize: Math.max(16, Math.round(width * 0.018)), fontWeight: 800, color: eyebrowColor, letterSpacing: 2, marginBottom: 7}}>
+            {scene.overlay.eyebrow || ("CENA " + (sceneIndex + 1))}
+          </div>
+          <div style={{fontSize: Math.max(26, Math.round(width * 0.037)), fontWeight: 900, lineHeight: 1.08, overflowWrap: "anywhere"}}>
+            {scene.overlay.headline}
+          </div>
+        </div>
       )}
     </AbsoluteFill>
   );
@@ -100,17 +132,24 @@ const Subtitles: React.FC<{cues: SubtitleCue[]}> = ({cues}) => {
 
 export const RenderComposition: React.FC<RenderProps> = ({timeline}) => {
   const {fps} = useVideoConfig();
+  const creativeStyle = String(timeline?.creative_style || "documentary");
+  const transitionFrames = Math.max(0, Math.round(Number(timeline?.transition_duration || 0) * fps));
   return (
     <AbsoluteFill style={{backgroundColor: "#000", overflow: "hidden"}}>
-      {(timeline?.scenes || []).map((scene) => (
-        <Sequence
-          key={scene.scene_id}
-          from={Math.max(0, Math.round(scene.start_time * fps))}
-          durationInFrames={Math.max(1, Math.round(scene.duration * fps))}
-        >
-          <Scene scene={scene} />
-        </Sequence>
-      ))}
+      {(timeline?.scenes || []).map((scene, index) => {
+        const overlap = transitionFrames;
+        const extend = overlap > 0 && (index === 0 || index >= 2) ? overlap : 0;
+        const rewind = overlap > 0 && index >= 2 ? overlap : 0;
+        return (
+          <Sequence
+            key={scene.scene_id}
+            from={Math.max(0, Math.round(scene.start_time * fps) - rewind)}
+            durationInFrames={Math.max(1, Math.round(scene.duration * fps) + extend)}
+          >
+            <Scene scene={scene} creativeStyle={creativeStyle} sceneIndex={index} transitionFrames={overlap} />
+          </Sequence>
+        );
+      })}
       <Subtitles cues={timeline?.subtitles || []} />
     </AbsoluteFill>
   );
