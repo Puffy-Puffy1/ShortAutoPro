@@ -21,9 +21,9 @@ O instalador guarda fontes variáveis e os arquivos SIL Open Font License. FFmpe
 
 ## 3. Lucide e Twemoji
 
-O Remotion usa ícones Lucide importados individualmente para chamadas Vox. FFmpeg usa rótulos editoriais e PNGs Twemoji congelados com a timeline.
+O Remotion usa ícones Lucide importados individualmente para chamadas Vox. No Termux/FFmpeg, um rasterizador local gera pequenos PNGs Lucide-style sem Pillow ou dependências externas; o Render V2 congela esses ícones junto com os PNGs Twemoji e a timeline.
 
-    python tools/install_visual_assets.py --twemoji
+    python tools/install_visual_assets.py --twemoji --icons
 
 O instalador guarda assets/twemoji/ATTRIBUTION.txt. Twemoji exige atribuição CC BY 4.0; Lucide usa licença ISC. Os ícones são chamadas gráficas leves, não um sistema completo de animação vetorial.
 
