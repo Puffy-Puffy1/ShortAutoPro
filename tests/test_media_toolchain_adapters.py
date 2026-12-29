@@ -4,9 +4,55 @@ from pathlib import Path
 
 from edge_tts_adapter import _text_chunks
 from render_v2.hyperframes_visual_renderer import _safe_asset
+from tts_engine_policy import select_tts_engine
 
 
 class MediaToolchainAdapterTests(unittest.TestCase):
+    def test_auto_tts_prefers_piper_only_when_model_is_present(self):
+        self.assertEqual(
+            select_tts_engine(
+                "auto", piper_executable_available=True,
+                piper_model_available=True, edge_executable_available=True,
+            ),
+            "piper",
+        )
+
+    def test_auto_tts_falls_back_to_edge_when_piper_model_is_missing(self):
+        self.assertEqual(
+            select_tts_engine(
+                "auto", piper_executable_available=True,
+                piper_model_available=False, edge_executable_available=True,
+            ),
+            "edge",
+        )
+
+    def test_auto_tts_uses_edge_when_piper_executable_is_missing(self):
+        self.assertEqual(
+            select_tts_engine(
+                "auto", piper_executable_available=False,
+                piper_model_available=True, edge_executable_available=True,
+            ),
+            "edge",
+        )
+
+    def test_auto_tts_keeps_piper_diagnostic_when_no_engine_is_installed(self):
+        self.assertEqual(
+            select_tts_engine(
+                "auto", piper_executable_available=False,
+                piper_model_available=False, edge_executable_available=False,
+            ),
+            "piper",
+        )
+
+    def test_explicit_tts_choice_is_not_overridden(self):
+        self.assertEqual(
+            select_tts_engine(
+                "kokoro", piper_executable_available=False,
+                piper_model_available=False, edge_executable_available=True,
+            ),
+            "kokoro",
+        )
+
     def test_edge_tts_splits_long_text_without_losing_words(self):
         source = ("Uma frase de teste com pontuação. " * 260).strip()
         chunks = _text_chunks(source)
