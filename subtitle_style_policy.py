@@ -96,8 +96,19 @@ def style_header(font_name=DEFAULT_FONT):
     font = str(font_name or DEFAULT_FONT).replace(",", " ").strip() or DEFAULT_FONT
     width, height = _studio_resolution()
     landscape = width >= height
+    studio_style = os.getenv("SAP_STUDIO_STYLE", "documentary").strip().lower()
     font_size = 42 if landscape else 66
     outline = 3 if landscape else 4
+    border_style = 1
+    primary = "&H00FFFFFF"
+    outline_colour = "&H00000000"
+    back_colour = "&H90000000"
+    if studio_style == "vox_explainer":
+        border_style, outline = 3, 9
+        primary, outline_colour, back_colour = "&H00FFFFFF", "&H00071B33", "&H00071B33"
+    elif studio_style == "paper":
+        border_style, outline = 3, 11
+        primary, outline_colour, back_colour = "&H003B2B1D", "&H00E9D8BC", "&H00E9D8BC"
     margin_lr = max(35, round(width * (0.047 if landscape else 0.102)))
     margin_v = max(55, round(height * 0.148))
     return f"""[Script Info]
