@@ -109,6 +109,7 @@ def _scene_filter(
     height: int = 1920,
     fps: int = 30,
     duration: float = 1.0,
+    preserve_alpha: bool = False,
 ) -> str:
     effect = scene.get("effect") or {}
     try:
@@ -157,7 +158,7 @@ def _scene_filter(
         f",zoompan=z='{zoom_expr}':"
         f"x='{x_expr}':y='ih/2-(ih/zoom/2)':"
         f"d=1:s={width}x{height}:fps={fps},"
-        "setsar=1,format=yuv420p"
+        "setsar=1," + ("format=rgba" if preserve_alpha else "format=yuv420p")
     )
 
 
@@ -169,6 +170,37 @@ def _write_concat_file(path: Path, clips: list[Path]) -> None:
         "".join(f"file '{quote(str(p.resolve()))}'\n" for p in clips),
         encoding="utf-8",
     )
+
+
+def _color_lut_filter() -> str:
+    """Resolve a small local .cube LUT; no download or heavyweight package is required."""
+    requested = os.getenv("SAP_COLOR_LUT", "cinematic_soft").strip()
+    if not requested or requested.lower() in {"none", "off", "0", "false"}:
+        return ""
+    candidate = Path(requested).expanduser()
+    if not candidate.is_absolute():
+        if candidate.suffix.lower() != ".cube":
+            candidate = candidate.with_suffix(".cube")
+        candidate = Path(os.getenv("SHORTAUTOPRO_BASE", Path.home() / "ShortAutoPro")) / "assets" / "luts" / candidate.name
+    candidate = candidate.resolve()
+    if candidate.suffix.lower() != ".cube" or not candidate.is_file():
+        raise RuntimeError(f"COLOR_LUT_MISSING:{candidate}")
+    if candidate.stat().st_size > 2 * 1024 * 1024:
+        raise RuntimeError("COLOR_LUT_TOO_LARGE")
+    return f"lut3d=file='{_escape_filter_path(str(candidate))}':interp=tetrahedral"
+
+
+def _fontfile_filter() -> str:
+    requested = os.getenv("SAP_FONT_FILE", "").strip()
+    candidates = [Path(requested).expanduser()] if requested else []
+    candidates.extend([
+        Path.home() / ".local" / "share" / "fonts" / "ShortAutoPro" / "Montserrat[wght].ttf",
+        Path.home() / ".local" / "share" / "fonts" / "ShortAutoPro" / "Poppins[wght].ttf",
+    ])
+    for item in candidates:
+        if item.is_file():
+            return f"fontfile='{_escape_filter_path(str(item.resolve()))}':"
+    return ""
 
 
 def _render_scene(
@@ -192,41 +224,113 @@ def _render_scene(
         raise RuntimeError(f"RENDER_ASSET_MISSING:scene_{index:02d}")
 
     asset_type = str(scene.get("asset_type", "image")).lower()
-    filt = _scene_filter(scene, width=width, height=height, fps=fps, duration=duration)
+    cutout = bool(scene.get("cutout", False)) and asset_type == "image"
+    filt = _scene_filter(
+        scene, width=width, height=height, fps=fps,
+        duration=duration, preserve_alpha=cutout,
+    )
+    lut = _color_lut_filter()
+    if lut:
+        filt = filt + "," + lut
+
     creative_style = str(scene.get("creative_style", "documentary"))
-    overlay_filters = _overlay_filters(scene, creative_style, width, height, Path(str(scene.get("overlay_dir") or output.parent)), index)
+    overlay_filters = _overlay_filters(
+        scene, creative_style, width, height,
+        Path(str(scene.get("overlay_dir") or output.parent)), index,
+    )
     if overlay_filters:
         filt = filt + "," + overlay_filters
 
+    extra_assets: list[tuple[str, Path]] = []
+    map_rel = str(scene.get("map_asset") or "").strip()
+    if map_rel:
+        map_path = (public_dir / map_rel).resolve()
+        try:
+            map_path.relative_to(public_dir.resolve())
+        except ValueError:
+            raise RuntimeError(f"RENDER_ASSET_SCOPE_INVALID:map_scene_{index:02d}")
+        if map_path.is_file() and map_path.stat().st_size > 1000:
+            extra_assets.append(("map", map_path))
+
+    overlay = scene.get("overlay") or {}
+    emoji_rel = str(overlay.get("emoji_asset") or "").strip() if isinstance(overlay, dict) else ""
+    if emoji_rel:
+        emoji_path = (public_dir / emoji_rel).resolve()
+        try:
+            emoji_path.relative_to(public_dir.resolve())
+        except ValueError:
+            raise RuntimeError(f"RENDER_ASSET_SCOPE_INVALID:emoji_scene_{index:02d}")
+        if emoji_path.is_file() and emoji_path.stat().st_size > 80:
+            extra_assets.append(("emoji", emoji_path))
+
     preset = os.getenv("SAP_RENDER_V2_PRESET", "veryfast")
     crf = os.getenv("SAP_RENDER_V2_CRF", "20")
-
+    command = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
     if asset_type == "image":
-        cmd = [
-            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-            "-loop", "1", "-framerate", str(fps), "-t", f"{duration:.6f}",
-            "-i", str(asset), "-vf", filt, "-r", str(fps),
-            "-frames:v", str(max(1, round(duration * fps))),
-            "-an", "-c:v", "libx264", "-preset", preset,
-            "-crf", crf,
-            "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(output),
-        ]
+        command.extend(["-loop", "1", "-framerate", str(fps), "-t", f"{duration:.6f}", "-i", str(asset)])
     elif asset_type == "video":
-        cmd = [
-            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-            "-stream_loop", "-1", "-i", str(asset), "-t", f"{duration:.6f}",
-            "-vf", filt, "-r", str(fps), "-an", "-c:v", "libx264",
-            "-preset", preset, "-crf", crf,
-            "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(output),
-        ]
+        command.extend(["-stream_loop", "-1", "-i", str(asset), "-t", f"{duration:.6f}"])
     else:
-        raise RuntimeError(
-            f"RENDER_ASSET_INVALID:scene_{index:02d}:asset_type={asset_type}"
+        raise RuntimeError(f"RENDER_ASSET_INVALID:scene_{index:02d}:asset_type={asset_type}")
+
+    for _kind, extra_path in extra_assets:
+        command.extend(["-loop", "1", "-framerate", str(fps), "-t", f"{duration:.6f}", "-i", str(extra_path)])
+
+    filter_parts: list[str] = []
+    if cutout:
+        filter_parts.extend([
+            f"color=c=0xE9D8BC:s={width}x{height}:r={fps}:d={duration:.6f}[sap_paper_bg]",
+            f"[0:v]{filt}[sap_cutout_fg]",
+            "[sap_paper_bg][sap_cutout_fg]overlay=0:0:format=auto[sap_base_0]",
+        ])
+        current_label = "sap_base_0"
+    else:
+        filter_parts.append(f"[0:v]{filt}[sap_base_0]")
+        current_label = "sap_base_0"
+
+    next_input = 1
+    extra_index = 0
+    for kind, _extra_path in extra_assets:
+        label = f"sap_{kind}_{index}"
+        if kind == "map":
+            scale_filter = f"scale={max(180, int(width * 0.30))}:{max(94, int(height * 0.145))}:force_original_aspect_ratio=decrease,format=rgba"
+            x_expr = "W-w-34"
+            y_expr = "H-h-260"
+        else:
+            scale_filter = f"scale={max(52, int(width * 0.075))}:{max(52, int(width * 0.075))}:force_original_aspect_ratio=decrease,format=rgba"
+            x_expr = "W-w-38"
+            y_expr = f"{max(170, int(height * 0.205))}"
+        filter_parts.append(f"[{next_input}:v]{scale_filter}[{label}_img]")
+        out_label = f"sap_composite_{index}_{extra_index}"
+        filter_parts.append(
+            f"[{current_label}][{label}_img]overlay=x={x_expr}:y={y_expr}:"
+            f"eof_action=repeat:repeatlast=1:format=auto[{out_label}]"
         )
+        current_label = out_label
+        next_input += 1
+        extra_index += 1
+
+    if cutout or extra_assets:
+        command.extend([
+            "-filter_complex", ";".join(filter_parts),
+            "-map", f"[{current_label}]",
+        ])
+    else:
+        command.extend(["-vf", filt])
+
+    command.extend([
+        "-r", str(fps),
+        "-frames:v", str(max(1, round(duration * fps))),
+        "-an", "-c:v", "libx264", "-preset", preset,
+        "-crf", crf, "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart", str(output),
+    ])
 
     proc = _run(
-        cmd, cwd, timeout,
+        command, cwd, timeout,
         short_id=short_id, stage="scene_encode", scene_number=index,
+        map_overlay=bool(map_rel), emoji_overlay=bool(emoji_rel), cutout=cutout,
+        color_lut=bool(lut),
     )
     if proc.returncode != 0:
         raise RuntimeError(
