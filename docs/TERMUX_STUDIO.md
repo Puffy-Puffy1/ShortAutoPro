@@ -85,6 +85,24 @@ Para voltar ao Piper local, use `SAP_TTS_ENGINE="piper"`. O modo `auto` prefere 
 
 **HyperFrames 0.10.59** permanece isolado como protótipo experimental. O Render V2 não o seleciona nem o importa no caminho de execução. Ainda falta validar o formato real do projeto/timeline, comandos CLI, sincronização de cenas, legendas, frame rate e saída em runner desktop. Não defina `SAP_RENDER_V2_BACKEND="hyperframes"` nesta versão. Os backends suportados continuam sendo Remotion no desktop e FFmpeg no Android/Termux.
 
+## Perfis criativos do Studio
+
+Os novos perfis usam o pipeline canônico e são selecionados com --style:
+
+- vox_explainer: explicação factual em ritmo editorial, com títulos derivados do próprio roteiro, painel escuro e destaque amarelo.
+- paper: painel com aparência de papel, borda de recorte, legenda em cartão e transição wipe. Esta primeira versão aceita Shorts de 30 segundos.
+- one_take: movimento de câmera com progressão entre cenas e dissolvências para reduzir a sensação de slideshow. É uma implementação própria; não é uma única tomada filmada de verdade.
+
+Exemplos:
+
+```bash
+python main.py studio --format short --duration 45 --theme "como funciona a energia solar" --style vox_explainer
+python main.py studio --format short --duration 30 --theme "como funciona uma usina" --style paper
+python main.py studio --format short --duration 45 --theme "apresentação de produto" --style one_take
+```
+
+Os três perfis só aceitam Shorts. Os títulos de cena são extraídos do segmento do roteiro já aprovado e não criam dados, fontes ou afirmações novas. No Termux, o estilo é aplicado pelo renderizador nativo FFmpeg; no desktop, pelo Remotion.
+
 ## O que significa “gratuito”
 
 O modo gratuito é o padrão e desativa a chave Gemini. Voz, transcrição e montagem são executadas localmente com Piper, Whisper.cpp e FFmpeg. Pesquisa e obtenção de mídia ainda precisam de internet e dependem de serviços/fontes gratuitos disponíveis. Algumas fontes opcionais podem exigir chave; nenhuma chave paga é obrigatória para o modo gratuito. Dados móveis e armazenamento do aparelho continuam sendo custos do usuário.
