@@ -97,7 +97,7 @@ def main()->int:
  engine=(os.getenv("SAP_TTS_ENGINE","piper").strip().lower() or "piper")
  if engine=="auto":
   engine="piper" if shutil.which("piper") else ("edge" if shutil.which("edge-tts") else "piper")
- if engine not in {"piper","edge"}:
+ if engine not in {"piper","edge","kokoro","recorded"}:
   print(f"ERRO: SAP_TTS_ENGINE inválido: {engine}");return 2
  source=SPEECH if SPEECH.is_file() else ROTEIRO
  if not source.is_file():print(f"ERRO: roteiro/speech não encontrado: {source}");return 1
@@ -109,14 +109,28 @@ def main()->int:
   print(f"ERRO: Piper ou pasta de voz ausente: {VOICE_DIR}");return 1
  if engine=="edge" and shutil.which("edge-tts") is None:
   print("ERRO: edge-tts ausente; execute novamente termux_setup.sh");return 1
+ recorded_path=Path(os.getenv("SAP_RECORDED_VOICE_PATH","")).expanduser() if engine=="recorded" else None
+ if engine=="recorded" and (not recorded_path or not recorded_path.is_file()):
+  print("ERRO: SAP_RECORDED_VOICE_PATH precisa apontar para sua gravação de voz.");return 1
  env=os.environ.copy();env["PIPER_VOICE_PATH"]=str(VOICE_DIR)
  chunks=read_plan();work=Path(tempfile.mkdtemp(prefix=f"sap_tts_{SHORT_ID}_",dir=str(AUDIO_DIR)))
- voice=os.getenv("SAP_EDGE_TTS_VOICE","pt-BR-FranciscaNeural") if engine=="edge" else MODEL
+ voice=(
+  os.getenv("SAP_EDGE_TTS_VOICE","pt-BR-FranciscaNeural") if engine=="edge"
+  else os.getenv("SAP_KOKORO_VOICE","pf_dora") if engine=="kokoro"
+  else str(recorded_path) if engine=="recorded"
+  else MODEL
+ )
  print("\n================================\nGERANDO VOZ - SHORTAUTOPRO\nDYNAMIC SPEECH + LOUDNESS\n================================")
  print(f"Motor: {engine}\nVoz: {voice}\nChunks dirigidos: {len(chunks) if chunks else 0}\nMaster de voz: {TARGET_LUFS:.1f} LUFS | TP {TRUE_PEAK_DB:.1f} dB")
  try:
   if engine=="edge":
    wav=edge_tts_adapter.render(text,chunks,work,env)
+  elif engine=="kokoro":
+   import kokoro_tts_adapter
+   wav=kokoro_tts_adapter.render(text,chunks,work,env)
+  elif engine=="recorded":
+   import recorded_voice_adapter
+   wav=recorded_voice_adapter.render(recorded_path,work)
   else:
    wav=render_segmented(chunks,work,env) if chunks else render_single(text,work,env)
   tmp=work/"final.mp3";loud=f"loudnorm=I={TARGET_LUFS:.1f}:TP={TRUE_PEAK_DB:.1f}:LRA={LRA:.1f}"
@@ -126,7 +140,7 @@ def main()->int:
   print(f"ERRO AUDIO: {exc}");return 1
  finally:
   shutil.rmtree(work,ignore_errors=True)
- report={"short_id":SHORT_ID,"generated_at":datetime.now().astimezone().isoformat(timespec="seconds"),"model":voice,"engine":engine,"speech_directed":source==SPEECH,"dynamic_chunks":len(chunks),"duration_seconds":round(dur,3),"mastering":{"filter":"loudnorm","target_lufs":TARGET_LUFS,"true_peak_db":TRUE_PEAK_DB,"lra":LRA,"bitrate":"160k","sample_rate":44100,"channels":1},"status":"PASS"}
+ report={"short_id":SHORT_ID,"generated_at":datetime.now().astimezone().isoformat(timespec="seconds"),"model":voice,"engine":engine,"speech_directed":source==SPEECH,"denoise":os.getenv("SAP_AUDIO_DENOISE","off") if engine=="recorded" else "not_applicable","dynamic_chunks":len(chunks),"duration_seconds":round(dur,3),"mastering":{"filter":"loudnorm","target_lufs":TARGET_LUFS,"true_peak_db":TRUE_PEAK_DB,"lra":LRA,"bitrate":"160k","sample_rate":44100,"channels":1},"status":"PASS"}
  try:atomic_json(REPORT,report)
  except Exception as exc:print(f"AVISO relatório: {exc}")
  print(f"\nÁUDIO {engine.upper()} GERADO | {dur:.2f}s\n{MP3}\n");return 0
