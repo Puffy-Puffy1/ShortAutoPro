@@ -41,10 +41,10 @@ visual_assets_menu(){
  echo "6) Importar efeito CC0 do Freesound (instruções)"
  read -r -p "Escolha [1-6]: " visual_choice || return 1
  case "$visual_choice" in
-  1) python "$BASE/tools/install_visual_assets.py" --all;;
-  2) python "$BASE/tools/install_optional_processors.py" --kokoro;;
-  3) python "$BASE/tools/install_optional_processors.py" --rembg;;
-  4) python "$BASE/tools/install_optional_processors.py" --deepfilternet;;
+  1) SHORTAUTOPRO_BASE="$BASE" python "$BASE/tools/install_visual_assets.py" --all;;
+  2) SHORTAUTOPRO_BASE="$BASE" python "$BASE/tools/install_optional_processors.py" --kokoro;;
+  3) SHORTAUTOPRO_BASE="$BASE" python "$BASE/tools/install_optional_processors.py" --rembg;;
+  4) SHORTAUTOPRO_BASE="$BASE" python "$BASE/tools/install_optional_processors.py" --deepfilternet;;
   5) echo "Instale uma build compatibles realesrgan-ncnn-vulkan e configure SAP_REALESRGAN_BIN no config.sh.";;
   6) echo "Consulte docs/VISUAL_MEDIA_TOOLCHAIN.md e importe um arquivo CC0 com tools/import_cc0_sfx.py.";;
   *) echo "Escolha inválida."; return 1;;
