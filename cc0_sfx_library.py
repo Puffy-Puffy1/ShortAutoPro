@@ -108,12 +108,18 @@ def resolve_events(base_dir: Path, short_id: str, timeline: dict[str, Any]) -> t
             continue
         duration = max(0.15, min(1.2, duration))
         offset = max(0.0, offset + 0.06)
+        try:
+            gain_db = float(item.get("gain_db", -19.0) or -19.0)
+        except (TypeError, ValueError):
+            gain_db = -19.0
+        if not math.isfinite(gain_db):
+            gain_db = -19.0
         resolved.append({
             "type": kind,
             "path": sound["path"],
             "offset_seconds": offset,
             "duration_seconds": duration,
-            "gain_db": max(-30.0, min(-10.0, float(item.get("gain_db", -19.0) or -19.0))),
+            "gain_db": max(-30.0, min(-10.0, gain_db)),
             "sha256": sound["sha256"],
             "license": "CC0-1.0",
             "creator": str(sound.get("creator") or ""),
