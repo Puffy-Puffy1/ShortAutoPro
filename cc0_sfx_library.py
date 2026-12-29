@@ -83,8 +83,7 @@ def resolve_events(base_dir: Path, short_id: str, timeline: dict[str, Any]) -> t
     except (OSError, ValueError):
         return [], issues + ["sound_design_report_invalid"]
     scenes = timeline.get("scenes", []) if isinstance(timeline, dict) else []
-    by_number = {int(scene.get("scene_id", i)): scene
-                 for i, scene in enumerate(scenes, 1) if isinstance(scene, dict)}
+    by_number = {i: scene for i, scene in enumerate(scenes, 1) if isinstance(scene, dict)}
     resolved: list[dict[str, Any]] = []
     for item in report.get("events", []) if isinstance(report, dict) else []:
         if not isinstance(item, dict):
@@ -119,6 +118,7 @@ def resolve_events(base_dir: Path, short_id: str, timeline: dict[str, Any]) -> t
             "license": "CC0-1.0",
             "creator": str(sound.get("creator") or ""),
             "source_url": str(sound.get("source_url") or ""),
+            "scene_number": scene_number,
         })
     return resolved, issues
 
