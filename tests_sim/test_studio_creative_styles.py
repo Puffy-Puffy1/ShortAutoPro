@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 import os
+import shutil
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from creative_style_profiles import (
@@ -9,7 +13,7 @@ from creative_style_profiles import (
     normalize_creative_style,
     style_settings,
 )
-from render_v2.ffmpeg_visual_renderer import _build_xfade_filter_chain
+from render_v2.ffmpeg_visual_renderer import _build_xfade_filter_chain, _overlay_filters
 from studio_config import build_studio_config
 from subtitle_style_policy import style_header
 
@@ -40,7 +44,7 @@ class CreativeStyleTests(unittest.TestCase):
         source = "A energia solar converte luz em eletricidade por meio de células fotovoltaicas."
         overlay = build_scene_overlay("vox_explainer", source, 3)
         self.assertEqual(overlay["eyebrow"], "EXPLICAÇÃO · 03")
-        self.assertLessEqual(len(overlay["headline"]), 58)
+        self.assertLessEqual(len(overlay["headline"]), 42)
         self.assertIn(overlay["headline"].rstrip("…"), source)
 
     def test_one_take_camera_path_meets_at_scene_boundary(self):
@@ -60,6 +64,40 @@ class CreativeStyleTests(unittest.TestCase):
         self.assertIn("offset=2.000000", graph)
         self.assertIn("offset=3.800000", graph)
         self.assertEqual(graph.count("xfade="), 2)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is required for native filter smoke tests")
+    def test_vox_and_paper_overlay_filters_compile_with_ffmpeg(self):
+        for style in ("vox_explainer", "paper", "one_take"):
+            with self.subTest(style=style), tempfile.TemporaryDirectory() as tmp:
+                scene = {
+                    "overlay": {"eyebrow": "EXPLICAÇÃO · 01", "headline": "Como a energia chega até sua casa."}
+                }
+                filters = _overlay_filters(scene, style, 1080, 1920, Path(tmp), 1)
+                self.assertIn("drawtext=", filters)
+                result = subprocess.run(
+                    [
+                        "ffmpeg", "-hide_banner", "-loglevel", "error",
+                        "-f", "lavfi", "-i", "color=c=black:s=1080x1920:r=30:d=1",
+                        "-vf", filters, "-frames:v", "1", "-f", "null", "-",
+                    ],
+                    capture_output=True, text=True, check=False, timeout=60,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is required for native filter smoke tests")
+    def test_xfade_graph_runs_through_ffmpeg(self):
+        graph, output = _build_xfade_filter_chain([1.2, 1.0], "fade", 0.2, fps=30)
+        result = subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-loglevel", "error",
+                "-f", "lavfi", "-i", "color=c=red:s=640x480:r=30:d=1.2",
+                "-f", "lavfi", "-i", "color=c=blue:s=640x480:r=30:d=1.0",
+                "-filter_complex", graph, "-map", output, "-t", "2.0",
+                "-f", "null", "-",
+            ],
+            capture_output=True, text=True, check=False, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_xfade_rejects_invalid_or_overlong_transitions(self):
         with self.assertRaises(ValueError):
