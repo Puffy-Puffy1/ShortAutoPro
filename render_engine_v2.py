@@ -710,21 +710,137 @@ def render_visual_remotion(job: Path) -> Path:
     return output
 
 
+def _resolve_color_lut() -> Path | None:
+    requested = os.getenv("SAP_COLOR_LUT", "cinematic_soft").strip()
+    if not requested or requested.lower() in {"none", "off", "0", "false"}:
+        return None
+    path = Path(requested).expanduser()
+    if not path.is_absolute():
+        if path.suffix.lower() != ".cube":
+            path = path.with_suffix(".cube")
+        path = BASE / "assets" / "luts" / path.name
+    path = path.resolve()
+    if path.suffix.lower() != ".cube" or not path.is_file():
+        raise RuntimeError(f"COLOR_LUT_MISSING:{path}")
+    if path.stat().st_size > 2 * 1024 * 1024:
+        raise RuntimeError("COLOR_LUT_TOO_LARGE")
+    return path
+
+
+def _apply_lut_to_remotion_visual(path: Path) -> Path:
+    """Apply the same small 3D LUT to desktop Remotion output."""
+    lut = _resolve_color_lut()
+    if lut is None:
+        return path
+    temp = path.with_name("rendered.visual.lut.mp4")
+    temp.unlink(missing_ok=True)
+    escaped = str(lut).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
+    command = [
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-i", str(path), "-vf", f"lut3d=file='{escaped}':interp=tetrahedral",
+        "-an", "-c:v", "libx264",
+        "-preset", os.getenv("SAP_RENDER_V2_PRESET", "veryfast"),
+        "-crf", os.getenv("SAP_RENDER_V2_CRF", "20"),
+        "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(temp),
+    ]
+    proc = run_cmd(command, BASE, int(os.getenv("SAP_RENDER_V2_FFMPEG_TIMEOUT_SECONDS", "1200")))
+    if proc.returncode != 0 or not temp.is_file() or temp.stat().st_size <= 1000:
+        raise RuntimeError(f"COLOR_LUT_APPLY_FAILED:{(proc.stderr or '')[-1000:]}")
+    os.replace(temp, path)
+    return path
+
+
 def render_visual(job: Path) -> tuple[Path, str]:
     backend = render_backend()
     if backend == "ffmpeg":
         return render_visual_ffmpeg(job, cwd=BASE), backend
-    return render_visual_remotion(job), backend
+    visual = render_visual_remotion(job)
+    return _apply_lut_to_remotion_visual(visual), backend
+
 
 def ffmpeg_finalize(job: Path) -> Path:
-    visual=job/"rendered.visual.mp4"; audio=Path(str(read_json(job/"manifest.json")["audio"]["path"]))
-    temp=job/"final.rendering.mp4"; temp.unlink(missing_ok=True)
-    cmd=["ffmpeg","-y","-hide_banner","-loglevel","error","-i",str(visual),"-i",str(audio),
-         "-map","0:v:0","-map","1:a:0","-c:v","copy","-c:a","aac","-b:a","192k","-ar","48000",
-         "-shortest","-movflags","+faststart",str(temp)]
-    p=run_cmd(cmd,BASE,int(os.getenv("SAP_RENDER_V2_FFMPEG_TIMEOUT_SECONDS","1200")))
-    if p.returncode!=0: raise RuntimeError(f"FFMPEG_FAILED:{p.returncode}:{(p.stderr or '')[-1600:]}")
-    if not temp.is_file() or temp.stat().st_size<=1000: raise RuntimeError("FFMPEG_FAILED:empty_output")
+    visual = job / "rendered.visual.mp4"
+    audio = Path(str(read_json(job / "manifest.json")["audio"]["path"]))
+    temp = job / "final.rendering.mp4"
+    temp.unlink(missing_ok=True)
+    timeline = read_json(job / "timeline.json")
+    from cc0_sfx_library import resolve_events
+
+    sfx_events, sfx_issues = resolve_events(BASE, job.parent.name, timeline)
+    valid_events = [
+        event for event in sfx_events
+        if isinstance(event.get("path"), Path) and event["path"].is_file()
+    ]
+    command = [
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-i", str(visual), "-i", str(audio),
+    ]
+    for event in valid_events:
+        command.extend(["-i", str(event["path"])])
+
+    if valid_events:
+        graph = [
+            "[1:a]aresample=48000,asetpts=PTS-STARTPTS[sap_voice]"
+        ]
+        mix_labels = ["[sap_voice]"]
+        for index, event in enumerate(valid_events):
+            input_index = index + 2
+            duration = max(0.15, min(1.2, float(event["duration_seconds"])))
+            offset = max(0.0, float(event["offset_seconds"]))
+            gain = max(-30.0, min(-10.0, float(event["gain_db"])))
+            delay_ms = max(0, round(offset * 1000))
+            fade_duration = min(0.14, duration)
+            fade_start = max(0.0, duration - fade_duration)
+            label = f"sap_sfx_{index}"
+            graph.append(
+                f"[{input_index}:a]aresample=48000,asetpts=PTS-STARTPTS,"
+                f"atrim=duration={duration:.3f},volume={gain:.1f}dB,"
+                f"afade=t=out:st={fade_start:.3f}:d={fade_duration:.3f},"
+                f"adelay={delay_ms}|{delay_ms}[{label}]"
+            )
+            mix_labels.append(f"[{label}]")
+        graph.append(
+            "".join(mix_labels)
+            + f"amix=inputs={len(mix_labels)}:duration=first:dropout_transition=0:normalize=0[sap_audio_mix]"
+        )
+        command.extend([
+            "-filter_complex", ";".join(graph),
+            "-map", "0:v:0", "-map", "[sap_audio_mix]",
+        ])
+    else:
+        command.extend(["-map", "0:v:0", "-map", "1:a:0"])
+
+    command.extend([
+        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+        "-ac", "2", "-shortest", "-movflags", "+faststart", str(temp),
+    ])
+    proc = run_cmd(command, BASE, int(os.getenv("SAP_RENDER_V2_FFMPEG_TIMEOUT_SECONDS", "1200")))
+    if proc.returncode != 0:
+        raise RuntimeError(f"FFMPEG_FAILED:{proc.returncode}:{(proc.stderr or '')[-1600:]}")
+    if not temp.is_file() or temp.stat().st_size <= 1000:
+        raise RuntimeError("FFMPEG_FAILED:empty_output")
+
+    sfx_report = {
+        "short_id": job.parent.name,
+        "status": "APPLIED" if valid_events else "NO_CC0_ASSETS",
+        "count": len(valid_events),
+        "events": [
+            {
+                "type": event.get("type"),
+                "scene": event.get("scene_number"),
+                "license": event.get("license"),
+                "creator": event.get("creator"),
+                "source_url": event.get("source_url"),
+                "sha256": event.get("sha256"),
+            }
+            for event in valid_events
+        ],
+        "issues": sfx_issues,
+    }
+    try:
+        atomic_json(BASE / "reports" / "evolution" / f"sfx_mix_{job.parent.name}.json", sfx_report)
+    except Exception:
+        pass
     return temp
 
 def validate_output(path: Path, job: Path) -> dict[str, Any]:
