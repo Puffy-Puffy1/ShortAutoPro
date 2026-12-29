@@ -10,6 +10,8 @@ from typing import Any
 
 from subprocess_guard import run_group
 
+_REMBG_SESSIONS: dict[str, Any] = {}
+
 
 def available_ram_mb() -> int | None:
     try:
@@ -66,7 +68,10 @@ def _remove_background_rembg(source: Path, destination: Path) -> dict[str, Any]:
     except ImportError as exc:
         raise RuntimeError("REMBG_NOT_INSTALLED: pip install 'rembg[cpu]'") from exc
     model = os.getenv("SAP_REMBG_MODEL", "u2netp").strip() or "u2netp"
-    session = new_session(model)
+    session = _REMBG_SESSIONS.get(model)
+    if session is None:
+        session = new_session(model)
+        _REMBG_SESSIONS[model] = session
     destination.parent.mkdir(parents=True, exist_ok=True)
     output = remove(source.read_bytes(), session=session, force_return_bytes=True)
     if not isinstance(output, (bytes, bytearray)) or len(output) < 100:
