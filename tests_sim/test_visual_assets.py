@@ -23,6 +23,7 @@ from map_scene_overlay import (
     WIDTH,
 )
 from optional_visual_processors import process_image_for_render
+from tools.render_lucide_icons import ICONS, render_all
 from render_v2.ffmpeg_visual_renderer import _color_lut_filter, _fontfile_filter
 
 
@@ -206,6 +207,19 @@ class VisualMediaAssetTests(unittest.TestCase):
             self.assertFalse(result["derived"])
             self.assertEqual(result["path"], source)
             self.assertFalse((Path(tmp) / "derived").exists())
+
+    def test_lucide_fallback_icons_are_small_valid_pngs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(render_all(root), len(ICONS))
+            for name in ICONS:
+                path = root / f"{name}.png"
+                data = path.read_bytes()
+                self.assertEqual(data[:8], b"\\x89PNG\\r\\n\\x1a\\n")
+                width, height = struct.unpack(">II", data[16:24])
+                self.assertEqual((width, height), (64, 64))
+                self.assertLess(path.stat().st_size, 8_000)
+            self.assertTrue((root / "ATTRIBUTION.txt").is_file())
 
     def test_kokoro_exposes_the_supported_pt_br_voices(self):
         self.assertEqual(PT_BR_VOICES, {"pf_dora", "pm_alex", "pm_santa"})
