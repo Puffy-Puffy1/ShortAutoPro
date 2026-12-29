@@ -92,7 +92,12 @@ const Scene: React.FC<{scene: TimelineScene; creativeStyle: string; sceneIndex: 
       {scene.asset_type === "video" ? (
         <OffthreadVideo src={src} muted style={fit} />
       ) : (
-        <Img src={src} style={fit} />
+        <Img
+          src={src}
+          style={scene.cutout
+            ? {width: "72%", height: "70%", objectFit: "contain", position: "absolute", left: "14%", top: "15%"}
+            : fit}
+        />
       )}
       {scene.map_asset && (
         <div style={{
