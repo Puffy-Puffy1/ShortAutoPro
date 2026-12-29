@@ -38,6 +38,14 @@ class LocalRuntimeAuditScopeTests(unittest.TestCase):
             self.assertIn("generative_video_poc/termux_runtime.py", production)
             self.assertIn("automation/install_termux_bridge.sh", support)
             self.assertIn("config.example.sh", support)
+            for installer in (
+                "tools/install_visual_assets.py",
+                "tools/install_optional_processors.py",
+                "tools/import_cc0_sfx.py",
+                "tools/render_lucide_icons.py",
+            ):
+                self.assertIn(installer, support)
+                self.assertNotIn(installer, inactive)
             self.assertNotIn("config.example.sh", inactive)
             self.assertEqual(payload.get("support_code_count"), len(support))
             self.assertIn("tests/test_generated_shorts_integration.py", test_only)
@@ -57,6 +65,22 @@ class LocalRuntimeAuditScopeTests(unittest.TestCase):
             self.assertNotIn("temp/audit_scope_probe.py", inactive)
         finally:
             probe.unlink(missing_ok=True)
+
+    def test_text_graph_resolves_nested_scripts_with_shell_base_prefixes(self):
+        from tools.map_active_graph import refs_from_text
+
+        files = {
+            "tools/install_visual_assets.py",
+            "tools/install_optional_processors.py",
+            "tools/import_cc0_sfx.py",
+        }
+        shell = "\\n".join((
+            'python "$BASE/tools/install_visual_assets.py" --all',
+            'python "$BASE/tools/install_optional_processors.py" --kokoro',
+            'python tools/import_cc0_sfx.py --help',
+        ))
+        refs = refs_from_text(shell, files, {})
+        self.assertEqual(refs, files)
 
     def test_python_graph_tracks_execution_calls_not_path_checks_or_blacklists(self):
         import tempfile
