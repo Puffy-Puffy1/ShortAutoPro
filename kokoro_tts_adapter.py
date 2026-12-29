@@ -30,6 +30,13 @@ def _write_pipeline_audio(pipeline: Any, text: str, voice: str, target: Path) ->
 
 def render(text: str, chunks: list[dict[str, Any]], work: Path, env: dict[str, str]) -> Path:
     try:
+        from optional_visual_processors import available_ram_mb
+        available = available_ram_mb()
+        minimum = max(768, min(8192, int(os.getenv("SAP_KOKORO_MIN_FREE_MB", "1800"))))
+        if available is not None and available < minimum:
+            raise RuntimeError(
+                f"KOKORO_LOW_MEMORY: {available}MB disponíveis; mínimo configurado {minimum}MB"
+            )
         from kokoro import KPipeline
         import soundfile  # noqa: F401
         import numpy  # noqa: F401
