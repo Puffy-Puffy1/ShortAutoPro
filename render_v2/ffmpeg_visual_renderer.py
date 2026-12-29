@@ -294,8 +294,9 @@ def _render_scene(
 
     filter_parts: list[str] = []
     if cutout:
+        cutout_background = "0xE9D8BC" if creative_style == "paper" else "0x071B33"
         filter_parts.extend([
-            f"color=c=0xE9D8BC:s={width}x{height}:r={fps}:d={duration:.6f}[sap_paper_bg]",
+            f"color=c={cutout_background}:s={width}x{height}:r={fps}:d={duration:.6f}[sap_paper_bg]",
             f"[0:v]scale={max(220, int(width * 0.72))}:{max(280, int(height * 0.70))}:force_original_aspect_ratio=decrease,format=rgba[sap_cutout_fg]",
             "[sap_paper_bg][sap_cutout_fg]overlay=(W-w)/2:(H-h)/2:eof_action=repeat:format=auto[sap_paper_composite]",
             f"[sap_paper_composite]{filt}[sap_base_0]",
