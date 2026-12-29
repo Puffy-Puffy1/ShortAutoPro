@@ -204,12 +204,13 @@ class LocalRuntimeAuditScopeTests(unittest.TestCase):
         from tools.map_active_graph import classify_reachability
 
         graph = {
-            "main.py": {"pipeline.py"},
+            # The interactive main menu can invoke a manual installer, but
+            # that must not turn the installer into production pipeline code.
+            "main.py": {"pipeline.py", "automation/install_termux_bridge.sh"},
             "pipeline.py": set(),
-            "tests_sim/test_legacy.py": {"legacy_compat.py", "automation/install_termux_bridge.sh"},
+            "tests_sim/test_legacy.py": {"legacy_compat.py"},
             "legacy_compat.py": set(),
-            "automation/install_termux_bridge.sh": {"install_helper.py"},
-            "install_helper.py": set(),
+            "automation/install_termux_bridge.sh": set(),
             "unused.py": set(),
         }
         result = classify_reachability(
@@ -220,7 +221,6 @@ class LocalRuntimeAuditScopeTests(unittest.TestCase):
                 "tests_sim/test_legacy.py",
                 "legacy_compat.py",
                 "automation/install_termux_bridge.sh",
-                "install_helper.py",
                 "unused.py",
             ],
             production_seeds={"main.py"},
@@ -235,7 +235,7 @@ class LocalRuntimeAuditScopeTests(unittest.TestCase):
         )
         self.assertEqual(
             result["support_code"],
-            ["automation/install_termux_bridge.sh", "install_helper.py"],
+            ["automation/install_termux_bridge.sh"],
         )
         self.assertEqual(result["inactive_code"], ["unused.py"])
 
