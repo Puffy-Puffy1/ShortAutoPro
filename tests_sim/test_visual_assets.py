@@ -4,16 +4,15 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import sys
-from types import SimpleNamespace
-from unittest.mock import Mock
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from cc0_sfx_library import load_library, resolve_events
 from creative_style_profiles import build_scene_overlay
@@ -333,7 +332,7 @@ class VisualMediaAssetTests(unittest.TestCase):
             self.assertTrue(result.is_file())
             self.assertEqual(calls[0][0], "ffmpeg")
             self.assertIn("48000", calls[0])
-            self.assertIn("1", calls[0][calls[0].index("-ac") + 1])
+            self.assertEqual(calls[0][calls[0].index("-ac") + 1], "1")
             self.assertEqual(calls[1][0], "/usr/bin/deepFilter")
 
     def test_optional_installer_kokoro_path_does_not_fail_on_missing_shutil_import(self):
