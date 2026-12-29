@@ -404,9 +404,11 @@ class VisualMediaAssetTests(unittest.TestCase):
                 "--source-url", "https://freesound.org/people/new/sounds/2/",
                 "--creator", "New creator", "--license", "CC0-1.0",
             ]
-            with patch.object(import_cc0_sfx, "ROOT", root), \\
-                 patch("sys.argv", argv), \\
-                 patch.object(import_cc0_sfx, "_atomic_json", side_effect=OSError("disk full")):
+            with (
+                patch.object(import_cc0_sfx, "ROOT", root),
+                patch("sys.argv", argv),
+                patch.object(import_cc0_sfx, "_atomic_json", side_effect=OSError("disk full")),
+            ):
                 with self.assertRaises(OSError):
                     import_cc0_sfx.main()
             self.assertEqual(old_sound.read_bytes(), b"old-audio" * 200)
