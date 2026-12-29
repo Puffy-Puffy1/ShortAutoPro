@@ -16,14 +16,14 @@ class StudioCaptionTests(unittest.TestCase):
             header = style_header()
         self.assertIn("PlayResX: 1080", header)
         self.assertIn("PlayResY: 1920", header)
-        self.assertIn("Style: Dynamic,DejaVu Sans,66,", header)
+        self.assertIn("Style: Dynamic,Montserrat,66,", header)
 
     def test_landscape_ass_header_uses_long_video_canvas(self):
         with patch.dict(os.environ, {"SAP_STUDIO_WIDTH": "1280", "SAP_STUDIO_HEIGHT": "720"}):
             header = style_header()
         self.assertIn("PlayResX: 1280", header)
         self.assertIn("PlayResY: 720", header)
-        self.assertIn("Style: Dynamic,DejaVu Sans,42,", header)
+        self.assertIn("Style: Dynamic,Montserrat,42,", header)
 
     def test_safe_zone_guard_scales_vertical_margin_for_landscape(self):
         with tempfile.TemporaryDirectory() as tmp:
