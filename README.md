@@ -97,7 +97,7 @@ python main.py studio --format short --duration 30 --theme "como funciona uma us
 python main.py studio --format short --duration 45 --theme "apresentação de produto" --style one_take
 ```
 
-Paper está limitado a 30 segundos nesta primeira versão. Os três estilos são apenas para Shorts; vídeos longos continuam usando os estilos tradicionais. One Take é uma implementação original do ShortAutoPro com movimento progressivo e dissolvências; ela não incorpora o código do projeto onetake, cuja licença PolyForm Noncommercial 1.0.0 não permite uso comercial. O perfil Paper também é uma implementação própria, sem reutilizar personagens, imagens ou arquivos de skills de terceiros.
+Paper usa a mesma faixa do Studio: 30, 45 ou 60 segundos. Os três estilos são apenas para Shorts; vídeos longos continuam usando os estilos tradicionais. One Take é uma implementação original do ShortAutoPro com movimento progressivo e dissolvências; ela não incorpora o código do projeto onetake, cuja licença PolyForm Noncommercial 1.0.0 não permite uso comercial. O perfil Paper também é uma implementação própria, sem reutilizar personagens, imagens ou arquivos de skills de terceiros.
 
 ## Long-form CLI e geração local opcional
 
