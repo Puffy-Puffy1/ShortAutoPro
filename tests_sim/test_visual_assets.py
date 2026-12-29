@@ -112,7 +112,8 @@ class VisualMediaAssetTests(unittest.TestCase):
                 "SAP_FONT_FILE": "",
             }):
                 expression = _fontfile_filter()
-            self.assertIn(str(font), expression)
+            escaped_font = str(font).replace("[", r"\\[").replace("]", r"\\]")
+            self.assertIn(escaped_font, expression)
 
     def test_vox_callouts_map_roles_to_lucide_and_twemoji(self):
         cases = [
