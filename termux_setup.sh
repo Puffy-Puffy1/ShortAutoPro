@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 
 BASE="${SHORTAUTOPRO_BASE:-$HOME/ShortAutoPro}"
+export SHORTAUTOPRO_BASE="$BASE"
 WHISPER_DIR="${WHISPER_DIR:-$HOME/whisper.cpp}"
 VOICE_DIR="$BASE/piper/voice"
 WHISPER_CLI="$WHISPER_DIR/build/bin/whisper-cli"
