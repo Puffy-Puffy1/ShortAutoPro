@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import struct
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from cc0_sfx_library import load_library, resolve_events
+from creative_style_profiles import build_scene_overlay
+from kokoro_tts_adapter import PT_BR_VOICES
+from map_scene_overlay import (
+    _country_from_scene,
+    _write_png,
+    _project,
+    HEIGHT,
+    WIDTH,
+)
+from optional_visual_processors import process_image_for_render
+from render_v2.ffmpeg_visual_renderer import _color_lut_filter, _fontfile_filter
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class VisualMediaAssetTests(unittest.TestCase):
+    def test_cinematic_cube_is_small_and_well_formed(self):
+        path = ROOT / "assets" / "luts" / "cinematic_soft.cube"
+        self.assertLess(path.stat().st_size, 32 * 1024)
+        rows = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            value = line.strip()
+            if not value or value.startswith("#") or value.startswith("TITLE"):
+                continue
+            if value.startswith(("LUT_3D_SIZE", "DOMAIN_MIN", "DOMAIN_MAX")):
+                continue
+            parts = value.split()
+            self.assertEqual(len(parts), 3)
+            rgb = [float(part) for part in parts]
+            self.assertTrue(all(0.0 <= channel <= 1.0 for channel in rgb))
+            rows.append(rgb)
+        self.assertEqual(len(rows), 9 ** 3)
+
+    def test_ffmpeg_resolves_lut_from_configured_file(self):
+        lut = ROOT / "assets" / "luts" / "cinematic_soft.cube"
+        with patch.dict(os.environ, {"SAP_COLOR_LUT": str(lut)}):
+            expression = _color_lut_filter()
+        self.assertIn("lut3d=file=", expression)
+        self.assertIn("cinematic_soft.cube", expression)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is required for LUT smoke test")
+    def test_cinematic_lut_compiles_in_ffmpeg(self):
+        lut = ROOT / "assets" / "luts" / "cinematic_soft.cube"
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "lut-smoke.png"
+            result = subprocess.run(
+                [
+                    "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                    "-f", "lavfi", "-i", "color=c=red:s=64x64:r=1:d=1",
+                    "-vf", f"lut3d=file='{lut}':interp=tetrahedral",
+                    "-frames:v", "1", str(output),
+                ],
+                capture_output=True, text=True, check=False, timeout=60,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(output.is_file())
+            self.assertGreater(output.stat().st_size, 80)
+
+    def test_font_resolution_prefers_montserrat_or_poppins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            montserrat = root / "Montserrat[wght].ttf"
+            poppins = root / "Poppins[wght].ttf"
+            montserrat.write_bytes(b"fake-montserrat-font")
+            poppins.write_bytes(b"fake-poppins-font")
+            with patch.dict(os.environ, {
+                "SAP_STUDIO_FONT": "Poppins",
+                "SAP_FONT_FILE": str(poppins),
+            }):
+                expression = _fontfile_filter()
+            self.assertIn("Poppins", expression)
+
+    def test_vox_callouts_map_roles_to_lucide_and_twemoji(self):
+        cases = [
+            ("evidence", "document", "search", "1f50d"),
+            ("reveal", "environment", "lightbulb", "1f4a1"),
+            ("hook", "environment", "zap", "26a1"),
+            ("development", "map_context", "map-pin", "1f4cd"),
+        ]
+        for role, mode, icon, emoji in cases:
+            with self.subTest(role=role, mode=mode):
+                result = build_scene_overlay(
+                    "vox_explainer",
+                    "Esta cena apresenta um fato documentado.",
+                    2,
+                    narrative_role=role,
+                    visual_mode=mode,
+                )
+                self.assertEqual(result["callout"]["icon"], icon)
+                self.assertEqual(result["callout"]["twemoji_code"], emoji)
+
+    def test_map_country_matching_requires_a_grounded_country_or_city(self):
+        feature = {
+            "type": "Feature",
+            "properties": {"ADMIN": "Brazil", "NAME": "Brazil"},
+            "geometry": {"type": "Polygon", "coordinates": []},
+        }
+        self.assertIs(_country_from_scene({"segment": "História em Imperatriz"}, [feature]), feature)
+        self.assertIsNone(_country_from_scene({"segment": "A invenção da máquina"}, [feature]))
+
+    def test_map_png_writer_creates_small_valid_rgb_png(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "map.png"
+            pixels = bytearray([12, 24, 36] * (WIDTH * HEIGHT))
+            _write_png(path, pixels)
+            data = path.read_bytes()
+            self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+            width, height = struct.unpack(">II", data[16:24])
+            self.assertEqual((width, height), (WIDTH, HEIGHT))
+            self.assertLess(path.stat().st_size, 100_000)
+
+    def test_map_projection_bounds_longitude_and_latitude(self):
+        x, y = _project([240.0, 91.0])
+        self.assertGreaterEqual(x, 12)
+        self.assertLessEqual(x, WIDTH - 12)
+        self.assertGreaterEqual(y, 10)
+        self.assertLessEqual(y, HEIGHT - 10)
+
+    def test_cc0_library_accepts_valid_hash_and_rejects_other_licences(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "assets" / "sfx"
+            root.mkdir(parents=True)
+            good = root / "hit.wav"
+            good.write_bytes(b"fake-audio-data" * 150)
+            bad = root / "attribution.wav"
+            bad.write_bytes(b"fake-audio-data" * 150)
+            data = {
+                "sounds": [
+                    {
+                        "type": "hit_soft", "file": "hit.wav", "license": "CC0-1.0",
+                        "sha256": hashlib.sha256(good.read_bytes()).hexdigest(),
+                        "creator": "Test", "source_url": "https://freesound.org/people/test/sounds/1/",
+                    },
+                    {
+                        "type": "riser_hit", "file": "attribution.wav", "license": "CC-BY-4.0",
+                        "sha256": hashlib.sha256(bad.read_bytes()).hexdigest(),
+                    },
+                ]
+            }
+            (root / "manifest.json").write_text(json.dumps(data), encoding="utf-8")
+            library, issues = load_library(base)
+            self.assertIn("hit_soft", library)
+            self.assertTrue(any("not_cc0" in item for item in issues))
+            self.assertNotIn("riser_hit", library)
+
+    def test_cc0_sfx_events_follow_timeline_scene_order_and_safe_gain(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "assets" / "sfx"
+            roteiro = base / "roteiros"
+            root.mkdir(parents=True)
+            roteiro.mkdir(parents=True)
+            sound = root / "tick.wav"
+            sound.write_bytes(b"test-audio" * 200)
+            (root / "manifest.json").write_text(json.dumps({
+                "sounds": [{
+                    "type": "subtle_tick", "file": "tick.wav",
+                    "license": "CC0-1.0",
+                    "sha256": hashlib.sha256(sound.read_bytes()).hexdigest(),
+                    "creator": "Test", "source_url": "https://freesound.org/people/test/sounds/2/",
+                }]
+            }), encoding="utf-8")
+            (roteiro / "sound_design_demo.json").write_text(json.dumps({
+                "events": [{"scene": 2, "type": "subtle_tick", "max_duration": 0.7, "gain_db": 12}]
+            }), encoding="utf-8")
+            timeline = {
+                "scenes": [
+                    {"scene_id": "opening", "start_time": 0.0},
+                    {"scene_id": "second", "start_time": 3.25},
+                ]
+            }
+            events, issues = resolve_events(base, "demo", timeline)
+            self.assertFalse(issues)
+            self.assertEqual(len(events), 1)
+            self.assertEqual(events[0]["scene_number"], 2)
+            self.assertAlmostEqual(events[0]["offset_seconds"], 3.31)
+            self.assertEqual(events[0]["gain_db"], -10.0)
+
+    def test_optional_image_processors_are_noop_by_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "original.jpg"
+            source.write_bytes(b"source-image")
+            with patch.dict(os.environ, {"SAP_REMBG": "0", "SAP_REALESRGAN": "0"}):
+                result = process_image_for_render(
+                    source, Path(tmp) / "derived",
+                    creative_style="paper",
+                    scene={"visual_mode": "human_context", "shot_type": "portrait"},
+                )
+            self.assertFalse(result["derived"])
+            self.assertEqual(result["path"], source)
+            self.assertFalse((Path(tmp) / "derived").exists())
+
+    def test_kokoro_exposes_the_supported_pt_br_voices(self):
+        self.assertEqual(PT_BR_VOICES, {"pf_dora", "pm_alex", "pm_santa"})
+
+
+if __name__ == "__main__":
+    unittest.main()
