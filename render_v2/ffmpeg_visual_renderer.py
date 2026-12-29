@@ -192,11 +192,12 @@ def _color_lut_filter() -> str:
 
 def _fontfile_filter() -> str:
     requested = os.getenv("SAP_FONT_FILE", "").strip()
+    family = os.getenv("SAP_STUDIO_FONT", "Montserrat").strip().lower()
+    root = Path.home() / ".local" / "share" / "fonts" / "ShortAutoPro"
+    preferred = "Poppins[wght].ttf" if family.startswith("poppins") else "Montserrat[wght].ttf"
+    alternate = "Montserrat[wght].ttf" if preferred.startswith("Poppins") else "Poppins[wght].ttf"
     candidates = [Path(requested).expanduser()] if requested else []
-    candidates.extend([
-        Path.home() / ".local" / "share" / "fonts" / "ShortAutoPro" / "Montserrat[wght].ttf",
-        Path.home() / ".local" / "share" / "fonts" / "ShortAutoPro" / "Poppins[wght].ttf",
-    ])
+    candidates.extend([root / preferred, root / alternate])
     for item in candidates:
         if item.is_file():
             return f"fontfile='{_escape_filter_path(str(item.resolve()))}':"
