@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "audio.py"
+      - "tts_engine_policy.py"
       - "edge_tts_adapter.py"
       - "render_engine_v2.py"
       - "render_v2/**"
@@ -14,6 +15,7 @@ on:
       - "feat/media-toolchain-edge-tts-hyperframes"
     paths:
       - "audio.py"
+      - "tts_engine_policy.py"
       - "edge_tts_adapter.py"
       - "render_engine_v2.py"
       - "render_v2/**"
@@ -40,7 +42,7 @@ jobs:
           python-version: "3.11"
       - name: Compile changed Python modules
         run: |
-          python -m compileall -q audio.py edge_tts_adapter.py render_engine_v2.py render_v2 tests
+          python -m compileall -q audio.py tts_engine_policy.py edge_tts_adapter.py render_engine_v2.py render_v2 tests
       - name: Run media adapter regression tests
         run: |
           python -m unittest discover -s tests -p "test_media_toolchain_adapters.py" -v
