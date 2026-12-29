@@ -100,7 +100,8 @@ def main() -> int:
     ]
 
     ROOT.mkdir(parents=True, exist_ok=True)
-    destination = ROOT / f"{args.type}{source.suffix.lower()}"
+    source_sha = digest(source)
+    destination = ROOT / f"{args.type}_{source_sha[:12]}{source.suffix.lower()}"
     _atomic_copy(source, destination)
     entry = {
         "type": args.type,
@@ -108,10 +109,16 @@ def main() -> int:
         "license": "CC0-1.0",
         "source_url": args.source_url,
         "creator": creator,
-        "sha256": digest(destination),
+        "sha256": source_sha,
     }
     data["sounds"].append(entry)
-    _atomic_json(manifest_path, data)
+    try:
+        _atomic_json(manifest_path, data)
+    except Exception:
+        # The previous manifest still points to its previous immutable file.
+        # Remove only this new unreferenced copy if the manifest commit fails.
+        destination.unlink(missing_ok=True)
+        raise
     print(f"SFX_CC0_IMPORTED: {args.type} | {destination} | sha256={entry['sha256']}")
     return 0
 
