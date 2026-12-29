@@ -90,7 +90,7 @@ Para voltar ao Piper local, use `SAP_TTS_ENGINE="piper"`. O modo `auto` prefere 
 Os novos perfis usam o pipeline canônico e são selecionados com --style:
 
 - vox_explainer: explicação factual em ritmo editorial, com títulos derivados do próprio roteiro, painel escuro e destaque amarelo.
-- paper: painel com aparência de papel, borda de recorte, legenda em cartão e transição wipe. Esta primeira versão aceita Shorts de 30 segundos.
+- paper: painel com aparência de papel, borda de recorte, legenda em cartão e transição wipe. O perfil aceita os três tempos de Short do Studio: 30, 45 ou 60 segundos.
 - one_take: movimento de câmera com progressão entre cenas e dissolvências para reduzir a sensação de slideshow. É uma implementação própria; não é uma única tomada filmada de verdade.
 
 Exemplos:
