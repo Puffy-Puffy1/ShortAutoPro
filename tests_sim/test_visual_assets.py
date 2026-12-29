@@ -356,7 +356,7 @@ class VisualMediaAssetTests(unittest.TestCase):
                 "--creator", "Test Creator", "--license", "CC0-1.0",
             ]
             with patch.object(import_cc0_sfx, "ROOT", root), \
-                 patch.object(import_cc0_sfx.sys, "argv", argv):
+                 patch("sys.argv", argv):
                 with self.assertRaises(SystemExit):
                     import_cc0_sfx.main()
             self.assertFalse((root / "hit_soft.wav").exists())
@@ -373,7 +373,7 @@ class VisualMediaAssetTests(unittest.TestCase):
                 "--creator", "Test Creator", "--license", "CC0-1.0",
             ]
             with patch.object(import_cc0_sfx, "ROOT", root), \
-                 patch.object(import_cc0_sfx.sys, "argv", argv):
+                 patch("sys.argv", argv):
                 self.assertEqual(import_cc0_sfx.main(), 0)
             data = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(len(data["sounds"]), 1)
@@ -410,7 +410,7 @@ class VisualMediaAssetTests(unittest.TestCase):
                 with self.assertRaises(OSError):
                     import_cc0_sfx.main()
             self.assertEqual(old_sound.read_bytes(), b"old-audio" * 200)
-            self.assertEqual([p.name for p in root.glob("hit_soft_*.wav")], [])
+            self.assertEqual(sorted(p.name for p in root.glob("hit_soft_*.wav")), [old_sound.name])
             manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest["sounds"][0]["file"], old_sound.name)
 
