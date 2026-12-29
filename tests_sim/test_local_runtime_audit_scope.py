@@ -74,7 +74,7 @@ class LocalRuntimeAuditScopeTests(unittest.TestCase):
             "tools/install_optional_processors.py",
             "tools/import_cc0_sfx.py",
         }
-        shell = "\\n".join((
+        shell = chr(10).join((
             'python "$BASE/tools/install_visual_assets.py" --all',
             'python "$BASE/tools/install_optional_processors.py" --kokoro',
             'python tools/import_cc0_sfx.py --help',
