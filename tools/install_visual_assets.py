@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import urllib.request
 from pathlib import Path
@@ -101,21 +103,36 @@ def install_twemoji() -> int:
     return installed
 
 
+def install_lucide_fallbacks() -> int:
+    script = BASE / "tools" / "render_lucide_icons.py"
+    if not script.is_file():
+        raise RuntimeError(f"gerador de ícones ausente: {script}")
+    result = subprocess.run(
+        [sys.executable, str(script), "--output", str(BASE / "assets" / "lucide")],
+        check=False,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"gerador Lucide fallback retornou {result.returncode}")
+    return 5
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Instala fontes e emojis leves para o ShortAutoPro.")
+    parser = argparse.ArgumentParser(description="Instala fontes, ícones e emojis leves para o ShortAutoPro.")
     parser.add_argument("--fonts", action="store_true", help="Instala Montserrat e Poppins (SIL OFL 1.1).")
     parser.add_argument("--twemoji", action="store_true", help="Instala um pequeno conjunto Twemoji local.")
-    parser.add_argument("--all", action="store_true", help="Instala fontes e emojis.")
+    parser.add_argument("--icons", action="store_true", help="Gera ícones Lucide-style leves para FFmpeg/Termux.")
+    parser.add_argument("--all", action="store_true", help="Instala fontes, ícones e emojis.")
     args = parser.parse_args()
-    if not (args.fonts or args.twemoji or args.all):
+    if not (args.fonts or args.twemoji or args.icons or args.all):
         args.all = True
     try:
         fonts = install_fonts() if args.fonts or args.all else 0
         emoji = install_twemoji() if args.twemoji or args.all else 0
+        icons = install_lucide_fallbacks() if args.icons or args.all else 0
     except Exception as exc:
         print(f"VISUAL_ASSET_INSTALL_FAILED: {type(exc).__name__}: {exc}")
         return 1
-    print(f"VISUAL_ASSETS_INSTALLED: fonts={fonts} twemoji={emoji}")
+    print(f"VISUAL_ASSETS_INSTALLED: fonts={fonts} twemoji={emoji} lucide_fallbacks={icons}")
     return 0
 
 
