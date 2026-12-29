@@ -252,7 +252,7 @@ class VisualMediaAssetTests(unittest.TestCase):
             for name in ICONS:
                 path = root / f"{name}.png"
                 data = path.read_bytes()
-                self.assertEqual(data[:8], b"\\x89PNG\\r\\n\\x1a\\n")
+                self.assertTrue(data.startswith(bytes((137, 80, 78, 71, 13, 10, 26, 10))), msg=f"Invalid PNG header: {path.name}")
                 width, height = struct.unpack(">II", data[16:24])
                 self.assertEqual((width, height), (64, 64))
                 self.assertLess(path.stat().st_size, 8_000)
