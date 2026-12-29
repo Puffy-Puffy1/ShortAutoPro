@@ -90,7 +90,7 @@ DeepFilterNet não é aplicado à narração sintética. Ele só é executado qu
     export SAP_RECORDED_VOICE_PATH="$HOME/storage/shared/Music/narration.wav"
     export SAP_AUDIO_DENOISE="deepfilternet"
 
-A instalação requer PyTorch CPU/CUDA compatível primeiro. Para voltar ao Piper sem denoise:
+A instalação requer PyTorch e torchaudio CPU/CUDA compatíveis primeiro. O adaptador converte a gravação de entrada para WAV mono 48 kHz antes de chamar o comando deepFilter e só depois normaliza o resultado para o pipeline de voz. Para voltar ao Piper sem denoise:
 
     export SAP_TTS_ENGINE="piper"
     export SAP_AUDIO_DENOISE="off"
