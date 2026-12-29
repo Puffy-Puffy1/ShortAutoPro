@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
+import shutil
 import struct
 import tempfile
 import urllib.request
@@ -221,6 +223,20 @@ def render_country_map(scene: dict[str, Any], output: Path, *,
             return None
         target_name = str((target.get("properties") or {}).get("ADMIN")
                           or (target.get("properties") or {}).get("NAME") or "Selected region")
+        geo_sha = __import__("hashlib").sha256(cache.read_bytes()).hexdigest()
+        slug = re.sub(r"[^a-z0-9]+", "-", _normal(target_name)).strip("-") or "region"
+        rendered_cache = base / "cache" / "natural-earth" / "maps" / f"{slug}_{geo_sha[:12]}.png"
+        output.parent.mkdir(parents=True, exist_ok=True)
+        if rendered_cache.is_file() and rendered_cache.stat().st_size > 1000:
+            shutil.copy2(rendered_cache, output)
+            return {
+                "path": str(output), "country": target_name,
+                "source": "Natural Earth 1:110m",
+                "attribution": NATURAL_EARTH_ATTRIBUTION,
+                "source_url": NATURAL_EARTH_URL,
+                "cache_sha256": geo_sha,
+                "render_cache_hit": True,
+            }
         pixels = bytearray([10, 22, 40] * (WIDTH * HEIGHT))
         for feature in features:
             geometry = feature.get("geometry") or {}
@@ -250,13 +266,16 @@ def render_country_map(scene: dict[str, Any], output: Path, *,
                             offset = (yy * WIDTH + xx) * 3
                             pixels[offset:offset + 3] = bytes((255, 241, 190))
         _write_png(output, pixels)
+        rendered_cache.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(output, rendered_cache)
         return {
             "path": str(output),
             "country": target_name,
             "source": "Natural Earth 1:110m",
             "attribution": NATURAL_EARTH_ATTRIBUTION,
             "source_url": NATURAL_EARTH_URL,
-            "cache_sha256": __import__("hashlib").sha256(cache.read_bytes()).hexdigest(),
+            "cache_sha256": geo_sha,
+            "render_cache_hit": False,
         }
     except Exception as exc:
         print(f"MAP_OVERLAY_SKIPPED: {type(exc).__name__}: {str(exc)[:180]}")
